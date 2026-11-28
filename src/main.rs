@@ -62,7 +62,9 @@ fn main() {
         .insert_resource(game)
         .insert_resource(progress::Progress::load())
         .init_resource::<input::Actions>()
-        .init_resource::<ui::touch::TouchUi>()
+        .insert_resource(ui::touch::TouchUi {
+            enabled: std::env::var("NB_TOUCH").is_ok(),
+        })
         .init_resource::<ui::touch::TouchButtons>()
         .init_resource::<piece::follow::Trail>()
         .init_resource::<sound::Sfx>()
@@ -75,7 +77,7 @@ fn main() {
                 render::setup_art,
                 sound::setup_sounds,
                 camera::spawn_camera,
-                ui::hud::spawn_hud,
+                (ui::hud::spawn_hud, ui::tip::spawn_tip).chain(),
                 ui::touch::spawn_touch_ui,
                 ui::controls::spawn_controls,
                 ui::menu::spawn_menu,
@@ -158,6 +160,7 @@ fn main() {
                 naughty::draw_naughty,
                 ui::touch::update_touch_ui,
                 ui::controls::update_controls,
+                ui::tip::update_tip,
             )
                 .before(TransformSystems::Propagate),
         )

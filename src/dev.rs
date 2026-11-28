@@ -12,6 +12,7 @@
 //!   (default: current directory) and logs the pieces.
 //! - `NB_EXIT=400` quits at that tick.
 //! - `NB_MENU=1` keeps the level menu open (to screenshot it).
+//! - `NB_TOUCH=1` starts with the on-screen touch buttons showing.
 //! - `NB_SPEED=10` runs the game clock 10 times faster. Gameplay runs in
 //!   fixed ticks, so a script plays out the same, just sooner.
 
@@ -207,7 +208,10 @@ pub fn shots_and_exit(
             format!(" planets {visited}/{}", planets.iter().count())
         };
         // Octonaughty (his number) and his Terrible Twos (where they are).
-        let mut naughty: Vec<String> = octos.iter().map(|o| format!("octo {}", o.twos * 2)).collect();
+        let mut naughty: Vec<String> = octos
+            .iter()
+            .map(|o| format!("octo {}", o.twos * 2))
+            .collect();
         naughty.extend(twos.iter().map(|w| {
             let tile = w.rect.min / crate::physics::TILE;
             format!("two at ({:.1},{:.1})", tile.x, tile.y)

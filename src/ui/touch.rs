@@ -1,10 +1,15 @@
 //! Big on-screen buttons for tablets. Touches are hit-tested by hand, not by
 //! Bevy UI, so several fingers can press different buttons at once (run and
-//! jump together).
+//! jump together). Each button wears a picture, not a word, since the players
+//! can't read yet; the pictures follow what the button does right now.
 
 use bevy::prelude::*;
 
+use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
+use crate::piece::{Leader, Piece};
+use crate::rocket::Rocket;
+use crate::ui::controls::{ControlIcons, TouchMode};
 
 #[derive(Resource, Default)]
 pub struct TouchUi {
@@ -20,7 +25,6 @@ enum Corner {
 #[derive(Clone, Copy)]
 pub struct TouchButton {
     action: Action,
-    label: &'static str,
     corner: Corner,
     /// Distance from the corner's side edge, then from the bottom, in logical px.
     offset: Vec2,
@@ -34,23 +38,22 @@ impl Default for TouchButtons {
     fn default() -> Self {
         use Action::*;
         use Corner::*;
-        let b = |action, label, corner, x, y, size| TouchButton {
+        let b = |action, corner, x, y, size| TouchButton {
             action,
-            label,
             corner,
             offset: Vec2::new(x, y),
             size,
         };
         Self(vec![
-            b(Left, "<", BottomLeft, 20.0, 20.0, 120.0),
-            b(Right, ">", BottomLeft, 160.0, 20.0, 120.0),
-            b(Jump, "JUMP", BottomRight, 20.0, 20.0, 130.0),
-            b(Reshape, "SHAPE", BottomRight, 170.0, 20.0, 95.0),
-            b(Merge, "JOIN", BottomRight, 285.0, 20.0, 95.0),
-            b(Split, "SPLIT", BottomRight, 170.0, 135.0, 95.0),
-            b(Switch, "SWAP", BottomRight, 285.0, 135.0, 95.0),
-            b(Wait, "WAIT", BottomRight, 20.0, 170.0, 95.0),
-            b(Rays, "RAYS", BottomLeft, 90.0, 160.0, 95.0),
+            b(Left, BottomLeft, 20.0, 20.0, 120.0),
+            b(Right, BottomLeft, 160.0, 20.0, 120.0),
+            b(Jump, BottomRight, 20.0, 20.0, 130.0),
+            b(Reshape, BottomRight, 170.0, 20.0, 95.0),
+            b(Merge, BottomRight, 285.0, 20.0, 95.0),
+            b(Split, BottomRight, 170.0, 135.0, 95.0),
+            b(Switch, BottomRight, 285.0, 135.0, 95.0),
+            b(Wait, BottomRight, 20.0, 170.0, 95.0),
+            b(Rays, BottomLeft, 90.0, 160.0, 95.0),
         ])
     }
 }
@@ -80,6 +83,10 @@ pub struct TouchRoot;
 
 #[derive(Component)]
 pub struct TouchButtonNode(Action);
+
+/// The picture on a touch button.
+#[derive(Component)]
+pub struct TouchIcon(Action);
 
 pub fn spawn_touch_ui(mut commands: Commands, buttons: Res<TouchButtons>) {
     let root = commands
@@ -111,16 +118,21 @@ pub fn spawn_touch_ui(mut commands: Commands, buttons: Res<TouchButtons>) {
             Corner::BottomLeft => node.left = px(b.offset.x),
             Corner::BottomRight => node.right = px(b.offset.x),
         }
-        let font = if b.label.len() == 1 { 48.0 } else { 20.0 };
+        let icon = b.size * 0.62;
         commands.entity(root).with_child((
             TouchButtonNode(b.action),
             node,
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.25)),
             BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.6)),
+            // The picture is filled in by `update_touch_ui`.
             children![(
-                Text::new(b.label),
-                TextFont::from_font_size(font),
-                TextColor(Color::srgba(0.1, 0.1, 0.2, 0.85)),
+                TouchIcon(b.action),
+                ImageNode::default(),
+                Node {
+                    width: px(icon),
+                    height: px(icon),
+                    ..default()
+                },
             )],
         ));
     }
@@ -129,8 +141,12 @@ pub fn spawn_touch_ui(mut commands: Commands, buttons: Res<TouchButtons>) {
 pub fn update_touch_ui(
     touch_ui: Res<TouchUi>,
     actions: Res<Actions>,
+    game: Res<Game>,
+    icons: Option<Res<ControlIcons>>,
+    pieces: Query<Has<Rocket>, (With<Piece>, With<Leader>)>,
     mut root: Single<&mut Visibility, With<TouchRoot>>,
     mut nodes: Query<(&TouchButtonNode, &mut BackgroundColor)>,
+    mut pictures: Query<(&TouchIcon, &mut ImageNode)>,
 ) {
     **root = if touch_ui.enabled {
         Visibility::Inherited
@@ -140,5 +156,23 @@ pub fn update_touch_ui(
     for (b, mut bg) in &mut nodes {
         let a = if actions.held(b.0) { 0.55 } else { 0.25 };
         bg.0 = Color::srgba(1.0, 1.0, 1.0, a);
+    }
+
+    let Some(icons) = icons else { return };
+    let mode = if game.phase == Phase::Complete {
+        TouchMode::Complete
+    } else if game.split_select.is_some() {
+        TouchMode::Choosing
+    } else if pieces.iter().any(|rocket| rocket) {
+        TouchMode::Rocket
+    } else {
+        TouchMode::Play
+    };
+    for (b, mut img) in &mut pictures {
+        let (handle, flip) = icons.for_touch(b.0, mode);
+        if img.image != handle || img.flip_x != flip {
+            img.image = handle;
+            img.flip_x = flip;
+        }
     }
 }

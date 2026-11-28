@@ -19,8 +19,8 @@ use crate::render::{INK, MAGENTA, WHITE, block_style, darker};
 use crate::sound::{Sfx, Sound};
 
 const MASK_GREEN: Color = Color::srgb(0.49, 0.80, 0.56);
-const MASK_PINK: Color = Color::srgb(0.91, 0.66, 0.88);
-const TWO_PURPLE: Color = Color::srgb(0.42, 0.16, 0.31);
+pub const MASK_PINK: Color = Color::srgb(0.91, 0.66, 0.88);
+pub const TWO_PURPLE: Color = Color::srgb(0.42, 0.16, 0.31);
 /// How fast the Twos run, in pixels per second (a piece runs at 7 tiles/s).
 const TWO_SPEED: f32 = 4.5 * TILE;
 /// Seconds before a Two gets bored and goes home.

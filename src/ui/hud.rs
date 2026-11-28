@@ -19,8 +19,13 @@ pub enum HudText {
 
 const INK: Color = Color::srgb(0.12, 0.12, 0.2);
 
+/// The column of text in the top-left; the moving tip goes at its end.
+#[derive(Component)]
+pub struct HudColumn;
+
 pub fn spawn_hud(mut commands: Commands) {
     commands.spawn((
+        HudColumn,
         Node {
             position_type: PositionType::Absolute,
             top: px(12),

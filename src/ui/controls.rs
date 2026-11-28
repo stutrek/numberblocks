@@ -4,13 +4,15 @@
 //!
 //! The pictures are painted into images at startup (the game ships no image
 //! files), and the guide follows whichever device was used last. It hides
-//! while the touch buttons are showing, since those are the guide then.
+//! while the touch buttons are showing, since those are the guide then; the
+//! touch buttons wear the same pictures (see `ControlIcons::for_touch`).
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
 use crate::game::{Game, Phase};
+use crate::input::Action;
 use crate::level::LevelKind;
 use crate::piece::{Leader, Piece};
 use crate::render::block_style;
@@ -18,7 +20,7 @@ use crate::rocket::Rocket;
 use crate::ui::menu::MenuOpen;
 use crate::ui::touch::TouchUi;
 
-const INK: Color = Color::srgb(0.12, 0.12, 0.2);
+pub(crate) const INK: Color = Color::srgb(0.12, 0.12, 0.2);
 const ICON: f32 = 30.0;
 const CAP: f32 = 28.0;
 
@@ -75,6 +77,42 @@ impl ControlIcons {
             .find(|(a, _)| *a == d)
             .map(|(_, h)| h.clone())
             .unwrap_or_default()
+    }
+}
+
+/// What the touch buttons do right now, which changes their pictures.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum TouchMode {
+    #[default]
+    Play,
+    Rocket,
+    /// Choosing how many to split off.
+    Choosing,
+    Complete,
+}
+
+impl ControlIcons {
+    /// The picture for a touch button, and whether to mirror it.
+    pub fn for_touch(&self, a: Action, mode: TouchMode) -> (Handle<Image>, bool) {
+        use TouchMode::*;
+        let d = match (a, mode) {
+            (Action::Left, _) => return (self.arrow.clone(), false),
+            (Action::Right, _) => return (self.arrow.clone(), true),
+            (Action::Jump | Action::Split, Choosing | Complete) => Do::Confirm,
+            (Action::Switch | Action::Wait, Choosing) => Do::Cancel,
+            (Action::Jump, Rocket) => Do::Thrust,
+            (Action::Split, Rocket) => Do::Drop,
+            (Action::Jump, _) => Do::Jump,
+            (Action::Split, _) => Do::Split,
+            (Action::Reshape, _) => Do::Reshape,
+            (Action::Merge, _) => Do::Merge,
+            (Action::Switch, _) => Do::Switch,
+            (Action::Wait, _) => Do::Wait,
+            (Action::Rays, _) => Do::Rays,
+            (Action::Cancel, _) => Do::Cancel,
+            (Action::Reload | Action::SkipLevel, _) => Do::Confirm,
+        };
+        (self.action(d), false)
     }
 }
 
@@ -313,14 +351,14 @@ fn gamepad_glyph(g: &mut ChildSpawnerCommands, icons: &ControlIcons, d: Do) {
 // A tiny painter: shapes are signed distance functions (negative inside), in
 // pixels with y pointing down, filled with a one-pixel soft edge.
 
-struct Canvas {
+pub(crate) struct Canvas {
     w: usize,
     h: usize,
     px: Vec<[f32; 4]>,
 }
 
 impl Canvas {
-    fn new(w: usize, h: usize) -> Self {
+    pub(crate) fn new(w: usize, h: usize) -> Self {
         Self {
             w,
             h,
@@ -328,7 +366,7 @@ impl Canvas {
         }
     }
 
-    fn fill(&mut self, color: Color, sdf: impl Fn(Vec2) -> f32) {
+    pub(crate) fn fill(&mut self, color: Color, sdf: impl Fn(Vec2) -> f32) {
         let c = color.to_srgba();
         for y in 0..self.h {
             for x in 0..self.w {
@@ -348,7 +386,7 @@ impl Canvas {
     }
 
     /// A piece of `cols × rows` blocks worth `value`, top-left at `at`.
-    fn piece(&mut self, at: Vec2, cols: u32, rows: u32, cell: f32, value: u32) {
+    pub(crate) fn piece(&mut self, at: Vec2, cols: u32, rows: u32, cell: f32, value: u32) {
         for r in 0..rows {
             for col in 0..cols {
                 // Blocks are numbered from the bottom-left, row by row.
@@ -381,7 +419,7 @@ impl Canvas {
         self.fill(color, |p| triangle(p, tip, base + side, base - side));
     }
 
-    fn into_image(self) -> Image {
+    pub(crate) fn into_image(self) -> Image {
         let to8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
         let data = self
             .px
@@ -402,16 +440,16 @@ impl Canvas {
     }
 }
 
-fn rbox(p: Vec2, c: Vec2, half: Vec2, r: f32) -> f32 {
+pub(crate) fn rbox(p: Vec2, c: Vec2, half: Vec2, r: f32) -> f32 {
     let q = (p - c).abs() - half + r;
     q.max(Vec2::ZERO).length() + q.x.max(q.y).min(0.0) - r
 }
 
-fn circle(p: Vec2, c: Vec2, r: f32) -> f32 {
+pub(crate) fn circle(p: Vec2, c: Vec2, r: f32) -> f32 {
     p.distance(c) - r
 }
 
-fn segment(p: Vec2, a: Vec2, b: Vec2, r: f32) -> f32 {
+pub(crate) fn segment(p: Vec2, a: Vec2, b: Vec2, r: f32) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
     p.distance(a + ab * t) - r
@@ -431,7 +469,7 @@ fn triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> f32 {
 }
 
 /// An arc of a circle, from angle `a0` to `a1` (radians, y down).
-fn arc(p: Vec2, c: Vec2, r: f32, a0: f32, a1: f32, w: f32) -> f32 {
+pub(crate) fn arc(p: Vec2, c: Vec2, r: f32, a0: f32, a1: f32, w: f32) -> f32 {
     let d = p - c;
     let ang = d.y.atan2(d.x);
     if ang >= a0 && ang <= a1 {
@@ -442,7 +480,7 @@ fn arc(p: Vec2, c: Vec2, r: f32, a0: f32, a1: f32, w: f32) -> f32 {
     }
 }
 
-fn v(x: f32, y: f32) -> Vec2 {
+pub(crate) fn v(x: f32, y: f32) -> Vec2 {
     Vec2::new(x, y)
 }
 
@@ -450,7 +488,7 @@ const FLAME: Color = Color::srgb(1.0, 0.55, 0.1);
 const FLAME_CORE: Color = Color::srgb(1.0, 0.88, 0.35);
 const OK: Color = Color::srgb(0.24, 0.71, 0.29);
 const NO: Color = Color::srgb(0.91, 0.15, 0.17);
-const FAINT: Color = Color::srgba(0.12, 0.12, 0.2, 0.3);
+pub(crate) const FAINT: Color = Color::srgba(0.12, 0.12, 0.2, 0.3);
 
 /// The picture of an action, 64 px square.
 fn paint_action(d: Do) -> Canvas {
