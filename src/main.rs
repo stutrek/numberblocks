@@ -77,6 +77,7 @@ fn main() {
                 ui::touch::spawn_touch_ui,
                 ui::controls::spawn_controls,
                 ui::menu::spawn_menu,
+                dev::set_speed,
             ),
         )
         .add_systems(

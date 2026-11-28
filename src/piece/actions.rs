@@ -14,6 +14,7 @@ use crate::input::{Action, Actions};
 use crate::physics::{Aabb, Solid, fits, move_and_collide};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
 use crate::sound::{Sfx, Sound};
+use crate::util::XorShift;
 
 pub fn leader_control(
     mut commands: Commands,
@@ -24,6 +25,7 @@ pub fn leader_control(
     pads: Query<&LaunchPad>,
     mut sfx: ResMut<Sfx>,
     mut pieces: PieceQuery,
+    mut rng: Local<XorShift>,
 ) {
     let Ok((leader, is_rocket, counting)) = leader_q.single() else {
         return;
@@ -61,7 +63,7 @@ pub fn leader_control(
         if actions.take(Action::Split)
             && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
         {
-            jettison(&mut commands, &mut p, &body);
+            jettison(&mut commands, &game, &mut rng, &mut p, &body);
         }
         return;
     }

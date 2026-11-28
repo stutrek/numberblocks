@@ -7,7 +7,8 @@ use crate::game::Game;
 use crate::physics::TILE;
 use crate::pickups::Pickup;
 use crate::piece::{Body, INVULNERABLE_TIME, Piece, bottom_center, first_fit, rect_at, shape};
-use crate::rocket::{Asteroid, Rocket};
+use crate::rocket::{Asteroid, Rocket, pop_booster};
+use crate::util::XorShift;
 
 #[derive(Component)]
 pub struct FireBar {
@@ -61,6 +62,7 @@ pub fn hazard_damage(
     bars: Query<&FireBar>,
     asteroids: Query<&Asteroid>,
     mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Rocket>), With<Piece>>,
+    mut rng: Local<XorShift>,
 ) {
     for (e, mut piece, mut body, rocket) in &mut pieces {
         if piece.invulnerable > 0.0 {
@@ -97,8 +99,7 @@ pub fn hazard_damage(
             piece.invulnerable = INVULNERABLE_TIME;
             if piece.value > 10 {
                 piece.value -= 1;
-                let pos = body.rect.center() - Vec2::splat(TILE / 2.0);
-                Pickup::spawn(&mut commands, 1, pos, Some(body.vel * -0.6));
+                pop_booster(&mut commands, &game, &mut rng, &body);
             }
             continue;
         }

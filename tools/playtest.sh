@@ -4,6 +4,7 @@
 #
 #   tools/playtest.sh            # all levels below
 #   tools/playtest.sh 7 10       # just these level numbers
+#   NB_SPEED=1 tools/playtest.sh # at normal speed (default is 10x)
 #
 # Level numbers follow the order in tools/make_levels.py. When a level's
 # layout changes, update its script here.
@@ -30,22 +31,38 @@ SOLUTIONS=(
 )
 
 only=("$@")
-pass=0
-fail=0
+# Every level runs at once, each at NB_SPEED times normal speed (default 10).
+# Scripts count fixed ticks, so the speed doesn't change the outcome.
+# NB_SPEED=1 tools/playtest.sh runs them at normal speed.
+speed="${NB_SPEED:-10}"
+work=$(mktemp -d "${TMPDIR:-/tmp}/nb-playtest.XXXXXX")
+levels=()
 for entry in "${SOLUTIONS[@]}"; do
   IFS='|' read -r level ticks script <<<"$entry"
   if [ ${#only[@]} -gt 0 ] && [[ ! " ${only[*]} " =~ " ${level} " ]]; then
     continue
   fi
-  out=$(NB_SAVE="${TMPDIR:-/tmp}/nb-playtest-progress" NB_LEVEL="$level" NB_SCRIPT="$script" NB_SHOTS="$ticks" NB_SHOT_DIR="${TMPDIR:-/tmp}" \
-    NB_EXIT="$((ticks + 1))" ./target/debug/numberblocks 2>&1 | grep "tick $ticks:" | sed 's/.*tick/tick/')
+  levels+=("$level")
+  (
+    NB_SPEED="$speed" NB_SAVE="$work/save-$level" NB_LEVEL="$level" NB_SCRIPT="$script" \
+      NB_SHOTS="$ticks" NB_SHOT_DIR="$work" NB_EXIT="$((ticks + 1))" \
+      ./target/debug/numberblocks 2>&1 | grep "tick $ticks:" | sed 's/.*tick/tick/' >"$work/out-$level"
+  ) &
+done
+wait
+
+pass=0
+fail=0
+for level in "${levels[@]}"; do
+  out=$(cat "$work/out-$level")
   if [[ "$out" == *Complete* ]]; then
-    echo "PASS level $level (found ${out#*found } blocks)" | sed 's/ pieces:.*/)/' 
+    echo "PASS level $level (found ${out#*found } blocks)" | sed 's/ pieces:.*/)/'
     pass=$((pass + 1))
   else
     echo "FAIL level $level: ${out:-no log}"
     fail=$((fail + 1))
   fi
 done
+rm -rf "$work"
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

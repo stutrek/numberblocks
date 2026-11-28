@@ -58,7 +58,7 @@ These are 2560×1440 PNGs, viewable with your image-reading tool. **They are all
 
 ## Regression playtest
 
-`tools/playtest.sh [level numbers...]` replays the known solution for each level in `SOLUTIONS` (`level|ticks|script`). A level passes if it's `Complete` at that tick. Each line prints the blocks found, e.g. `PASS level 12 (found 6/6)`. A full run takes about 4–5 minutes and opens a window per level, so run it in the background.
+`tools/playtest.sh [level numbers...]` replays the known solution for each level in `SOLUTIONS` (`level|ticks|script`). A level passes if it's `Complete` at that tick. Each line prints the blocks found, e.g. `PASS level 12 (found 6/6)`. It runs every level at once, each at 10x speed (`NB_SPEED`, which works for any scripted run), so a full run takes about 30 seconds and opens a window per level. `NB_SPEED=1` runs them at normal speed.
 
 When a level's layout changes, or a level is inserted (which renumbers the levels after it), update its entry. Keep `ticks` a little after the moment the level completes.
 

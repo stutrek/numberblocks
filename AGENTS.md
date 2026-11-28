@@ -23,7 +23,7 @@ Step-by-step guides for common jobs are in `.claude/skills/` (Claude Code loads 
 cargo build                     # dev build (dependencies optimised, our crate fast to compile)
 cargo test                      # unit tests: shapes, physics, rays, level loading, progress
 cargo clippy                    # must stay warning-free
-tools/playtest.sh               # replays a solution for every level; about 4-5 minutes
+tools/playtest.sh               # replays every level's solution, all at once at 10x; about 30 s
 tools/playtest.sh 7 12          # just those level numbers
 python3 tools/make_levels.py    # regenerate world.ldtk (overwrites it)
 trunk serve --release           # web build on port 8080
@@ -35,7 +35,7 @@ On desktop the game reads `assets/levels/world.ldtk` at startup (run it from the
 ## Before you commit
 
 1. `cargo test` and `cargo clippy` pass with no warnings.
-2. `tools/playtest.sh` passes if you touched movement, physics, rays, rockets, pickups, hazards, mechanisms or levels. It opens a game window per level; run it in the background.
+2. `tools/playtest.sh` passes if you touched movement, physics, rays, rockets, pickups, hazards, mechanisms or levels. It opens a game window per level, all at once.
 3. `cargo check --target wasm32-unknown-unknown` if you touched anything platform-specific (`#[cfg(target_arch = "wasm32")]`, storage, input, windowing).
 4. Only commit a tree that builds. A push to `main` deploys the web game.
 

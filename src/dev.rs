@@ -12,6 +12,8 @@
 //!   (default: current directory) and logs the pieces.
 //! - `NB_EXIT=400` quits at that tick.
 //! - `NB_MENU=1` keeps the level menu open (to screenshot it).
+//! - `NB_SPEED=10` runs the game clock 10 times faster. Gameplay runs in
+//!   fixed ticks, so a script plays out the same, just sooner.
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -39,6 +41,20 @@ pub struct DevScript {
     shots: Vec<u32>,
     shot_dir: String,
     exit_at: Option<u32>,
+}
+
+/// Speed up the game clock for scripted runs (`NB_SPEED`).
+pub fn set_speed(mut time: ResMut<Time<Virtual>>) {
+    let Some(speed) = std::env::var("NB_SPEED")
+        .ok()
+        .and_then(|s| s.parse::<f32>().ok())
+        .filter(|s| *s > 0.0)
+    else {
+        return;
+    };
+    time.set_relative_speed(speed);
+    // Let a slow frame catch up on all its ticks instead of dropping them.
+    time.set_max_delta(std::time::Duration::from_secs_f32(0.25 * speed.max(1.0)));
 }
 
 pub fn start_level() -> Option<usize> {

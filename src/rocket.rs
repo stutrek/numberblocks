@@ -8,11 +8,12 @@ use bevy::prelude::*;
 use crate::fx::{Burst, Fx};
 use crate::game::{Game, Phase};
 use crate::level::spawn::LevelEntity;
-use crate::physics::{Aabb, TILE};
+use crate::physics::{Aabb, TILE, fits};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
 use crate::render::{Art, INK, ray_color};
 use crate::sound::{Sfx, Sound};
+use crate::util::XorShift;
 
 /// A piece that has become a rocket.
 #[derive(Component)]
@@ -310,15 +311,44 @@ pub fn visit_planets(
     }
 }
 
-/// While flying, Split drops one booster block out the back.
-pub fn jettison(commands: &mut Commands, piece: &mut Piece, body: &Body) {
+/// While flying, Split drops one booster block out of a side.
+pub fn jettison(
+    commands: &mut Commands,
+    game: &Game,
+    rng: &mut XorShift,
+    piece: &mut Piece,
+    body: &Body,
+) {
     if piece.value <= 10 {
         piece.wobble = 0.3;
         return;
     }
     piece.value -= 1;
-    let pos = Vec2::new(body.rect.center().x - TILE / 2.0, body.rect.min.y - TILE);
-    Pickup::spawn(commands, 1, pos, Some(Vec2::new(-body.vel.x * 0.3, -200.0)));
+    pop_booster(commands, game, rng, body);
+}
+
+/// Throw one booster block out of a random side of the rocket, at a random
+/// height. It starts somewhere clear of the scenery, so it can't get stuck
+/// in the ground or a wall.
+pub fn pop_booster(commands: &mut Commands, game: &Game, rng: &mut XorShift, body: &Body) {
+    let r = body.rect;
+    let first = if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+    let span = (r.max.y - r.min.y - TILE).max(0.0);
+    let y = r.min.y + rng.unit() * span;
+    let speed = 220.0 + rng.unit() * 120.0;
+    let lift = rng.signed() * 120.0;
+    for side in [first, -first] {
+        let x = if side < 0.0 { r.min.x - TILE } else { r.max.x };
+        let pos = Vec2::new(x, y);
+        if fits(&game.level.grid, Pickup::rect_at(pos), &game.gate_solids) {
+            let vel = Vec2::new(side * speed + body.vel.x * 0.3, lift);
+            Pickup::spawn(commands, 1, pos, Some(vel));
+            return;
+        }
+    }
+    // Hemmed in on both sides: pop it out of the top instead.
+    let pos = Vec2::new(r.center().x - TILE / 2.0, r.max.y);
+    Pickup::spawn(commands, 1, pos, Some(Vec2::new(first * 80.0, 220.0)));
 }
 
 pub fn rocket_flags(mut q: Query<(&mut Rocket, &Intent)>) {

@@ -23,11 +23,16 @@ pub struct Pickup {
 const PICKUP_SIZE: f32 = TILE * 0.8;
 
 impl Pickup {
+    /// The pickup's box when its tile's bottom-left is at `pos`.
+    pub fn rect_at(pos: Vec2) -> Aabb {
+        let inset = (TILE - PICKUP_SIZE) / 2.0;
+        Aabb::new(pos + Vec2::splat(inset), Vec2::splat(PICKUP_SIZE))
+    }
+
     /// Spawn a pickup with its tile's bottom-left at `pos`. With `vel`, it's
     /// a popped block that flies out and falls.
     pub fn spawn(commands: &mut Commands, value: u32, pos: Vec2, vel: Option<Vec2>) {
-        let inset = (TILE - PICKUP_SIZE) / 2.0;
-        let rect = Aabb::new(pos + Vec2::splat(inset), Vec2::splat(PICKUP_SIZE));
+        let rect = Self::rect_at(pos);
         let (fill, border) = block_style(value, 0);
         let mut e = commands.spawn((
             LevelEntity,
