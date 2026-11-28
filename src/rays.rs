@@ -1,6 +1,6 @@
-//! Ray tracks: glowing numbered rays that carry number blocks. A vertical
-//! k-ray carries pieces with k rows, a horizontal k-ray carries pieces with
-//! k columns, so only multiples of k can ride. Jumping onto a ray reshapes
+//! Ray tracks: glowing numbered rays that carry number blocks. A k-ray is k
+//! strands side by side, one block apart, and a rider needs one block on each:
+//! a vertical k-ray carries pieces with k columns, a horizontal one k rows, so only multiples of k can ride. Jumping onto a ray reshapes
 //! you to fit automatically, if your number divides evenly.
 
 use bevy::prelude::*;
@@ -78,20 +78,20 @@ pub fn spawn_ray(commands: &mut Commands, rect: Aabb, k: u32, dir: Vec2) {
             Visibility::default(),
         ))
         .id();
-    // k glowing strands across the beam, and dashes running along them.
+    // k glowing strands side by side, one block apart, where a rider's k
+    // columns (vertical ray) or rows (horizontal ray) go, and dashes running
+    // along them. Riders are centred across a vertical ray and stand on the
+    // bottom of a horizontal one.
     let vertical = dir.y != 0.0;
-    let across = if vertical { size.x } else { size.y.min(TILE) };
-    let strand_w = (across / k as f32 * 0.5).clamp(3.0, 14.0);
+    let strand_w = TILE * 0.45;
     let mut children = Vec::new();
     for i in 0..k {
-        let t = (i as f32 + 0.5) / k as f32 - 0.5;
         let (pos, sz) = if vertical {
-            (Vec2::new(t * size.x, 0.0), Vec2::new(strand_w, size.y))
+            let x = (i as f32 + 0.5 - k as f32 / 2.0) * TILE;
+            (Vec2::new(x, 0.0), Vec2::new(strand_w, size.y))
         } else {
-            (
-                Vec2::new(0.0, -size.y / 2.0 + (t + 0.5) * across),
-                Vec2::new(size.x, strand_w),
-            )
+            let y = -size.y / 2.0 + (i as f32 + 0.5) * TILE;
+            (Vec2::new(0.0, y), Vec2::new(size.x, strand_w))
         };
         children.push(
             commands
@@ -123,13 +123,14 @@ pub fn spawn_ray(commands: &mut Commands, rect: Aabb, k: u32, dir: Vec2) {
             );
         }
     }
-    // The number of rays, at the start of the track.
+    // The number of rays, at the start of the track, clear of the strands.
     let start = rect.center() - dir * (if vertical { size.y } else { size.x }) / 2.0;
+    let strands = k as f32 * TILE;
     let label_pos = start - rect.center()
         + if vertical {
-            Vec2::new(size.x / 2.0 + 14.0, 16.0 * dir.y)
+            Vec2::new(size.x.max(strands) / 2.0 + 14.0, 16.0 * dir.y)
         } else {
-            Vec2::new(16.0 * dir.x, size.y / 2.0 + 14.0)
+            Vec2::new(16.0 * dir.x, size.y.max(strands) - size.y / 2.0 + 14.0)
         };
     children.push(
         commands
@@ -216,9 +217,9 @@ pub fn ride_rays(
         };
         let Some(shape) = ray.shape_for(piece.value) else {
             let (way, part) = if ray.vertical() {
-                ("rows", "tall")
-            } else {
                 ("columns", "wide")
+            } else {
+                ("rows", "tall")
             };
             game.toast(format!(
                 "A {k}-ray needs {k} {way}: {v} can't be {k} {part}.",
@@ -266,18 +267,18 @@ mod tests {
     }
 
     #[test]
-    fn vertical_rays_need_k_rows() {
+    fn vertical_rays_need_k_columns() {
         let r = ray(2, Vec2::Y);
-        assert_eq!(r.shape_for(2), Some(Shape::new(1, 2)));
+        assert_eq!(r.shape_for(2), Some(Shape::new(2, 1)));
         assert_eq!(r.shape_for(4), Some(Shape::new(2, 2)));
         assert_eq!(r.shape_for(3), None);
-        assert_eq!(ray(6, Vec2::Y).shape_for(12), Some(Shape::new(2, 6)));
+        assert_eq!(ray(6, Vec2::Y).shape_for(12), Some(Shape::new(6, 2)));
     }
 
     #[test]
-    fn horizontal_rays_need_k_columns() {
+    fn horizontal_rays_need_k_rows() {
         let r = ray(3, Vec2::X);
-        assert_eq!(r.shape_for(6), Some(Shape::new(3, 2)));
+        assert_eq!(r.shape_for(6), Some(Shape::new(2, 3)));
         assert_eq!(r.shape_for(4), None);
     }
 

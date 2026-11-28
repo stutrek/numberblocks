@@ -75,6 +75,7 @@ fn main() {
                 camera::spawn_camera,
                 ui::hud::spawn_hud,
                 ui::touch::spawn_touch_ui,
+                ui::controls::spawn_controls,
                 ui::menu::spawn_menu,
             ),
         )
@@ -135,6 +136,7 @@ fn main() {
                 render::rebuild_piece_visuals,
                 render::sync_piece_transforms,
                 render::animate_jets,
+                render::animate_split_preview,
                 rays::animate_rays,
                 render::animate_lava,
                 pickups::animate_pickups,
@@ -145,6 +147,7 @@ fn main() {
                 fx::spawn_bursts,
                 fx::update_particles,
                 ui::touch::update_touch_ui,
+                ui::controls::update_controls,
             )
                 .before(TransformSystems::Propagate),
         )

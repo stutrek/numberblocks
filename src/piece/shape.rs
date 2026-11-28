@@ -96,16 +96,16 @@ pub fn fresh_candidates(n: u32) -> Vec<Shape> {
     resize_candidates(default_shape(n), n)
 }
 
-/// The shape needed to ride a k-ray: a vertical ray takes k rows, a
-/// horizontal one k columns. `None` if `value` isn't a multiple of k.
+/// The shape needed to ride a k-ray: k blocks across the ray, one on each
+/// strand. A vertical ray takes k columns, a horizontal one k rows. `None` if `value` isn't a multiple of k.
 pub fn ray_shape(k: u32, vertical: bool, value: u32) -> Option<Shape> {
     if k == 0 || !value.is_multiple_of(k) {
         return None;
     }
     Some(if vertical {
-        Shape::new(value / k, k)
-    } else {
         Shape::new(k, value / k)
+    } else {
+        Shape::new(value / k, k)
     })
 }
 

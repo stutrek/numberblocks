@@ -260,13 +260,13 @@ pub fn move_pieces(
         }) = piece.riding
         {
             // Carried by a ray track; jump to get off. Vertical rays push on
-            // your rows (side jets), horizontal ones on your columns.
+            // your columns (jets below), horizontal ones on your rows.
             body.vel = ride;
             dx = ride.x * dt;
             if vertical {
-                piece.jets.side = true;
-            } else {
                 piece.jets.down = true;
+            } else {
+                piece.jets.side = true;
             }
             if intent.jump_buffer > 0.0 {
                 piece.riding = None;

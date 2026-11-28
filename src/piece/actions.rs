@@ -199,20 +199,51 @@ fn split(
     if k == 0 || k >= piece.value {
         return;
     }
-    let grid = &game.level.grid;
-    let solids = &game.gate_solids;
-    let remaining = piece.value - k;
-    let Some((leader_shape, leader_rect)) = first_fit(
-        grid,
-        bottom_center(&body.rect),
-        &shape::resize_candidates(piece.shape, remaining),
-        solids,
-    ) else {
+    let Some(plan) = plan_split(game, &piece, body.rect, k) else {
         piece.wobble = 0.3;
         return;
     };
+    piece.value -= k;
+    piece.shape = plan.leader_shape;
+    body.rect = plan.leader_rect;
+    let facing = piece.facing;
+    let order = game.take_order();
+    spawn_piece(
+        commands,
+        k,
+        plan.new_shape,
+        plan.new_rect,
+        order,
+        false,
+        facing,
+    );
+}
 
-    // Put the new piece behind the leader, else in front, else on top.
+/// Where the two pieces of a split would go.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct SplitPlan {
+    pub leader_shape: Shape,
+    pub leader_rect: Aabb,
+    pub new_shape: Shape,
+    pub new_rect: Aabb,
+}
+
+/// Work out a split of `k` blocks off `piece` (at `rect`) without doing it.
+/// Used both to split and to preview the result while choosing.
+pub fn plan_split(game: &Game, piece: &Piece, rect: Aabb, k: u32) -> Option<SplitPlan> {
+    if k == 0 || k >= piece.value {
+        return None;
+    }
+    let grid = &game.level.grid;
+    let solids = &game.gate_solids;
+    let remaining = piece.value - k;
+    let (leader_shape, leader_rect) = first_fit(
+        grid,
+        bottom_center(&rect),
+        &shape::resize_candidates(piece.shape, remaining),
+        solids,
+    )?;
+
     // Put the new piece behind the leader, else in front, else on top,
     // preferring spots with something to stand on (not over a pit).
     let behind = -piece.facing.signum();
@@ -247,22 +278,17 @@ fn split(
             }
         }
     }
-    let Some((new_shape, new_rect)) = options
+    let (new_shape, new_rect) = options
         .iter()
         .find(|(_, r)| supported(r))
         .or(options.first())
-        .copied()
-    else {
-        piece.wobble = 0.3;
-        return;
-    };
-
-    piece.value = remaining;
-    piece.shape = leader_shape;
-    body.rect = leader_rect;
-    let facing = piece.facing;
-    let order = game.take_order();
-    spawn_piece(commands, k, new_shape, new_rect, order, false, facing);
+        .copied()?;
+    Some(SplitPlan {
+        leader_shape,
+        leader_rect,
+        new_shape,
+        new_rect,
+    })
 }
 
 /// Join the leader with the nearest piece touching it.

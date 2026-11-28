@@ -20,7 +20,8 @@ Project schema the game reads (keep these names if you edit in LDtk):
     Plate      resizable width; Weight:Int, Target:String (gate id)
     Gate       resizable; Id:String
     Ray        resizable track; K:Int (number of rays), Dir:String (Up/Down/Left/Right)
-               A vertical k-ray carries pieces with k rows, a horizontal one k columns.
+               A k-ray is k strands, one block apart: a vertical k-ray carries pieces
+               with k columns (make it k wide), a horizontal one k rows (k tall).
     LaunchPad  stand on it as 10 and jump to count down and blast off
     Planet     resizable (a circle); Number:Int, visit by arriving as exactly that number
     Asteroid   resizable (a circle); DX, DY:Float (tiles to drift), Speed:Float (tiles/s)
@@ -152,7 +153,7 @@ def levels():
 
     # Rays levels.
     l = Level("Ride_The_Rays", 50, 24,
-              "A 2-ray carries 2 rows, a 3-ray 3 rows. Hold RAYS (F) to fly on your own rays!", "Rays")
+              "A 2-ray carries 2 columns, a 3-ray 3 columns. Hold RAYS (F) to fly on your own rays!", "Rays")
     l.fill(0, 0, 49, 1)
     l.ent("Start", 2, 2, Value=2)
     l.ent("Ray", 5, 2, 2, 12, K=2, Dir="Up")
@@ -166,19 +167,19 @@ def levels():
     l.ent("Exit", 46, 20, 1, 2)
     out[l.name] = l
 
-    l = Level("Ray_Track", 62, 24,
-              "Ride the 3-ray over the lava and JUMP the fire! A 5-ray needs 5 rows: SPLIT off 1, then SWAP.", "Rays")
-    l.fill(0, 0, 61, 0)
-    l.fill(0, 1, 61, 1, "L")
+    l = Level("Ray_Track", 66, 24,
+              "Ride the 3-ray over the lava and JUMP the fire! A 5-ray needs 5 columns: SPLIT off 1, then SWAP.", "Rays")
+    l.fill(0, 0, 65, 0)
+    l.fill(0, 1, 65, 1, "L")
     l.fill(0, 1, 9, 3)                 # start ledge, top at y=4
     l.ent("Start", 2, 4, Value=6)
-    l.ent("Ray", 8, 4, 45, 1, K=3, Dir="Right")
-    l.fill(30, 8, 30, 8)
-    l.ent("FireBar", 30, 8, Length=3, Speed=70.0)
-    l.fill(53, 1, 61, 3)               # far ledge, top at y=4
+    l.ent("Ray", 8, 4, 45, 3, K=3, Dir="Right")
+    l.fill(30, 9, 30, 9)
+    l.ent("FireBar", 30, 9, Length=3, Speed=70.0)
+    l.fill(53, 1, 65, 3)               # far ledge, top at y=4
     l.ent("Plate", 53, 4, 2, 1, Weight=1, Target="A")
-    l.ent("Ray", 59, 4, 2, 14, K=5, Dir="Up")
-    l.fill(48, 16, 58, 17)             # high ledge, top at y=18
+    l.ent("Ray", 60, 4, 5, 15, K=5, Dir="Up")
+    l.fill(48, 16, 59, 17)             # high ledge, top at y=18
     l.ent("Gate", 55, 18, 1, 5, Id="A")
     l.ent("Exit", 50, 18, 1, 2)
     out[l.name] = l
@@ -240,16 +241,16 @@ def levels():
     l.ent("Exit", 58, 2, 1, 2)
     out[l.name] = l
 
-    l = Level("Twelves_Canyon", 60, 30,
-              "12 = 2x6 = 4x3 = 3x4, so Twelve can ride 6-rays, 4-rays and 3-rays!", "Rays")
+    l = Level("Twelves_Canyon", 60, 34,
+              "12 = 6x2 = 3x4 = 4x3, so Twelve can ride 6-rays, 4-rays and 3-rays!", "Rays")
     l.fill(0, 0, 59, 1)
     l.fill(21, 1, 44, 1, "L")
     l.ent("Start", 1, 2, Value=12)
-    l.ent("Ray", 6, 2, 3, 12, K=6, Dir="Up")
-    l.fill(9, 12, 20, 13)              # first ledge, top at y=14
-    l.ent("Ray", 20, 14, 25, 1, K=4, Dir="Right")
-    l.fill(32, 19, 32, 19)
-    l.ent("FireBar", 32, 19, Length=3, Speed=60.0)
+    l.ent("Ray", 4, 2, 6, 12, K=6, Dir="Up")
+    l.fill(10, 12, 20, 13)             # first ledge, top at y=14
+    l.ent("Ray", 20, 14, 25, 4, K=4, Dir="Right")
+    l.fill(32, 20, 32, 20)
+    l.ent("FireBar", 32, 20, Length=3, Speed=60.0)
     l.fill(45, 12, 59, 13)             # far ledge, top at y=14
     l.ent("Ray", 52, 14, 3, 12, K=3, Dir="Up")
     l.fill(43, 24, 50, 25)             # top ledge, top at y=26
@@ -275,33 +276,33 @@ def levels():
     l.ent("Exit", 66, 1, 1, 2)
     out[l.name] = l
 
-    l = Level("Eight_Express", 64, 30,
+    l = Level("Eight_Express", 64, 34,
               "Eight is 2x4, 4x2 or 8x1. Each ray reshapes you to fit. An 8-ray is super fast!", "Rays")
     l.fill(0, 0, 63, 1)
     l.fill(14, 1, 63, 1, "L")
     l.ent("Start", 2, 2, Value=8)
-    l.ent("Ray", 8, 2, 3, 14, K=4, Dir="Up")
+    l.ent("Ray", 7, 2, 4, 14, K=4, Dir="Up")
     l.fill(11, 14, 18, 15)             # first ledge, top at y=16
-    l.ent("Ray", 18, 16, 26, 1, K=8, Dir="Right")
+    l.ent("Ray", 18, 16, 26, 8, K=8, Dir="Right")
     l.fill(44, 14, 51, 15)             # landing ledge, top at y=16
-    l.ent("Ray", 48, 16, 4, 11, K=2, Dir="Up")
+    l.ent("Ray", 50, 16, 2, 11, K=2, Dir="Up")
     l.fill(52, 24, 63, 25)             # top ledge, top at y=26
     l.ent("Exit", 60, 26, 1, 2)
     out[l.name] = l
 
     l = Level("Round_Trip", 52, 28,
-              "Rays go every way! Six is 3x2 for a 3-ray or a 2-ray, and 6x1 for a 6-ray.", "Rays")
+              "Rays go every way! Six is 2x3 for a 3-ray or a 2-ray, and 1x6 for a 6-ray.", "Rays")
     l.fill(0, 0, 51, 0)
     l.fill(10, 1, 39, 1, "L")
     l.fill(0, 18, 9, 19)               # start ledge, top at y=20
     l.ent("Start", 2, 20, Value=6)
-    l.ent("Ray", 10, 20, 30, 1, K=3, Dir="Right")
-    l.fill(25, 12, 25, 12)
-    l.ent("FireBar", 25, 12, Length=3, Speed=70.0)
+    l.ent("Ray", 10, 20, 30, 3, K=3, Dir="Right")
+    l.fill(25, 15, 25, 15)
+    l.ent("FireBar", 25, 15, Length=3, Speed=70.0)
     l.fill(40, 0, 51, 3)               # landing ledge, top at y=4
-    l.ent("Ray", 40, 4, 4, 16, K=2, Dir="Down")
-    l.ent("Ray", 10, 4, 30, 1, K=6, Dir="Left")
-    l.ent("Block", 24, 4, Value=6)     # riders can only take blocks that keep 6 columns
+    l.ent("Ray", 40, 4, 2, 16, K=2, Dir="Down")
+    l.ent("Ray", 10, 4, 30, 6, K=6, Dir="Left")
+    l.ent("Block", 24, 4, Value=6)     # riders can only take blocks that keep 6 rows
     l.fill(0, 0, 9, 3)                 # home ledge, top at y=4
     l.ent("Exit", 3, 4, 1, 2)
     out[l.name] = l

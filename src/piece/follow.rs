@@ -13,6 +13,9 @@ const POINT_SPACING: f32 = 4.0;
 const MAX_POINTS: usize = 1500;
 const GAP: f32 = TILE * 0.4;
 const TELEPORT_DISTANCE: f32 = TILE * 14.0;
+/// How far behind its spot a standing follower lets itself fall before it
+/// sets off again. More than the half-tile idle grid snap.
+const START_DISTANCE: f32 = TILE * 0.75;
 
 /// Where the leader has been, newest first, as bottom-centre points.
 #[derive(Resource, Default)]
@@ -94,7 +97,19 @@ pub fn follow_leader(
         }
 
         let dx = target.x - here.x;
-        intent.dir = if dx.abs() > 6.0 { dx.signum() } else { 0.0 };
+        // Walk until close, but once stopped wait until the target is well
+        // away: standing still snaps a piece up to half a tile to the grid,
+        // and a single threshold made followers shiver between the two.
+        let threshold = if intent.dir != 0.0 {
+            6.0
+        } else {
+            START_DISTANCE
+        };
+        intent.dir = if dx.abs() > threshold {
+            dx.signum()
+        } else {
+            0.0
+        };
         // Followers aren't brave: they won't walk off an edge into a hazard
         // or a bottomless drop (the leader may have ridden a ray across).
         if intent.dir != 0.0

@@ -6,8 +6,9 @@ use bevy::prelude::*;
 use super::colors::{INK, RED, WHITE, block_style, ray_color};
 use crate::game::Game;
 use crate::physics::TILE;
+use crate::piece::actions::plan_split;
 use crate::piece::shape::Shape;
-use crate::piece::{Body, Leader, Piece};
+use crate::piece::{Body, Intent, Leader, Piece};
 use crate::rocket::Rocket;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -19,6 +20,27 @@ struct VisualKey {
     split_k: Option<u32>,
     marker: bool,
     rocket: bool,
+    preview: Option<SplitPreview>,
+}
+
+/// While choosing a split: the two pieces it would make, drawn in place of
+/// the leader. Offsets are from the leader's bottom-left corner.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct SplitPreview {
+    keep: u32,
+    keep_shape: Shape,
+    keep_offset: Vec2,
+    off: u32,
+    off_shape: Shape,
+    off_offset: Vec2,
+}
+
+/// One half of a split preview; it hops to show it's ready to go.
+#[derive(Component)]
+pub struct SplitGhost {
+    base: Vec2,
+    width: f32,
+    phase: f32,
 }
 
 /// A ray jet on a piece: out of the bottom of a column, or the side of a row.
@@ -38,18 +60,38 @@ pub struct PieceVisual(Option<VisualKey>);
 pub fn rebuild_piece_visuals(
     mut commands: Commands,
     game: Res<Game>,
-    mut pieces: Query<(Entity, &Piece, &mut PieceVisual, Has<Leader>, Has<Rocket>)>,
+    mut pieces: Query<(
+        Entity,
+        &Piece,
+        &Body,
+        &mut PieceVisual,
+        Has<Leader>,
+        Has<Rocket>,
+    )>,
 ) {
     let count = pieces.iter().count();
-    for (e, p, mut vis, leader, rocket) in &mut pieces {
+    for (e, p, body, mut vis, leader, rocket) in &mut pieces {
+        let split_k = if leader { game.split_select } else { None };
+        let preview = split_k
+            .filter(|_| !rocket)
+            .and_then(|k| Some((k, plan_split(&game, p, body.rect, k)?)))
+            .map(|(k, plan)| SplitPreview {
+                keep: p.value - k,
+                keep_shape: plan.leader_shape,
+                keep_offset: plan.leader_rect.min - body.rect.min,
+                off: k,
+                off_shape: plan.new_shape,
+                off_offset: plan.new_rect.min - body.rect.min,
+            });
         let key = VisualKey {
             value: p.value,
             shape: p.shape,
             parked: p.parked,
             facing_right: p.facing >= 0.0,
-            split_k: if leader { game.split_select } else { None },
+            split_k,
             marker: leader && count > 1,
             rocket,
+            preview,
         };
         if vis.0 == Some(key) {
             continue;
@@ -59,10 +101,47 @@ pub fn rebuild_piece_visuals(
         commands.entity(e).with_children(|c| {
             if key.rocket {
                 build_rocket(c, key)
+            } else if let Some(pv) = key.preview {
+                build_split_preview(c, key, pv)
             } else {
                 build_piece(c, key)
             }
         });
+    }
+}
+
+/// The leader as the two pieces a split would make, side by side, each with
+/// its own shape, colours, face and number.
+fn build_split_preview(c: &mut ChildSpawnerCommands, k: VisualKey, pv: SplitPreview) {
+    let halves = [
+        (pv.keep, pv.keep_shape, pv.keep_offset, true, 0.0),
+        (
+            pv.off,
+            pv.off_shape,
+            pv.off_offset,
+            false,
+            std::f32::consts::PI,
+        ),
+    ];
+    for (value, shape, offset, marker, phase) in halves {
+        let sub = VisualKey {
+            value,
+            shape,
+            split_k: None,
+            marker: marker && k.marker,
+            preview: None,
+            ..k
+        };
+        c.spawn((
+            SplitGhost {
+                base: offset,
+                width: shape.cols as f32 * TILE,
+                phase,
+            },
+            Transform::from_translation(offset.extend(0.0)),
+            Visibility::Inherited,
+        ))
+        .with_children(|c| build_piece(c, sub));
     }
 }
 
@@ -283,18 +362,44 @@ pub fn animate_jets(
     }
 }
 
+/// Split previews take turns hopping, like they can't wait to go.
+pub fn animate_split_preview(time: Res<Time>, mut ghosts: Query<(&SplitGhost, &mut Transform)>) {
+    let t = time.elapsed_secs() * 7.0;
+    for (g, mut tf) in &mut ghosts {
+        let hop = (t + g.phase).sin().max(0.0) * 5.0;
+        let squash = 1.0 + 0.04 * (t + g.phase).cos();
+        // Squash about the bottom centre, not the corner.
+        let dx = (1.0 - squash) * g.width / 2.0;
+        tf.translation = (g.base + Vec2::new(dx, hop)).extend(0.0);
+        tf.scale = Vec3::new(squash, 2.0 - squash, 1.0);
+    }
+}
+
 pub fn sync_piece_transforms(
     time: Res<Time>,
-    mut q: Query<(&Body, &Piece, &mut Transform, &mut Visibility)>,
+    mut q: Query<(
+        &Body,
+        &Piece,
+        &Intent,
+        &mut Transform,
+        &mut Visibility,
+        Has<Leader>,
+    )>,
 ) {
     let t = time.elapsed_secs();
-    for (body, p, mut tf, mut vis) in &mut q {
+    for (body, p, intent, mut tf, mut vis, leader) in &mut q {
         let wobble = if p.wobble > 0.0 {
             (t * 60.0).sin() * 3.0
         } else {
             0.0
         };
-        tf.translation = (body.rect.min + Vec2::new(wobble, 0.0)).extend(10.0);
+        // Followers standing still bob gently, each a little out of step.
+        let bob = if !leader && body.grounded && intent.dir == 0.0 && p.riding.is_none() {
+            (1.0 - (t * 2.5 + p.order as f32 * 1.3).cos()) * 1.5
+        } else {
+            0.0
+        };
+        tf.translation = (body.rect.min + Vec2::new(wobble, bob)).extend(10.0);
         let blink = p.invulnerable > 0.0 && (t * 12.0).sin() < 0.0;
         *vis = if blink {
             Visibility::Hidden
