@@ -59,6 +59,10 @@ NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 c
 
 `NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge, `t` switch, `w` wait, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
 
+## Working on the code
+
+Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-step guides for levels, playtesting and new mechanics are in [.claude/skills/](.claude/skills/).
+
 ## Code map
 
 | File | What it does |
