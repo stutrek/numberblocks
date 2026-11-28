@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use super::{Body, Intent, Leader, Piece, bottom_center, place_near};
 use crate::game::Game;
-use crate::physics::TILE;
+use crate::physics::{Aabb, TILE, Tile, TileGrid};
 
 const POINT_SPACING: f32 = 4.0;
 const MAX_POINTS: usize = 1500;
@@ -95,6 +95,14 @@ pub fn follow_leader(
 
         let dx = target.x - here.x;
         intent.dir = if dx.abs() > 6.0 { dx.signum() } else { 0.0 };
+        // Followers aren't brave: they won't walk off an edge into a hazard
+        // or a bottomless drop (the leader may have ridden a ray across).
+        if intent.dir != 0.0
+            && body.grounded
+            && !safe_step(&game.level.grid, &body.rect, intent.dir)
+        {
+            intent.dir = 0.0;
+        }
         let needs_up = target.y > here.y + TILE * 0.6 && dx.abs() < TILE * 3.0;
         let stuck = body.blocked_x && intent.dir != 0.0;
         intent.jump_pressed = body.grounded && (needs_up || stuck);
@@ -102,9 +110,41 @@ pub fn follow_leader(
     }
 }
 
+/// Is it safe to step forward: is there ground (not a hazard) somewhere
+/// below the leading edge, within a few tiles?
+pub fn safe_step(grid: &TileGrid, rect: &Aabb, dir: f32) -> bool {
+    const LOOK_DOWN: i32 = 5;
+    let edge_x = if dir > 0.0 {
+        rect.max.x + TILE * 0.25
+    } else {
+        rect.min.x - TILE * 0.25
+    };
+    let tx = (edge_x / TILE).floor() as i32;
+    let top = (rect.min.y / TILE).round() as i32 - 1;
+    for y in (top - LOOK_DOWN..=top).rev() {
+        match grid.get(tx, y) {
+            Tile::Solid | Tile::OneWay => return true,
+            Tile::Lava | Tile::Spikes => return false,
+            Tile::Empty => {}
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn followers_avoid_lava_and_pits() {
+        let g = TileGrid::from_ascii(&["........", "........", "###..###", "###LL###", "########"]);
+        let on_left = Aabb::new(Vec2::new(2.0, 3.0) * TILE, Vec2::splat(TILE));
+        assert!(!safe_step(&g, &on_left, 1.0), "lava ahead");
+        assert!(safe_step(&g, &on_left, -1.0), "solid behind");
+        let cliff = TileGrid::from_ascii(&["....", "##..", "##.."]);
+        let edge = Aabb::new(Vec2::new(1.0, 2.0) * TILE, Vec2::splat(TILE));
+        assert!(!safe_step(&cliff, &edge, 1.0), "bottomless drop");
+    }
 
     #[test]
     fn trail_walks_back_by_distance() {

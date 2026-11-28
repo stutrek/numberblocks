@@ -76,7 +76,7 @@ def levels():
     out = {}
 
     # 1: move, jump, collect.
-    l = Level("Hello_One", 46, 12, "Move with the arrows, jump with Space. Collect blocks to grow!")
+    l = Level("Hello_One", 46, 12, "Move with < > and JUMP (arrows and Space). Collect blocks to grow!")
     l.fill(0, 0, 45, 0)
     l.ent("Start", 2, 1, Value=1)
     l.ent("Block", 6, 1, Value=1)
@@ -92,7 +92,7 @@ def levels():
 
     # 2: reshape. Flat to cross a spiky pit under a low ceiling, thin to drop down a tube.
     l = Level("Shape_Shifter", 60, 14,
-              "Press R to change shape. Go flat under low roofs, go thin down tubes!")
+              "SHAPE (R) changes your shape. Go flat under low roofs, go thin down tubes!")
     l.fill(0, 0, 59, 1)
     l.ent("Start", 2, 2, Value=1)
     l.ent("Block", 7, 2, Value=3)
@@ -128,7 +128,7 @@ def levels():
 
     # 4: split, wait, plates.
     l = Level("Split_Up", 40, 14,
-              "Press S to split. Press W to make a piece wait. Plates open gates!")
+              "SPLIT (S) splits you up. WAIT (W) makes a piece stay. Plates open gates!")
     l.fill(0, 0, 39, 1)
     l.ent("Start", 2, 2, Value=4)
     l.ent("Plate", 11, 2, 2, 1, Weight=2, Target="A")
@@ -139,7 +139,7 @@ def levels():
 
     # 5: teamwork. Stand on a parked piece to reach a ledge, weigh down the plate.
     l = Level("Teamwork", 44, 14,
-              "Park a piece by the wall and jump on its head! Tab switches pieces.")
+              "Make a piece WAIT by the wall, then jump on its head! SWAP (Tab) switches pieces.")
     l.fill(0, 0, 43, 1)
     l.ent("Start", 2, 2, Value=2)
     l.ent("Block", 8, 2, Value=4)
@@ -152,7 +152,7 @@ def levels():
 
     # Rays levels.
     l = Level("Ride_The_Rays", 50, 24,
-              "A 2-ray carries 2 rows, a 3-ray 3 rows. Hold F to fly on your own rays!", "Rays")
+              "A 2-ray carries 2 rows, a 3-ray 3 rows. Hold RAYS (F) to fly on your own rays!", "Rays")
     l.fill(0, 0, 49, 1)
     l.ent("Start", 2, 2, Value=2)
     l.ent("Ray", 5, 2, 2, 12, K=2, Dir="Up")
@@ -167,7 +167,7 @@ def levels():
     out[l.name] = l
 
     l = Level("Ray_Track", 62, 24,
-              "Ride the 3-ray over the lava, jumping the fire! Only a 5 can ride a 5-ray.", "Rays")
+              "Ride the 3-ray over the lava and JUMP the fire! A 5-ray needs 5 rows: SPLIT off 1, then SWAP.", "Rays")
     l.fill(0, 0, 61, 0)
     l.fill(0, 1, 61, 1, "L")
     l.fill(0, 1, 9, 3)                 # start ledge, top at y=4
@@ -176,7 +176,7 @@ def levels():
     l.fill(30, 8, 30, 8)
     l.ent("FireBar", 30, 8, Length=3, Speed=70.0)
     l.fill(53, 1, 61, 3)               # far ledge, top at y=4
-    l.ent("Plate", 54, 4, 1, 1, Weight=1, Target="A")
+    l.ent("Plate", 53, 4, 2, 1, Weight=1, Target="A")
     l.ent("Ray", 59, 4, 2, 14, K=5, Dir="Up")
     l.fill(48, 16, 58, 17)             # high ledge, top at y=18
     l.ent("Gate", 55, 18, 1, 5, Id="A")
@@ -185,7 +185,7 @@ def levels():
 
     # Rocket levels.
     l = Level("Blast_Off", 40, 60,
-              "Make 10, then jump on the launch pad! Hold Jump to fly. Visit each planet as its number.",
+              "Make 10, then JUMP on the launch pad! Hold JUMP to fly. Visit each planet as exactly its number.",
               "Rocket")
     l.fill(0, 0, 39, 1)
     l.ent("Start", 3, 2, Value=8)
@@ -203,7 +203,7 @@ def levels():
     out[l.name] = l
 
     l = Level("Planets", 60, 70,
-              "Visit planets 14, 17 and 20. Too many blocks? Press S to drop one!", "Rocket")
+              "Visit planets 14, 17 and 20. Too many blocks? SPLIT (S) drops one!", "Rocket")
     l.fill(0, 0, 59, 1)
     l.ent("Start", 5, 2, Value=10)
     l.ent("LaunchPad", 5, 2, 2, 1)

@@ -11,7 +11,7 @@ use super::{
 };
 use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
-use crate::physics::{Aabb, fits};
+use crate::physics::{Aabb, Solid, fits, move_and_collide};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
 use crate::sound::{Sfx, Sound};
 
@@ -213,9 +213,22 @@ fn split(
     };
 
     // Put the new piece behind the leader, else in front, else on top.
-    let spot = |s: Shape| -> Option<Aabb> {
+    // Put the new piece behind the leader, else in front, else on top,
+    // preferring spots with something to stand on (not over a pit).
+    let behind = -piece.facing.signum();
+    let leader_top = [Solid {
+        rect: leader_rect,
+        one_way: true,
+    }];
+    let supported = |r: &Aabb| {
+        let mut probe = *r;
+        let mut extra = solids.clone();
+        extra.extend_from_slice(&leader_top);
+        move_and_collide(grid, &mut probe, Vec2::new(0.0, -2.0), &extra).hit_down
+    };
+    let mut options: Vec<(Shape, Aabb)> = Vec::new();
+    for s in shape::fresh_candidates(k) {
         let size = shape_size(s);
-        let behind = -piece.facing.signum();
         let side_x = |dir: f32| {
             if dir < 0.0 {
                 leader_rect.min.x - size.x / 2.0
@@ -223,18 +236,22 @@ fn split(
                 leader_rect.max.x + size.x / 2.0
             }
         };
-        [
+        for anchor in [
             Vec2::new(side_x(behind), leader_rect.min.y),
             Vec2::new(side_x(-behind), leader_rect.min.y),
             Vec2::new(leader_rect.center().x, leader_rect.max.y),
-        ]
-        .into_iter()
-        .map(|a| rect_at(a, s))
-        .find(|r| fits(grid, *r, solids))
-    };
-    let Some((new_shape, new_rect)) = shape::fresh_candidates(k)
-        .into_iter()
-        .find_map(|s| spot(s).map(|r| (s, r)))
+        ] {
+            let r = rect_at(anchor, s);
+            if fits(grid, r, solids) {
+                options.push((s, r));
+            }
+        }
+    }
+    let Some((new_shape, new_rect)) = options
+        .iter()
+        .find(|(_, r)| supported(r))
+        .or(options.first())
+        .copied()
     else {
         piece.wobble = 0.3;
         return;

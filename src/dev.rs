@@ -5,7 +5,7 @@
 //! - `NB_SCRIPT="40*R,1*r,30*RJ,..."` plays scripted input, one step per
 //!   item, as `ticks*keys`. Held keys: `L` left, `R` right, `J` jump,
 //!   `F` rays.
-//!   One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge,
+//!   One-shot presses: `j` jump, `<` `>` left/right, `r` reshape, `s` split, `m` merge,
 //!   `t` switch, `w` wait, `c` cancel. Real input is ignored while it runs.
 //! - `NB_SHOTS="60,200"` saves screenshots at those ticks into `NB_SHOT_DIR`
 //!   (default: current directory) and logs the pieces.
@@ -60,6 +60,8 @@ pub fn script_from_env() -> DevScript {
                     'J' => held.push(Action::Jump),
                     'F' => held.push(Action::Rays),
                     'j' => press.push(Action::Jump),
+                    '<' => press.push(Action::Left),
+                    '>' => press.push(Action::Right),
                     'r' => press.push(Action::Reshape),
                     's' => press.push(Action::Split),
                     'm' => press.push(Action::Merge),
