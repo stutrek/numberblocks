@@ -4,6 +4,7 @@
 use bevy::prelude::*;
 
 use crate::level::spawn::LevelEntity;
+use crate::util::XorShift;
 
 /// Requests for bursts, filled by game systems and spawned each frame.
 #[derive(Resource, Default)]
@@ -94,16 +95,8 @@ const CONFETTI: [Color; 6] = [
     Color::srgb(0.9, 0.0, 0.49),
 ];
 
-pub fn spawn_bursts(mut commands: Commands, mut fx: ResMut<Fx>, mut seed: Local<u32>) {
-    if *seed == 0 {
-        *seed = 0x9E37_79B9;
-    }
-    let mut rand = || {
-        *seed ^= *seed << 13;
-        *seed ^= *seed >> 17;
-        *seed ^= *seed << 5;
-        *seed as f32 / u32::MAX as f32
-    };
+pub fn spawn_bursts(mut commands: Commands, mut fx: ResMut<Fx>, mut rng: Local<XorShift>) {
+    let mut rand = || rng.unit();
     for b in fx.0.drain(..) {
         let confetti = b.color == Color::WHITE && b.count >= 40;
         for i in 0..b.count {

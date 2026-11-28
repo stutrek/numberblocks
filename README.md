@@ -33,6 +33,7 @@ The touch buttons appear on the first touch. Press F1 to toggle them on desktop,
 cargo run                        # desktop
 trunk serve --release            # web, at http://<this-computer>:8080 (works from a tablet on the same Wi-Fi)
 cargo test                       # unit tests: shapes, physics, rays, level loading
+tools/playtest.sh                # replays known level solutions and checks they still finish
 ```
 
 The web build needs `trunk` (`cargo install trunk --locked`) and the `wasm32-unknown-unknown` target.
@@ -66,5 +67,6 @@ NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 c
 | `src/hazards.rs` | Lava, spikes, fire bars, damage |
 | `src/mechanisms.rs` | Plates, gates, checkpoints, exit, respawn |
 | `src/level/` | LDtk loading and spawning |
-| `src/render.rs` | Number colours, piece and level art |
-| `src/ui/` | HUD and touch buttons |
+| `src/render/` | Number colours, piece and rocket drawing, level art |
+| `src/ui/` | HUD, touch buttons, level menu |
+| `src/sound.rs`, `src/fx.rs` | Synthesised sound effects, particle bursts |

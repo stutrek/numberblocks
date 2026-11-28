@@ -23,6 +23,7 @@ mod render;
 mod rocket;
 mod sound;
 mod ui;
+mod util;
 
 use bevy::prelude::*;
 
@@ -94,6 +95,7 @@ fn main() {
             (
                 (
                     dev::play_script,
+                    piece::tick_timers,
                     piece::actions::leader_control,
                     piece::follow::follow_leader,
                     rocket::countdown,

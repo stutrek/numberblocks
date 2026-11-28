@@ -13,7 +13,8 @@ pub struct Pickup {
     pub value: u32,
     /// Seconds before it can be collected (popped blocks).
     pub delay: f32,
-    pub home: Vec2,
+    /// Bottom-left corner of the pickup.
+    pub pos: Vec2,
 }
 
 const PICKUP_SIZE: f32 = TILE * 0.8;
@@ -30,7 +31,7 @@ impl Pickup {
             Pickup {
                 value,
                 delay: if vel.is_some() { 0.8 } else { 0.0 },
-                home: rect.min,
+                pos: rect.min,
             },
             Transform::from_translation(rect.center().extend(5.0)),
             Visibility::default(),
@@ -89,7 +90,7 @@ pub fn pickup_physics(
                 body.vel.x *= 0.8;
             }
         }
-        p.home = body.rect.min;
+        p.pos = body.rect.min;
         let in_hazard = game
             .level
             .grid
@@ -107,10 +108,9 @@ pub fn animate_pickups(time: Res<Time>, mut q: Query<(&Pickup, &mut Transform, H
         let bob = if moving {
             0.0
         } else {
-            (t * 3.0 + p.home.x * 0.1).sin() * 3.0
+            (t * 3.0 + p.pos.x * 0.1).sin() * 3.0
         };
-        tf.translation =
-            (p.home + Vec2::splat(PICKUP_SIZE / 2.0) + Vec2::new(0.0, bob)).extend(5.0);
+        tf.translation = (p.pos + Vec2::splat(PICKUP_SIZE / 2.0) + Vec2::new(0.0, bob)).extend(5.0);
     }
 }
 
@@ -127,7 +127,7 @@ pub fn collect_pickups(
         if pickup.delay > 0.0 {
             continue;
         }
-        let prect = Aabb::new(pickup.home, Vec2::splat(PICKUP_SIZE));
+        let prect = Aabb::new(pickup.pos, Vec2::splat(PICKUP_SIZE));
         for (mut piece, mut body, rocket) in &mut pieces {
             if !body.rect.overlaps(&prect) {
                 continue;
@@ -144,23 +144,13 @@ pub fn collect_pickups(
                 commands.entity(pe).despawn();
                 break;
             }
-            if let Some((_, ride)) = piece.riding {
+            if let Some(riding) = piece.riding {
                 // Riders keep their ray's rows (or columns), so they can only
                 // take blocks that keep the number a multiple of them.
-                let fixed_rows = ride.y != 0.0;
-                let k = if fixed_rows {
-                    piece.shape.rows
-                } else {
-                    piece.shape.cols
-                };
-                if !new_value.is_multiple_of(k) {
+                let Some(s) = riding.shape_for(new_value) else {
                     continue;
-                }
-                piece.shape = if fixed_rows {
-                    shape::Shape::new(new_value / k, k)
-                } else {
-                    shape::Shape::new(k, new_value / k)
                 };
+                piece.shape = s;
                 body.rect = rect_at(bottom_center(&body.rect), piece.shape);
                 piece.value = new_value;
                 sfx.play(crate::sound::Sound::Collect(new_value));

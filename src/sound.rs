@@ -6,6 +6,8 @@ use std::f32::consts::TAU;
 use bevy::audio::Volume;
 use bevy::prelude::*;
 
+use crate::util::XorShift;
+
 const RATE: u32 = 22_050;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,7 +77,7 @@ enum Wave {
 fn tone(wave: Wave, f0: f32, f1: f32, secs: f32, vol: f32) -> Vec<f32> {
     let n = (secs * RATE as f32) as usize;
     let mut phase = 0.0f32;
-    let mut seed = 0x1234_5678u32;
+    let mut rng = XorShift::new(0x1234_5678);
     (0..n)
         .map(|i| {
             let t = i as f32 / n as f32;
@@ -91,12 +93,7 @@ fn tone(wave: Wave, f0: f32, f1: f32, secs: f32, vol: f32) -> Vec<f32> {
                     }
                 }
                 Wave::Triangle => 4.0 * (phase - 0.5).abs() - 1.0,
-                Wave::Noise => {
-                    seed ^= seed << 13;
-                    seed ^= seed >> 17;
-                    seed ^= seed << 5;
-                    seed as f32 / u32::MAX as f32 * 2.0 - 1.0
-                }
+                Wave::Noise => rng.signed(),
             };
             let env = (t * 40.0).min(1.0) * (1.0 - t).powf(1.5);
             s * env * vol

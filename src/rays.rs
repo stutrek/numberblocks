@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE};
-use crate::piece::shape::Shape;
-use crate::piece::{Body, Piece, bottom_center, place_near};
+use crate::piece::shape::{Shape, ray_shape};
+use crate::piece::{Body, Piece, Riding, bottom_center, place_near};
 use crate::render::{INK, ray_color};
 use crate::rocket::Rocket;
 
@@ -33,14 +33,7 @@ impl Ray {
 
     /// The shape a piece worth `value` takes to ride this ray, if it can.
     pub fn shape_for(&self, value: u32) -> Option<Shape> {
-        if self.k == 0 || !value.is_multiple_of(self.k) {
-            return None;
-        }
-        Some(if self.vertical() {
-            Shape::new(value / self.k, self.k)
-        } else {
-            Shape::new(self.k, value / self.k)
-        })
+        ray_shape(self.k, self.vertical(), value)
     }
 
     /// The point of a piece that has to be inside the ray to keep riding.
@@ -177,18 +170,14 @@ pub fn animate_rays(
 
 /// Get on and off ray tracks.
 pub fn ride_rays(
-    time: Res<Time>,
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     rays: Query<(Entity, &Ray)>,
     mut pieces: Query<(&mut Piece, &mut Body), Without<Rocket>>,
 ) {
-    let dt = time.delta_secs();
     for (mut piece, mut body) in &mut pieces {
-        piece.ray_cooldown = (piece.ray_cooldown - dt).max(0.0);
-
-        if let Some((re, _)) = piece.riding {
+        if let Some(Riding { ray: re, .. }) = piece.riding {
             let still_on = rays
                 .get(re)
                 .map(|(_, r)| r.holds(&body.rect))
@@ -238,7 +227,12 @@ pub fn ride_rays(
         };
         piece.shape = shape;
         body.rect = rect;
-        piece.riding = Some((re, ray.dir * ray.speed()));
+        piece.riding = Some(Riding {
+            ray: re,
+            vel: ray.dir * ray.speed(),
+            k: ray.k,
+            vertical: ray.vertical(),
+        });
         sfx.play(crate::sound::Sound::RayOn);
         fx.add(crate::fx::Burst::sparkle(rect.center(), ray_color(ray.k)));
     }

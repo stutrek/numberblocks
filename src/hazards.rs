@@ -55,7 +55,6 @@ pub fn place_fireballs(bars: Query<&FireBar>, mut balls: Query<(&Fireball, &mut 
 /// Knock a block off any piece touching a hazard.
 pub fn hazard_damage(
     mut commands: Commands,
-    time: Res<Time>,
     game: Res<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
@@ -63,10 +62,7 @@ pub fn hazard_damage(
     asteroids: Query<&Asteroid>,
     mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Rocket>), With<Piece>>,
 ) {
-    let dt = time.delta_secs();
     for (e, mut piece, mut body, rocket) in &mut pieces {
-        piece.invulnerable = (piece.invulnerable - dt).max(0.0);
-        piece.wobble = (piece.wobble - dt).max(0.0);
         if piece.invulnerable > 0.0 {
             continue;
         }

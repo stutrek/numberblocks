@@ -34,14 +34,30 @@ pub struct Piece {
     pub invulnerable: f32,
     /// Seconds left of the "can't do that" wobble.
     pub wobble: f32,
-    /// The ray track being ridden, and the velocity it gives.
-    pub riding: Option<(Entity, Vec2)>,
+    /// The ray track being ridden, if any.
+    pub riding: Option<Riding>,
     /// Seconds before a ray can be ridden again after leaving one.
     pub ray_cooldown: f32,
     /// Seconds of own-ray flight left; refills on the ground.
     pub ray_energy: f32,
     /// Which jets are showing this tick (for drawing).
     pub jets: Jets,
+}
+
+/// Riding a ray track: which ray, the velocity it gives, and its rule.
+#[derive(Clone, Copy, Debug)]
+pub struct Riding {
+    pub ray: Entity,
+    pub vel: Vec2,
+    pub k: u32,
+    pub vertical: bool,
+}
+
+impl Riding {
+    /// The shape for a new value while riding (after collecting a block).
+    pub fn shape_for(&self, value: u32) -> Option<Shape> {
+        shape::ray_shape(self.k, self.vertical, value)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -172,6 +188,17 @@ pub fn spawn_piece(
     e.id()
 }
 
+/// Count down the per-piece timers: invulnerability after a hit, the
+/// "can't do that" wobble, and the pause before riding another ray.
+pub fn tick_timers(time: Res<Time>, mut pieces: Query<&mut Piece>) {
+    let dt = time.delta_secs();
+    for mut p in &mut pieces {
+        p.invulnerable = (p.invulnerable - dt).max(0.0);
+        p.wobble = (p.wobble - dt).max(0.0);
+        p.ray_cooldown = (p.ray_cooldown - dt).max(0.0);
+    }
+}
+
 /// Apply intents, gravity and collisions to every piece. Pieces pass through
 /// each other sideways but can stand on each other's heads.
 pub fn move_pieces(
@@ -226,11 +253,17 @@ pub fn move_pieces(
         if rocket {
             crate::rocket::fly(&mut body, &intent, dt);
             dx = body.vel.x * dt;
-        } else if let Some((_, ride)) = piece.riding {
-            // Carried by a ray track; jump to get off.
+        } else if let Some(Riding {
+            vel: ride,
+            vertical,
+            ..
+        }) = piece.riding
+        {
+            // Carried by a ray track; jump to get off. Vertical rays push on
+            // your rows (side jets), horizontal ones on your columns.
             body.vel = ride;
             dx = ride.x * dt;
-            if ride.y.abs() > 0.0 {
+            if vertical {
                 piece.jets.side = true;
             } else {
                 piece.jets.down = true;
@@ -316,8 +349,8 @@ pub fn move_pieces(
             body.vel.x *= -0.3;
         }
         // A ray that runs into a wall drops you off.
-        if let Some((_, ride)) = piece.riding
-            && ((ride.x != 0.0 && res.hit_x) || (ride.y != 0.0 && (res.hit_up || res.hit_down)))
+        if let Some(r) = piece.riding
+            && ((!r.vertical && res.hit_x) || (r.vertical && (res.hit_up || res.hit_down)))
         {
             piece.riding = None;
             piece.ray_cooldown = 0.4;
