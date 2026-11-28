@@ -289,9 +289,26 @@ def levels():
     l.ent("Exit", 60, 26, 1, 2)
     out[l.name] = l
 
+    l = Level("Round_Trip", 52, 28,
+              "Rays go every way! Six is 3x2 for a 3-ray or a 2-ray, and 6x1 for a 6-ray.", "Rays")
+    l.fill(0, 0, 51, 0)
+    l.fill(10, 1, 39, 1, "L")
+    l.fill(0, 18, 9, 19)               # start ledge, top at y=20
+    l.ent("Start", 2, 20, Value=6)
+    l.ent("Ray", 10, 20, 30, 1, K=3, Dir="Right")
+    l.fill(25, 12, 25, 12)
+    l.ent("FireBar", 25, 12, Length=3, Speed=70.0)
+    l.fill(40, 0, 51, 3)               # landing ledge, top at y=4
+    l.ent("Ray", 40, 4, 4, 16, K=2, Dir="Down")
+    l.ent("Ray", 10, 4, 30, 1, K=6, Dir="Left")
+    l.ent("Block", 24, 4, Value=6)     # riders can only take blocks that keep 6 columns
+    l.fill(0, 0, 9, 3)                 # home ledge, top at y=4
+    l.ent("Exit", 3, 4, 1, 2)
+    out[l.name] = l
+
     order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
              "Tall_Order", "Seven_Bridge",
-             "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Twelves_Canyon", "Planets"]
+             "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Round_Trip", "Twelves_Canyon", "Planets"]
     return [out[n] for n in order]
 
 

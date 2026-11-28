@@ -196,7 +196,22 @@ pub fn ride_rays(
         if piece.ray_cooldown > 0.0 {
             continue;
         }
-        let Some((re, ray)) = rays.iter().find(|(_, r)| r.holds(&body.rect)) else {
+        // Skip rays that would only push you into a wall, like the bottom
+        // of a down-ray you've just ridden to the floor.
+        let blocked = |ray: &Ray| {
+            let mut probe = body.rect;
+            let res = crate::physics::move_and_collide(
+                &game.level.grid,
+                &mut probe,
+                ray.dir * 2.0,
+                &game.gate_solids,
+            );
+            res.hit_x || res.hit_up || res.hit_down
+        };
+        let Some((re, ray)) = rays
+            .iter()
+            .find(|(_, r)| r.holds(&body.rect) && !blocked(r))
+        else {
             continue;
         };
         let Some(shape) = ray.shape_for(piece.value) else {
