@@ -1,0 +1,122 @@
+//! Developer helpers for testing levels without playing by hand. All are off
+//! unless the environment variables are set (native builds only).
+//!
+//! - `NB_LEVEL=3` starts on level 3 (1-based).
+//! - `NB_SCRIPT="40*R,1*r,30*RJ,..."` plays scripted input, one step per
+//!   item, as `ticks*keys`. Held keys: `L` left, `R` right, `J` jump.
+//!   One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge,
+//!   `t` switch, `w` wait, `c` cancel. Real input is ignored while it runs.
+//! - `NB_SHOTS="60,200"` saves screenshots at those ticks into `NB_SHOT_DIR`
+//!   (default: current directory) and logs the pieces.
+//! - `NB_EXIT=400` quits at that tick.
+
+use bevy::prelude::*;
+use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+
+use crate::game::Game;
+use crate::input::{Action, Actions};
+use crate::piece::{Body, Leader, Piece};
+
+#[derive(Resource, Default)]
+pub struct DevScript {
+    steps: Vec<(u32, Vec<Action>, Vec<Action>)>,
+    step: usize,
+    step_tick: u32,
+    tick: u32,
+    shots: Vec<u32>,
+    shot_dir: String,
+    exit_at: Option<u32>,
+}
+
+pub fn start_level() -> Option<usize> {
+    std::env::var("NB_LEVEL").ok()?.parse::<usize>().ok().map(|n| n.saturating_sub(1))
+}
+
+pub fn script_from_env() -> DevScript {
+    let mut s = DevScript::default();
+    if let Ok(text) = std::env::var("NB_SCRIPT") {
+        for item in text.split(',').map(str::trim).filter(|i| !i.is_empty()) {
+            let (n, keys) = item.split_once('*').unwrap_or(("1", item));
+            let n = n.parse().unwrap_or(1);
+            let mut held = Vec::new();
+            let mut press = Vec::new();
+            for c in keys.chars() {
+                match c {
+                    'L' => held.push(Action::Left),
+                    'R' => held.push(Action::Right),
+                    'J' => held.push(Action::Jump),
+                    'j' => press.push(Action::Jump),
+                    'r' => press.push(Action::Reshape),
+                    's' => press.push(Action::Split),
+                    'm' => press.push(Action::Merge),
+                    't' => press.push(Action::Switch),
+                    'w' => press.push(Action::Wait),
+                    'c' => press.push(Action::Cancel),
+                    _ => {}
+                }
+            }
+            s.steps.push((n, held, press));
+        }
+    }
+    if let Ok(text) = std::env::var("NB_SHOTS") {
+        s.shots = text.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+    }
+    s.shot_dir = std::env::var("NB_SHOT_DIR").unwrap_or_else(|_| ".".into());
+    s.exit_at = std::env::var("NB_EXIT").ok().and_then(|t| t.parse().ok());
+    s
+}
+
+/// Runs first in each fixed tick: feeds scripted input.
+pub fn play_script(mut script: ResMut<DevScript>, mut actions: ResMut<Actions>) {
+    script.tick += 1;
+    if script.step >= script.steps.len() {
+        if !script.steps.is_empty() {
+            actions.set_scripted(&[], &[]);
+        }
+        return;
+    }
+    let (n, held, press) = script.steps[script.step].clone();
+    let first = script.step_tick == 0;
+    actions.set_scripted(&held, if first { &press } else { &[] });
+    script.step_tick += 1;
+    if script.step_tick >= n {
+        script.step += 1;
+        script.step_tick = 0;
+    }
+}
+
+/// Runs last in each fixed tick: screenshots, logging, exit.
+pub fn shots_and_exit(
+    mut commands: Commands,
+    script: Res<DevScript>,
+    game: Res<Game>,
+    pieces: Query<(&Piece, &Body, Has<Leader>)>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let t = script.tick;
+    if script.shots.contains(&t) {
+        let path = format!("{}/shot-{t:05}.png", script.shot_dir);
+        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        let mut list: Vec<String> = pieces
+            .iter()
+            .map(|(p, b, l)| {
+                let tile = b.rect.min / crate::physics::TILE;
+                format!(
+                    "{}{} {}x{} at ({:.1},{:.1}){}",
+                    if l { "*" } else { "" },
+                    p.value,
+                    p.shape.cols,
+                    p.shape.rows,
+                    tile.x,
+                    tile.y,
+                    if p.parked { " parked" } else { "" }
+                )
+            })
+            .collect();
+        list.sort();
+        info!("tick {t}: level {} {:?} pieces: {}", game.index + 1, game.phase, list.join(" | "));
+    }
+    if script.exit_at == Some(t) {
+        exit.write(AppExit::Success);
+    }
+}

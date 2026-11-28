@@ -1,0 +1,99 @@
+//! A side-scrolling puzzle platformer about number blocks: grow by collecting
+//! blocks, reshape to fit through gaps, and split into a team.
+
+mod camera;
+mod dev;
+mod game;
+mod hazards;
+mod input;
+mod level;
+mod mechanisms;
+mod physics;
+mod piece;
+mod pickups;
+mod render;
+mod ui;
+
+use bevy::prelude::*;
+
+use game::{Game, Levels};
+
+fn main() {
+    let levels = Levels(level::load_project());
+    let mut game = Game::new(&levels);
+    if let Some(i) = dev::start_level() {
+        game.pending_load = Some(i.min(levels.0.len() - 1));
+    }
+
+    App::new()
+        .add_plugins(DefaultPlugins.set(WindowPlugin {
+            primary_window: Some(Window {
+                title: "Number Blocks".into(),
+                // On the web, fill the browser window and leave touch to us.
+                fit_canvas_to_parent: true,
+                prevent_default_event_handling: true,
+                ..default()
+            }),
+            ..default()
+        }))
+        .insert_resource(ClearColor(render::SKY))
+        .insert_resource(Time::<Fixed>::from_hz(60.0))
+        .insert_resource(levels)
+        .insert_resource(game)
+        .init_resource::<input::Actions>()
+        .init_resource::<ui::touch::TouchUi>()
+        .init_resource::<ui::touch::TouchButtons>()
+        .init_resource::<piece::follow::Trail>()
+        .insert_resource(dev::script_from_env())
+        .add_systems(
+            Startup,
+            (render::setup_art, camera::spawn_camera, ui::hud::spawn_hud, ui::touch::spawn_touch_ui),
+        )
+        .add_systems(PreUpdate, input::gather_input.after(bevy::input::InputSystems))
+        .add_systems(
+            Update,
+            (
+                level::spawn::dev_keys,
+                ui::hud::complete_screen,
+                level::spawn::load_pending_level,
+            )
+                .chain(),
+        )
+        .add_systems(
+            FixedUpdate,
+            (
+                dev::play_script,
+                piece::actions::leader_control,
+                piece::follow::follow_leader,
+                mechanisms::plates_and_gates,
+                piece::move_pieces,
+                piece::follow::record_trail,
+                pickups::pickup_physics,
+                pickups::collect_pickups,
+                hazards::spin_fire_bars,
+                hazards::hazard_damage,
+                mechanisms::checkpoints,
+                mechanisms::reach_exit,
+                mechanisms::fall_out,
+                mechanisms::ensure_leader,
+                input::clear_presses,
+                dev::shots_and_exit,
+            )
+                .chain(),
+        )
+        .add_systems(
+            PostUpdate,
+            (
+                render::rebuild_piece_visuals,
+                render::sync_piece_transforms,
+                render::animate_lava,
+                pickups::animate_pickups,
+                hazards::place_fireballs,
+                camera::follow_camera,
+                ui::hud::update_hud,
+                ui::touch::update_touch_ui,
+            )
+                .before(TransformSystems::Propagate),
+        )
+        .run();
+}

@@ -1,0 +1,178 @@
+//! Levels: loading the LDtk project into plain level data.
+
+pub mod ldtk;
+pub mod spawn;
+
+use std::collections::HashMap;
+
+use bevy::math::{IVec2, Vec2};
+use serde_json::Value;
+
+use crate::physics::{Aabb, TILE, Tile, TileGrid};
+
+/// The LDtk project baked into the binary, so the web build needs no file
+/// access. Native builds can reload from disk with F5 (see `load_project`).
+pub const EMBEDDED_PROJECT: &str = include_str!("../../assets/levels/world.ldtk");
+#[cfg(not(target_arch = "wasm32"))]
+pub const PROJECT_PATH: &str = "assets/levels/world.ldtk";
+
+#[derive(Clone, Debug)]
+pub struct LevelData {
+    pub name: String,
+    pub hint: String,
+    pub grid: TileGrid,
+    pub entities: Vec<EntityData>,
+}
+
+/// An entity placed in the level, in y-up tile coordinates.
+#[derive(Clone, Debug)]
+pub struct EntityData {
+    pub kind: String,
+    /// Bottom-left tile.
+    pub tile: IVec2,
+    /// Size in tiles (at least 1×1).
+    pub size: IVec2,
+    pub fields: HashMap<String, Value>,
+}
+
+impl EntityData {
+    pub fn rect(&self) -> Aabb {
+        Aabb::new(self.tile.as_vec2() * TILE, self.size.as_vec2() * TILE)
+    }
+
+    pub fn int(&self, name: &str, default: i64) -> i64 {
+        self.fields.get(name).and_then(Value::as_i64).unwrap_or(default)
+    }
+
+    pub fn float(&self, name: &str, default: f64) -> f64 {
+        self.fields.get(name).and_then(Value::as_f64).unwrap_or(default)
+    }
+
+    pub fn string(&self, name: &str) -> String {
+        self.fields.get(name).and_then(Value::as_str).unwrap_or_default().to_string()
+    }
+}
+
+impl LevelData {
+    pub fn first(&self, kind: &str) -> Option<&EntityData> {
+        self.entities.iter().find(|e| e.kind == kind)
+    }
+
+    pub fn size_px(&self) -> Vec2 {
+        self.grid.size_px()
+    }
+}
+
+/// Parse an LDtk project into levels, in project order.
+pub fn parse_project(json: &str) -> Result<Vec<LevelData>, String> {
+    let project: ldtk::Project = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    project.levels.iter().map(convert_level).collect()
+}
+
+/// Load the project: from disk on native builds when available (so edits in
+/// LDtk show up without recompiling), otherwise the embedded copy.
+pub fn load_project() -> Vec<LevelData> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(text) = std::fs::read_to_string(PROJECT_PATH) {
+        match parse_project(&text) {
+            Ok(levels) if !levels.is_empty() => return levels,
+            Ok(_) => bevy::log::warn!("{PROJECT_PATH} has no levels; using embedded copy"),
+            Err(e) => bevy::log::error!("{PROJECT_PATH}: {e}; using embedded copy"),
+        }
+    }
+    parse_project(EMBEDDED_PROJECT).expect("embedded level project is valid")
+}
+
+fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
+    let layers = l
+        .layer_instances
+        .as_ref()
+        .ok_or_else(|| format!("level {} uses external level files, which aren't supported", l.identifier))?;
+    let hint = l
+        .field_instances
+        .iter()
+        .find(|f| f.identifier == "Hint")
+        .and_then(|f| f.value.as_str())
+        .unwrap_or_default()
+        .to_string();
+
+    let terrain = layers
+        .iter()
+        .find(|li| li.layer_type == "IntGrid" && li.identifier == "Terrain")
+        .ok_or_else(|| format!("level {} has no IntGrid layer called Terrain", l.identifier))?;
+    let mut grid = TileGrid::new(terrain.c_wid, terrain.c_hei);
+    for (i, v) in terrain.int_grid_csv.iter().enumerate() {
+        let x = i as i32 % terrain.c_wid;
+        let row = i as i32 / terrain.c_wid;
+        let tile = match v {
+            1 => Tile::Solid,
+            2 => Tile::Lava,
+            3 => Tile::Spikes,
+            4 => Tile::OneWay,
+            _ => Tile::Empty,
+        };
+        grid.set(x, terrain.c_hei - 1 - row, tile);
+    }
+
+    let mut entities = Vec::new();
+    for layer in layers.iter().filter(|li| li.layer_type == "Entities") {
+        let g = layer.grid_size as f32;
+        for e in &layer.entity_instances {
+            // Top-left corner in LDtk pixels (y down) → bottom-left tile (y up).
+            let left = e.px[0] as f32 - e.pivot[0] * e.width as f32;
+            let top = e.px[1] as f32 - e.pivot[1] * e.height as f32;
+            let bottom_px = l.px_hei as f32 - (top + e.height as f32);
+            let tile = IVec2::new((left / g).round() as i32, (bottom_px / g).round() as i32);
+            let size = IVec2::new(
+                ((e.width as f32 / g).round() as i32).max(1),
+                ((e.height as f32 / g).round() as i32).max(1),
+            );
+            let fields = e
+                .field_instances
+                .iter()
+                .map(|f| (f.identifier.clone(), f.value.clone()))
+                .collect();
+            entities.push(EntityData { kind: e.identifier.clone(), tile, size, fields });
+        }
+    }
+
+    Ok(LevelData { name: l.identifier.replace('_', " "), hint, grid, entities })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::physics::fits;
+
+    #[test]
+    fn embedded_project_parses_and_is_playable() {
+        let levels = parse_project(EMBEDDED_PROJECT).unwrap();
+        assert!(levels.len() >= 5);
+        for l in &levels {
+            let start = l.first("Start").unwrap_or_else(|| panic!("{} has no Start", l.name));
+            assert!(l.first("Exit").is_some(), "{} has no Exit", l.name);
+            // Every entity sits inside the level.
+            for e in &l.entities {
+                assert!(e.tile.x >= 0 && e.tile.y >= 0, "{} {} out of bounds", l.name, e.kind);
+                assert!(e.tile.x + e.size.x <= l.grid.width, "{} {} too wide", l.name, e.kind);
+            }
+            // The starting piece fits where it spawns.
+            let n = start.int("Value", 1) as u32;
+            let s = crate::piece::shape::default_shape(n);
+            let r = Aabb::new(start.tile.as_vec2() * TILE, Vec2::new(s.cols as f32, s.rows as f32) * TILE);
+            assert!(fits(&l.grid, r, &[]), "{}: start doesn't fit", l.name);
+        }
+    }
+
+    #[test]
+    fn entity_coordinates_flip_to_y_up() {
+        let levels = parse_project(EMBEDDED_PROJECT).unwrap();
+        let split = levels.iter().find(|l| l.name == "Split Up").unwrap();
+        let gate = split.first("Gate").unwrap();
+        assert_eq!(gate.tile, IVec2::new(22, 2));
+        assert_eq!(gate.size, IVec2::new(1, 4));
+        assert_eq!(gate.string("Id"), "A");
+        assert_eq!(split.grid.get(0, 0), Tile::Solid);
+        assert_eq!(split.grid.get(0, 2), Tile::Empty);
+    }
+}
