@@ -137,7 +137,10 @@ pub fn collect_pickups(
                 // Rockets carry extra blocks as boosters.
                 piece.value = new_value;
                 sfx.play(crate::sound::Sound::Collect(new_value));
-                fx.add(crate::fx::Burst::sparkle(prect.center(), crate::render::ray_color(new_value)));
+                fx.add(crate::fx::Burst::sparkle(
+                    prect.center(),
+                    crate::render::ray_color(new_value),
+                ));
                 commands.entity(pe).despawn();
                 break;
             }
@@ -161,7 +164,10 @@ pub fn collect_pickups(
                 body.rect = rect_at(bottom_center(&body.rect), piece.shape);
                 piece.value = new_value;
                 sfx.play(crate::sound::Sound::Collect(new_value));
-                fx.add(crate::fx::Burst::sparkle(prect.center(), crate::render::ray_color(new_value)));
+                fx.add(crate::fx::Burst::sparkle(
+                    prect.center(),
+                    crate::render::ray_color(new_value),
+                ));
                 commands.entity(pe).despawn();
                 break;
             }
@@ -178,7 +184,10 @@ pub fn collect_pickups(
             piece.shape = s;
             body.rect = rect;
             sfx.play(crate::sound::Sound::Collect(new_value));
-                fx.add(crate::fx::Burst::sparkle(prect.center(), crate::render::ray_color(new_value)));
+            fx.add(crate::fx::Burst::sparkle(
+                prect.center(),
+                crate::render::ray_color(new_value),
+            ));
             commands.entity(pe).despawn();
             break;
         }

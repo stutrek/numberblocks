@@ -23,11 +23,27 @@ pub struct Burst {
 
 impl Burst {
     pub fn sparkle(pos: Vec2, color: Color) -> Self {
-        Self { pos, color, count: 14, speed: 160.0, drift: Vec2::ZERO, life: 0.5, size: 7.0 }
+        Self {
+            pos,
+            color,
+            count: 14,
+            speed: 160.0,
+            drift: Vec2::ZERO,
+            life: 0.5,
+            size: 7.0,
+        }
     }
 
     pub fn puff(pos: Vec2, color: Color) -> Self {
-        Self { pos, color, count: 10, speed: 120.0, drift: Vec2::new(0.0, 60.0), life: 0.45, size: 9.0 }
+        Self {
+            pos,
+            color,
+            count: 10,
+            speed: 120.0,
+            drift: Vec2::new(0.0, 60.0),
+            life: 0.45,
+            size: 9.0,
+        }
     }
 
     pub fn smoke(pos: Vec2) -> Self {
@@ -43,7 +59,15 @@ impl Burst {
     }
 
     pub fn confetti(pos: Vec2) -> Self {
-        Self { pos, color: Color::WHITE, count: 40, speed: 320.0, drift: Vec2::new(0.0, 100.0), life: 1.2, size: 8.0 }
+        Self {
+            pos,
+            color: Color::WHITE,
+            count: 40,
+            speed: 320.0,
+            drift: Vec2::new(0.0, 100.0),
+            life: 1.2,
+            size: 8.0,
+        }
     }
 }
 
@@ -86,11 +110,20 @@ pub fn spawn_bursts(mut commands: Commands, mut fx: ResMut<Fx>, mut seed: Local<
             let angle = rand() * std::f32::consts::TAU;
             let speed = b.speed * (0.4 + 0.6 * rand());
             let vel = Vec2::from_angle(angle) * speed + b.drift;
-            let color = if confetti { CONFETTI[(i as usize) % CONFETTI.len()] } else { b.color };
+            let color = if confetti {
+                CONFETTI[(i as usize) % CONFETTI.len()]
+            } else {
+                b.color
+            };
             let life = b.life * (0.7 + 0.3 * rand());
             commands.spawn((
                 LevelEntity,
-                Particle { vel, life, max: life, size: b.size },
+                Particle {
+                    vel,
+                    life,
+                    max: life,
+                    size: b.size,
+                },
                 Sprite::from_color(color, Vec2::splat(b.size)),
                 Transform::from_translation(b.pos.extend(20.0)),
             ));

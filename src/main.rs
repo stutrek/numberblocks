@@ -3,9 +3,6 @@
     clippy::too_many_arguments,
     reason = "Bevy systems take many parameters with complex query types"
 )]
-    clippy::type_complexity,
-    reason = "Bevy queries are naturally complex types"
-)]
 
 //! A side-scrolling puzzle platformer about number blocks: grow by collecting
 //! blocks, reshape to fit through gaps, and split into a team.

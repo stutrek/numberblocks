@@ -5,13 +5,13 @@
 
 use bevy::prelude::*;
 
+use crate::fx::{Burst, Fx};
 use crate::game::{Game, Phase};
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
 use crate::render::{Art, INK, ray_color};
-use crate::fx::{Burst, Fx};
 use crate::sound::{Sfx, Sound};
 
 /// A piece that has become a rocket.

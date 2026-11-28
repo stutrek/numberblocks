@@ -88,7 +88,10 @@ pub fn hazard_damage(
         }
 
         sfx.play(crate::sound::Sound::Hurt);
-        fx.add(crate::fx::Burst::puff(body.rect.center(), crate::render::ray_color(piece.value)));
+        fx.add(crate::fx::Burst::puff(
+            body.rect.center(),
+            crate::render::ray_color(piece.value),
+        ));
         if rocket {
             // Rockets bounce off and lose a booster block, but stay a rocket.
             let from = rock
