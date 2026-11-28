@@ -82,8 +82,8 @@ def levels():
     l.ent("Block", 6, 1, Value=1)
     l.fill(12, 1, 16, 2)
     l.ent("Block", 14, 3, Value=1)
-    l.fill(24, 1, 28, 4)
-    l.ent("Block", 26, 5, Value=1)
+    l.fill(24, 1, 28, 3)
+    l.ent("Block", 26, 4, Value=1)
     l.ent("Block", 33, 1, Value=1)
     l.fill(37, 1, 45, 2)
     l.fill(40, 3, 45, 3)
@@ -209,17 +209,23 @@ def levels():
     l.ent("LaunchPad", 5, 2, 2, 1)
     l.ent("Block", 12, 12, Value=3)
     l.ent("Block", 22, 16, Value=1)
-    l.ent("Asteroid", 30, 14, 2, 2, DX=0.0, DY=8.0, Speed=2.5)
+    l.ent("Asteroid", 32, 12, 2, 2, DX=0.0, DY=6.0, Speed=1.5)
     l.ent("Planet", 40, 18, 5, 5, Number=14)
+    l.ent("Block", 37, 13, Value=1)        # spares, in case an asteroid
+    l.ent("Block", 46, 15, Value=1)        # knocks a block off
     l.ent("Block", 46, 30, Value=3)
     l.fill(30, 34, 30, 34)
     l.ent("FireBar", 30, 34, Length=5, Speed=60.0)
     l.ent("Asteroid", 36, 40, 3, 3, DX=-10.0, DY=0.0, Speed=3.0)
     l.ent("Planet", 12, 36, 5, 5, Number=17)
+    l.ent("Block", 19, 36, Value=1)
+    l.ent("Block", 9, 33, Value=1)
     l.ent("Block", 8, 50, Value=2)
     l.ent("Block", 20, 54, Value=2)
     l.ent("Asteroid", 30, 52, 2, 2, DX=6.0, DY=6.0, Speed=3.0)
     l.ent("Planet", 46, 58, 5, 5, Number=20)
+    l.ent("Block", 42, 55, Value=1)
+    l.ent("Block", 53, 54, Value=1)
     out[l.name] = l
 
     l = Level("Tall_Order", 64, 16,

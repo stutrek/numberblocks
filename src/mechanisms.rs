@@ -77,7 +77,11 @@ impl ExitFlag {
         let h = rect.size().y.max(TILE * 2.0);
         commands.spawn((
             LevelEntity,
-            ExitFlag(Aabb::new(rect.min, Vec2::new(rect.size().x, h))),
+            // The trigger reaches above the flag, so jumping over it still counts.
+            ExitFlag(Aabb::new(
+                rect.min,
+                Vec2::new(rect.size().x, h + TILE * 3.0),
+            )),
             Transform::from_translation(base.extend(1.0)),
             Visibility::default(),
             children![

@@ -7,6 +7,7 @@
 //!   `F` rays.
 //!   One-shot presses: `j` jump, `<` `>` left/right, `r` reshape, `s` split, `m` merge,
 //!   `t` switch, `w` wait, `c` cancel. Real input is ignored while it runs.
+//!   `N*@x:y` steers toward tile (x, y) for N ticks (rockets).
 //! - `NB_SHOTS="60,200"` saves screenshots at those ticks into `NB_SHOT_DIR`
 //!   (default: current directory) and logs the pieces.
 //! - `NB_EXIT=400` quits at that tick.
@@ -19,9 +20,19 @@ use crate::game::Game;
 use crate::input::{Action, Actions};
 use crate::piece::{Body, Leader, Piece};
 
+/// One scripted step: hold some keys, press some once, or steer toward a
+/// tile position (`@x:y`, for testing rocket and ray flight).
+#[derive(Clone, Debug)]
+struct Step {
+    ticks: u32,
+    held: Vec<Action>,
+    press: Vec<Action>,
+    toward: Option<Vec2>,
+}
+
 #[derive(Resource, Default)]
 pub struct DevScript {
-    steps: Vec<(u32, Vec<Action>, Vec<Action>)>,
+    steps: Vec<Step>,
     step: usize,
     step_tick: u32,
     tick: u32,
@@ -52,6 +63,11 @@ pub fn script_from_env() -> DevScript {
             let (n, keys) = item.split_once('*').unwrap_or(("1", item));
             let n = n.parse().unwrap_or(1);
             let mut held = Vec::new();
+            let toward = keys.strip_prefix('@').and_then(|xy| {
+                let (x, y) = xy.split_once(':')?;
+                Some(Vec2::new(x.parse().ok()?, y.parse().ok()?))
+            });
+            let keys = if toward.is_some() { "" } else { keys };
             let mut press = Vec::new();
             for c in keys.chars() {
                 match c {
@@ -71,7 +87,12 @@ pub fn script_from_env() -> DevScript {
                     _ => {}
                 }
             }
-            s.steps.push((n, held, press));
+            s.steps.push(Step {
+                ticks: n,
+                held,
+                press,
+                toward,
+            });
         }
     }
     if let Ok(text) = std::env::var("NB_SHOTS") {
@@ -86,21 +107,46 @@ pub fn script_from_env() -> DevScript {
 }
 
 /// Runs first in each fixed tick: feeds scripted input.
-pub fn play_script(mut script: ResMut<DevScript>, mut actions: ResMut<Actions>) {
+pub fn play_script(
+    mut script: ResMut<DevScript>,
+    mut actions: ResMut<Actions>,
+    leader: Query<&Body, With<Leader>>,
+) {
     if script.step >= script.steps.len() {
         if !script.steps.is_empty() {
             actions.set_scripted(&[], &[]);
         }
         return;
     }
-    let (n, held, press) = script.steps[script.step].clone();
+    let step = script.steps[script.step].clone();
     let first = script.step_tick == 0;
-    actions.set_scripted(&held, if first { &press } else { &[] });
+    let mut held = step.held.clone();
+    if let (Some(target), Ok(body)) = (step.toward, leader.single()) {
+        held.extend(autopilot(body, target * crate::physics::TILE));
+    }
+    actions.set_scripted(&held, if first { &step.press } else { &[] });
     script.step_tick += 1;
-    if script.step_tick >= n {
+    if script.step_tick >= step.ticks {
         script.step += 1;
         script.step_tick = 0;
     }
+}
+
+/// Keys to steer a flying piece's centre toward `target` (pixels): aim for a
+/// velocity proportional to the distance and push toward it.
+fn autopilot(body: &Body, target: Vec2) -> Vec<Action> {
+    let d = target - body.rect.center();
+    let want = (d * 2.0).clamp(Vec2::splat(-220.0), Vec2::splat(220.0));
+    let mut keys = Vec::new();
+    if body.vel.x < want.x - 20.0 {
+        keys.push(Action::Right);
+    } else if body.vel.x > want.x + 20.0 {
+        keys.push(Action::Left);
+    }
+    if body.vel.y < want.y {
+        keys.push(Action::Jump);
+    }
+    keys
 }
 
 /// Runs last in each fixed tick: screenshots, logging, exit.
