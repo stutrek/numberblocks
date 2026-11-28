@@ -109,6 +109,7 @@ pub fn shots_and_exit(
     mut script: ResMut<DevScript>,
     game: Res<Game>,
     pieces: Query<(&Piece, &Body, Has<Leader>)>,
+    planets: Query<&crate::rocket::Planet>,
     mut exit: MessageWriter<AppExit>,
 ) {
     script.tick += 1;
@@ -135,8 +136,14 @@ pub fn shots_and_exit(
             })
             .collect();
         list.sort();
+        let visited = planets.iter().filter(|p| p.visited).count();
+        let planets = if planets.is_empty() {
+            String::new()
+        } else {
+            format!(" planets {visited}/{}", planets.iter().count())
+        };
         info!(
-            "tick {t}: level {} {:?} pieces: {}",
+            "tick {t}: level {} {:?}{planets} pieces: {}",
             game.index + 1,
             game.phase,
             list.join(" | ")
