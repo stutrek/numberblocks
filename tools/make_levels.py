@@ -173,8 +173,8 @@ def levels():
     l.fill(0, 1, 9, 3)                 # start ledge, top at y=4
     l.ent("Start", 2, 4, Value=6)
     l.ent("Ray", 8, 4, 45, 1, K=3, Dir="Right")
-    l.fill(30, 9, 30, 9)
-    l.ent("FireBar", 30, 9, Length=3, Speed=70.0)
+    l.fill(30, 8, 30, 8)
+    l.ent("FireBar", 30, 8, Length=3, Speed=70.0)
     l.fill(53, 1, 61, 3)               # far ledge, top at y=4
     l.ent("Plate", 54, 4, 1, 1, Weight=1, Target="A")
     l.ent("Ray", 59, 4, 2, 14, K=5, Dir="Up")

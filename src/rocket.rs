@@ -11,6 +11,7 @@ use crate::physics::{Aabb, TILE};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
 use crate::render::{Art, INK, ray_color};
+use crate::sound::{Sfx, Sound};
 
 /// A piece that has become a rocket.
 #[derive(Component)]
@@ -214,6 +215,7 @@ pub fn try_launch(
 pub fn countdown(
     mut commands: Commands,
     time: Res<Time>,
+    mut sfx: ResMut<Sfx>,
     mut q: Query<(Entity, &mut Countdown, &mut Body)>,
 ) {
     for (e, mut c, mut body) in &mut q {
@@ -225,8 +227,10 @@ pub fn countdown(
         c.t = COUNTDOWN_STEP;
         if c.n > 1 {
             c.n -= 1;
+            sfx.play(Sound::Beep);
             continue;
         }
+        sfx.play(Sound::BlastOff);
         // Blast off!
         let anchor = bottom_center(&body.rect);
         body.rect = Aabb::new(
@@ -255,6 +259,7 @@ pub fn move_asteroids(time: Res<Time>, mut q: Query<(&mut Asteroid, &mut Transfo
 /// planet finishes a rocket level.
 pub fn visit_planets(
     mut game: ResMut<Game>,
+    mut sfx: ResMut<Sfx>,
     mut planets: Query<(&mut Planet, &Children)>,
     mut labels: Query<&mut Text2d, With<PlanetLabel>>,
     mut rockets: Query<(&Piece, &mut Body), (With<Rocket>, With<Leader>)>,
@@ -271,6 +276,7 @@ pub fn visit_planets(
         }
         if piece.value == planet.number {
             planet.visited = true;
+            sfx.play(Sound::Planet);
             game.toast(format!("You visited planet {}!", planet.number));
             for c in children.iter() {
                 if let Ok(mut t) = labels.get_mut(c) {
@@ -287,6 +293,7 @@ pub fn visit_planets(
                 "Planet {} needs exactly {}. You're {}: {verb} {more}!",
                 planet.number, planet.number, piece.value
             ));
+            sfx.play(Sound::Nope);
             // Bounce off.
             let away = (body.rect.center() - planet.center).normalize_or(Vec2::Y);
             body.vel = away * 320.0;
@@ -294,6 +301,7 @@ pub fn visit_planets(
     }
     if !planets.is_empty() && planets.iter().all(|(p, _)| p.visited) {
         game.phase = Phase::Complete;
+        sfx.play(Sound::Complete);
     }
 }
 

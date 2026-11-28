@@ -10,6 +10,7 @@
 //! - `NB_SHOTS="60,200"` saves screenshots at those ticks into `NB_SHOT_DIR`
 //!   (default: current directory) and logs the pieces.
 //! - `NB_EXIT=400` quits at that tick.
+//! - `NB_MENU=1` keeps the level menu open (to screenshot it).
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::{Screenshot, save_to_disk};
@@ -35,6 +36,13 @@ pub fn start_level() -> Option<usize> {
         .parse::<usize>()
         .ok()
         .map(|n| n.saturating_sub(1))
+}
+
+impl DevScript {
+    /// True when a script or start level was given, so skip the menu.
+    pub fn active(&self) -> bool {
+        !self.steps.is_empty() || !self.shots.is_empty() || self.exit_at.is_some()
+    }
 }
 
 pub fn script_from_env() -> DevScript {
@@ -77,7 +85,6 @@ pub fn script_from_env() -> DevScript {
 
 /// Runs first in each fixed tick: feeds scripted input.
 pub fn play_script(mut script: ResMut<DevScript>, mut actions: ResMut<Actions>) {
-    script.tick += 1;
     if script.step >= script.steps.len() {
         if !script.steps.is_empty() {
             actions.set_scripted(&[], &[]);
@@ -97,11 +104,12 @@ pub fn play_script(mut script: ResMut<DevScript>, mut actions: ResMut<Actions>) 
 /// Runs last in each fixed tick: screenshots, logging, exit.
 pub fn shots_and_exit(
     mut commands: Commands,
-    script: Res<DevScript>,
+    mut script: ResMut<DevScript>,
     game: Res<Game>,
     pieces: Query<(&Piece, &Body, Has<Leader>)>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    script.tick += 1;
     let t = script.tick;
     if script.shots.contains(&t) {
         let path = format!("{}/shot-{t:05}.png", script.shot_dir);

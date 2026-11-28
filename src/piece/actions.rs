@@ -13,6 +13,7 @@ use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
 use crate::physics::{Aabb, fits};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
+use crate::sound::{Sfx, Sound};
 
 #[allow(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn leader_control(
@@ -22,10 +23,22 @@ pub fn leader_control(
     mut trail: ResMut<Trail>,
     leader_q: Query<(Entity, Has<Rocket>, Has<Countdown>), With<Leader>>,
     pads: Query<&LaunchPad>,
+    mut sfx: ResMut<Sfx>,
     mut pieces: PieceQuery,
 ) {
     let Ok((leader, is_rocket, counting)) = leader_q.single() else {
         return;
+    };
+    // The leader's state before acting, to pick a sound afterwards.
+    let before = pieces
+        .get(leader)
+        .map(|(_, p, ..)| (p.value, p.shape, p.wobble))
+        .ok();
+    let after = |pieces: &PieceQuery| {
+        pieces
+            .get(leader)
+            .map(|(_, p, ..)| (p.value, p.shape, p.wobble))
+            .ok()
     };
     let playing = game.phase == Phase::Playing;
 
@@ -86,6 +99,8 @@ pub fn leader_control(
         } else if actions.take(Action::Split) || actions.take(Action::Jump) {
             game.split_select = None;
             split(&mut commands, &mut game, leader, k, &mut pieces);
+            let split_ok = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.0 < b.0);
+            sfx.play(if split_ok { Sound::Split } else { Sound::Nope });
         } else {
             game.split_select = Some(k);
         }
@@ -109,6 +124,8 @@ pub fn leader_control(
 
     if actions.take(Action::Reshape) {
         reshape(&game, leader, &mut pieces);
+        let changed = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.1 != b.1);
+        sfx.play(if changed { Sound::Reshape } else { Sound::Nope });
     }
     if actions.take(Action::Split) {
         let value = pieces.get(leader).map(|(_, p, ..)| p.value).unwrap_or(1);
@@ -120,6 +137,14 @@ pub fn leader_control(
     }
     if actions.take(Action::Merge) {
         merge(&mut commands, &game, leader, &mut pieces);
+        let grew = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.0 > b.0);
+        sfx.play(if grew { Sound::Merge } else { Sound::Nope });
+    }
+    // Anything else refused (split as 1, switch alone, actions on a ray).
+    if let (Some(b), Some(a)) = (before, after(&pieces))
+        && a.2 > b.2
+    {
+        sfx.play(Sound::Nope);
     }
     if actions.take(Action::Switch) {
         switch_to_next(&mut commands, &mut trail, leader, &mut pieces, false);

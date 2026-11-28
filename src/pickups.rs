@@ -118,6 +118,7 @@ pub fn animate_pickups(time: Res<Time>, mut q: Query<(&Pickup, &mut Transform, H
 pub fn collect_pickups(
     mut commands: Commands,
     game: Res<Game>,
+    mut sfx: ResMut<crate::sound::Sfx>,
     pickups: Query<(Entity, &Pickup)>,
     mut pieces: Query<(&mut Piece, &mut Body, Has<crate::rocket::Rocket>), Without<Pickup>>,
 ) {
@@ -134,6 +135,7 @@ pub fn collect_pickups(
             if rocket {
                 // Rockets carry extra blocks as boosters.
                 piece.value = new_value;
+                sfx.play(crate::sound::Sound::Collect(new_value));
                 commands.entity(pe).despawn();
                 break;
             }
@@ -156,6 +158,7 @@ pub fn collect_pickups(
                 };
                 body.rect = rect_at(bottom_center(&body.rect), piece.shape);
                 piece.value = new_value;
+                sfx.play(crate::sound::Sound::Collect(new_value));
                 commands.entity(pe).despawn();
                 break;
             }
@@ -171,6 +174,7 @@ pub fn collect_pickups(
             piece.value = new_value;
             piece.shape = s;
             body.rect = rect;
+            sfx.play(crate::sound::Sound::Collect(new_value));
             commands.entity(pe).despawn();
             break;
         }

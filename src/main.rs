@@ -19,6 +19,7 @@ mod piece;
 mod rays;
 mod render;
 mod rocket;
+mod sound;
 mod ui;
 
 use bevy::prelude::*;
@@ -28,8 +29,14 @@ use game::{Game, Levels};
 fn main() {
     let levels = Levels(level::load_project());
     let mut game = Game::new(&levels);
+    let script = dev::script_from_env();
+    let mut menu = ui::menu::MenuOpen::default();
     if let Some(i) = dev::start_level() {
         game.pending_load = Some(i.min(levels.0.len() - 1));
+        menu.0 = false;
+    }
+    if script.active() {
+        menu.0 = std::env::var("NB_MENU").is_ok();
     }
 
     App::new()
@@ -51,14 +58,18 @@ fn main() {
         .init_resource::<ui::touch::TouchUi>()
         .init_resource::<ui::touch::TouchButtons>()
         .init_resource::<piece::follow::Trail>()
-        .insert_resource(dev::script_from_env())
+        .init_resource::<sound::Sfx>()
+        .insert_resource(script)
+        .insert_resource(menu)
         .add_systems(
             Startup,
             (
                 render::setup_art,
+                sound::setup_sounds,
                 camera::spawn_camera,
                 ui::hud::spawn_hud,
                 ui::touch::spawn_touch_ui,
+                ui::menu::spawn_menu,
             ),
         )
         .add_systems(
@@ -68,6 +79,7 @@ fn main() {
         .add_systems(
             Update,
             (
+                ui::menu::menu_input,
                 level::spawn::dev_keys,
                 ui::hud::complete_screen,
                 level::spawn::load_pending_level,
@@ -101,12 +113,13 @@ fn main() {
                     mechanisms::fall_out,
                     mechanisms::ensure_leader,
                     input::clear_presses,
-                    dev::shots_and_exit,
                 )
                     .chain(),
             )
-                .chain(),
+                .chain()
+                .run_if(|menu: Res<ui::menu::MenuOpen>| !menu.0),
         )
+        .add_systems(FixedPostUpdate, dev::shots_and_exit)
         .add_systems(
             PostUpdate,
             (
@@ -119,6 +132,7 @@ fn main() {
                 hazards::place_fireballs,
                 camera::follow_camera,
                 ui::hud::update_hud,
+                sound::play_sounds,
                 ui::touch::update_touch_ui,
             )
                 .before(TransformSystems::Propagate),

@@ -103,6 +103,7 @@ impl ExitFlag {
 /// pressed, and won't close on a piece.
 pub fn plates_and_gates(
     mut game: ResMut<Game>,
+    mut sfx: ResMut<crate::sound::Sfx>,
     mut plates: Query<(&mut Plate, &mut Sprite, &mut Transform), Without<Gate>>,
     mut gates: Query<(&mut Gate, &mut Sprite), Without<Plate>>,
     pieces: Query<(&Piece, &Body)>,
@@ -133,7 +134,11 @@ pub fn plates_and_gates(
             i += 1;
         }
         let total: u32 = on.iter().map(|&i| bodies[i].0).sum();
-        plate.pressed = total >= plate.weight;
+        let pressed = total >= plate.weight;
+        if pressed && !plate.pressed {
+            sfx.play(crate::sound::Sound::Plate);
+        }
+        plate.pressed = pressed;
         let h = if plate.pressed {
             Plate::HEIGHT / 2.0
         } else {
@@ -198,6 +203,7 @@ pub fn checkpoints(
 
 pub fn reach_exit(
     mut game: ResMut<Game>,
+    mut sfx: ResMut<crate::sound::Sfx>,
     exits: Query<&ExitFlag>,
     leader: Query<&Body, With<Leader>>,
 ) {
@@ -207,6 +213,7 @@ pub fn reach_exit(
     for body in &leader {
         if exits.iter().any(|x| x.0.overlaps(&body.rect)) {
             game.phase = Phase::Complete;
+            sfx.play(crate::sound::Sound::Complete);
             game.split_select = None;
         }
     }

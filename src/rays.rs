@@ -179,6 +179,7 @@ pub fn animate_rays(
 pub fn ride_rays(
     time: Res<Time>,
     mut game: ResMut<Game>,
+    mut sfx: ResMut<crate::sound::Sfx>,
     rays: Query<(Entity, &Ray)>,
     mut pieces: Query<(&mut Piece, &mut Body), Without<Rocket>>,
 ) {
@@ -221,6 +222,7 @@ pub fn ride_rays(
             ));
             piece.wobble = 0.3;
             piece.ray_cooldown = 1.0;
+            sfx.play(crate::sound::Sound::Nope);
             continue;
         };
         let mut anchor = bottom_center(&body.rect);
@@ -236,6 +238,7 @@ pub fn ride_rays(
         piece.shape = shape;
         body.rect = rect;
         piece.riding = Some((re, ray.dir * ray.speed()));
+        sfx.play(crate::sound::Sound::RayOn);
     }
 }
 

@@ -102,8 +102,14 @@ pub fn gather_input(
     window: Single<&Window, With<PrimaryWindow>>,
     mut touch_ui: ResMut<TouchUi>,
     buttons: Res<TouchButtons>,
+    menu: Res<crate::ui::menu::MenuOpen>,
     mut actions: ResMut<Actions>,
 ) {
+    if menu.0 {
+        actions.held.clear();
+        actions.pressed.clear();
+        return;
+    }
     let mut held = HashSet::new();
     let mut pressed = HashSet::new();
 
