@@ -25,6 +25,11 @@ Project schema the game reads (keep these names if you edit in LDtk):
     LaunchPad  stand on it as 10 and jump to count down and blast off
     Planet     resizable (a circle); Number:Int, visit by arriving as exactly that number
     Asteroid   resizable (a circle); DX, DY:Float (tiles to drift), Speed:Float (tiles/s)
+    NumberDoor resizable; Number:Int, Rule:String (Equal: only exactly Number gets
+               through; Club: any multiple of Number, "the 2s club"). Solid to the rest,
+               so make it reach the ceiling.
+    Octonaughty 2x4; Range:Float (tiles: how near you come before he splits),
+               Interval:Float (seconds between Terrible Twos)
   Level fields: "Hint" (String) shown at the top of the screen;
                 "Kind" (String) Land, Rays or Rocket.
 """
@@ -61,7 +66,8 @@ class Level:
         grid = [row[:] for row in self.cells]
         marks = {"Start": "S", "Block": None, "Checkpoint": "C", "Exit": "E",
                  "FireBar": "F", "Plate": "p", "Gate": "g", "Ray": "|",
-                 "LaunchPad": "_", "Planet": "O", "Asteroid": "@"}
+                 "LaunchPad": "_", "Planet": "O", "Asteroid": "@",
+                 "NumberDoor": "D", "Octonaughty": "8"}
         for kind, x, y, w, h, f in self.ents:
             m = marks[kind] or str(f.get("Value", 1))[-1]
             if kind == "Ray":
@@ -307,9 +313,53 @@ def levels():
     l.ent("Exit", 3, 4, 1, 2)
     out[l.name] = l
 
+    l = Level("Twos_Club", 54, 14,
+              "Club doors let in a times table: the 2s club is 2, 4, 6, 8... Is 7 in the 2s club?")
+    l.fill(0, 0, 53, 1)                # ground, top at y=2
+    l.ent("Start", 2, 2, Value=1)
+    l.ent("Block", 6, 2, Value=1)
+    l.ent("NumberDoor", 10, 2, 1, 12, Number=2, Rule="Club")
+    l.ent("Block", 14, 2, Value=1)
+    l.ent("Block", 17, 2, Value=1)
+    l.ent("NumberDoor", 21, 2, 1, 12, Number=2, Rule="Club")
+    l.ent("Block", 25, 2, Value=1)
+    l.ent("NumberDoor", 29, 2, 1, 12, Number=5, Rule="Club")
+    l.ent("Block", 33, 2, Value=1)
+    l.ent("NumberDoor", 37, 2, 1, 12, Number=3, Rule="Club")
+    l.ent("Block", 40, 2, Value=1)     # makes 7: jump over it, or SPLIT 1 off after
+    l.ent("NumberDoor", 44, 2, 1, 12, Number=2, Rule="Club")
+    l.ent("Exit", 49, 2, 1, 2)
+    out[l.name] = l
+
+    l = Level("Magic_Doors", 60, 14,
+              "A = door only lets that number in. Too big? SPLIT (S) off the right amount!")
+    l.fill(0, 0, 59, 1)                # ground, top at y=2
+    l.ent("Start", 2, 2, Value=8)      # 8 = 5 + 3
+    l.ent("NumberDoor", 12, 2, 1, 12, Number=5)
+    l.ent("Block", 18, 2, Value=4)     # 5 + 4 = 9 = 6 + 3
+    l.ent("NumberDoor", 26, 2, 1, 12, Number=6)
+    l.ent("Block", 32, 2, Value=4)     # 6 + 4 = 10
+    l.ent("NumberDoor", 40, 2, 1, 12, Number=10)
+    l.ent("Exit", 50, 2, 1, 2)
+    out[l.name] = l
+
+    l = Level("Octonaughty", 64, 14,
+              "Uh oh, Octonaughty! 8 = 2 + 2 + 2 + 2. JUMP over the Terrible Twos!")
+    l.fill(0, 0, 63, 1)                # ground, top at y=2
+    l.ent("Start", 2, 2, Value=4)      # 4 + 1 + 1 = 6, not 8 like him
+    l.ent("Checkpoint", 10, 2)
+    l.ent("Block", 16, 2, Value=1)
+    l.ent("Block", 20, 2, Value=1)
+    l.ent("Octonaughty", 40, 2, 2, 4, Range=14.0, Interval=3.0)
+    l.ent("Block", 48, 2, Value=1)     # spares, in case a Two took some
+    l.ent("Block", 52, 2, Value=1)
+    l.ent("Exit", 58, 2, 1, 2)
+    out[l.name] = l
+
     order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
              "Tall_Order", "Seven_Bridge",
-             "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Round_Trip", "Twelves_Canyon", "Planets"]
+             "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Round_Trip", "Twelves_Canyon", "Planets",
+             "Twos_Club", "Magic_Doors", "Octonaughty"]
     return [out[n] for n in order]
 
 
@@ -410,6 +460,10 @@ def build():
         entity_def("Planet", "#2EB7E8", w=4, h=4, resizable=True, fields=[("Number", "Int", 11)]),
         entity_def("Asteroid", "#80766E", w=2, h=2, resizable=True,
                    fields=[("DX", "Float", 0.0), ("DY", "Float", 0.0), ("Speed", "Float", 2.0)]),
+        entity_def("NumberDoor", "#F7931E", h=4, resizable=True,
+                   fields=[("Number", "Int", 2), ("Rule", "String", "Equal")]),
+        entity_def("Octonaughty", "#E5007E", w=2, h=4,
+                   fields=[("Range", "Float", 12.0), ("Interval", "Float", 1.8)]),
     ]}
     hint_def = field_def("Hint", "String", "")
     kind_def = field_def("Kind", "String", "Land")

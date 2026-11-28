@@ -16,7 +16,7 @@ const YELLOW: Color = rgb(255, 210, 31);
 const GREEN: Color = rgb(61, 181, 74);
 const CYAN: Color = rgb(46, 183, 232);
 const INDIGO: Color = rgb(106, 75, 163);
-const MAGENTA: Color = rgb(229, 0, 126);
+pub const MAGENTA: Color = rgb(229, 0, 126);
 pub const WHITE: Color = rgb(255, 255, 255);
 const RAINBOW: [Color; 7] = [
     RED,

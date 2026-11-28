@@ -8,7 +8,9 @@ You start as **1**. Collect blocks to grow, change shape to fit through gaps, sp
 
 There are three kinds of level:
 
-- **Land:** walk, jump, collect blocks, **reshape** (6 can be 1×6, 2×3, 3×2 or 6×1), **split** into pieces that follow you, and use weight plates and gates.
+- **Land:** walk, jump, collect blocks, **reshape** (6 can be 1×6, 2×3, 3×2 or 6×1), **split** into pieces that follow you, and use weight plates and gates. **Number doors** only let in one number ("= 5") or a times table ("2s club": 2, 4, 6…). **Octonaughty** (a magenta 8) blocks the way until you come near, then splits into four Terrible Twos that run at you: jump over them, or one grabs 2 blocks.
+
+Every time your number changes, the sum floats up: "4 + 3 = 7" when you collect, "2 x 3 = 6" when you reshape, "7 = 4 + 3" when you split, "5 - 1 = 4" when you're hit.
 - **Rays:** a *k*-ray is *k* strands side by side, one block apart. A vertical *k*-ray carries pieces with *k* columns, and a horizontal *k*-ray carries pieces with *k* rows, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
 - **Rocket:** make 10, stand on the launch pad and jump to count down and blast off. Fly to each planet as exactly its number. Extra blocks ride along as boosters; drop one with Split.
 
@@ -75,7 +77,9 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/rays.rs` | Ray tracks and riding them |
 | `src/rocket.rs` | Launch pad, countdown, rocket flight, planets, asteroids |
 | `src/hazards.rs` | Lava, spikes, fire bars, damage |
-| `src/mechanisms.rs` | Plates, gates, checkpoints, exit, respawn |
+| `src/mechanisms.rs` | Plates, gates, number doors, checkpoints, exit, respawn |
+| `src/naughty.rs` | Octonaughty and the Terrible Twos |
+| `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |
 | `src/level/` | LDtk loading and spawning |
 | `src/render/` | Number colours, piece and rocket drawing, level art |
 | `src/ui/` | HUD, touch buttons, level menu |

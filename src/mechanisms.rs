@@ -7,6 +7,7 @@ use crate::game::{Checkpoint, Game, Phase};
 use crate::level::spawn::{LevelEntity, spawn_at_checkpoint};
 use crate::physics::{Aabb, Solid, TILE};
 use crate::piece::{Body, Leader, Piece, bottom_center};
+use crate::numbers::DoorRule;
 use crate::render::INK;
 
 #[derive(Component)]
@@ -31,6 +32,71 @@ pub struct Gate {
 
 impl Gate {
     pub const COLOR: Color = Color::srgb(0.42, 0.29, 0.64);
+}
+
+/// A door with a number on it: only pieces its rule admits can walk through
+/// ("= 7", or "2s club" for 2, 4, 6...). It's solid for everyone else.
+#[derive(Component)]
+pub struct NumberDoor {
+    pub rect: Aabb,
+    pub rule: DoorRule,
+}
+
+/// The coloured panel of a number door (its alpha shows open or shut).
+#[derive(Component)]
+pub struct DoorPanel;
+
+impl NumberDoor {
+    pub fn spawn(commands: &mut Commands, rect: Aabb, rule: DoorRule) {
+        let color = crate::render::ray_color(rule.number());
+        let size = rect.size();
+        let label = rule.label();
+        let plaque = Vec2::new(label.len() as f32 * 11.0 + 16.0, 26.0);
+        commands
+            .spawn((
+                LevelEntity,
+                NumberDoor { rect, rule },
+                Transform::from_translation(rect.center().extend(1.5)),
+                Visibility::default(),
+            ))
+            .with_children(|c| {
+                c.spawn((
+                    DoorPanel,
+                    Sprite::from_color(color.with_alpha(0.8), size),
+                    Transform::default(),
+                ));
+                // Bars across the door, so it reads as a door and not a block.
+                let bars = (size.y / TILE).floor() as i32;
+                for i in 0..bars {
+                    c.spawn((
+                        Sprite::from_color(
+                            crate::render::darker(color, 0.7).with_alpha(0.6),
+                            Vec2::new(size.x, 3.0),
+                        ),
+                        Transform::from_xyz(0.0, -size.y / 2.0 + (i as f32 + 0.5) * TILE, 0.01),
+                    ));
+                }
+                // A solid frame down each side, so it shows against any sky.
+                for side in [-1.0, 1.0] {
+                    c.spawn((
+                        Sprite::from_color(crate::render::darker(color, 0.55), Vec2::new(5.0, size.y)),
+                        Transform::from_xyz(side * (size.x / 2.0 - 2.5), 0.0, 0.015),
+                    ));
+                }
+                // The sign, at head height so it's on screen.
+                let sign_y = -size.y / 2.0 + TILE * 2.6;
+                c.spawn((
+                    Sprite::from_color(Color::WHITE, plaque),
+                    Transform::from_xyz(0.0, sign_y, 0.02),
+                    children![(
+                        Text2d::new(label),
+                        TextFont::from_font_size(18.0),
+                        TextColor(INK),
+                        Transform::from_xyz(0.0, 0.0, 0.01),
+                    )],
+                ));
+            });
+    }
 }
 
 #[derive(Component)]
@@ -110,6 +176,7 @@ pub fn plates_and_gates(
     mut sfx: ResMut<crate::sound::Sfx>,
     mut plates: Query<(&mut Plate, &mut Sprite, &mut Transform), Without<Gate>>,
     mut gates: Query<(&mut Gate, &mut Sprite), Without<Plate>>,
+    doors: Query<&NumberDoor>,
     pieces: Query<(&Piece, &Body)>,
 ) {
     let bodies: Vec<(u32, Aabb)> = pieces.iter().map(|(p, b)| (p.value, b.rect)).collect();
@@ -167,6 +234,61 @@ pub fn plates_and_gates(
                 rect: gate.rect,
                 one_way: false,
             });
+        }
+    }
+    game.doors.clear();
+    for door in &doors {
+        game.doors.push((door.rect, door.rule));
+        game.gate_solids.push(Solid {
+            rect: door.rect,
+            one_way: false,
+        });
+    }
+}
+
+/// When the leader walks into a door that won't have it, say why.
+pub fn door_refusals(
+    time: Res<Time>,
+    mut game: ResMut<Game>,
+    mut sfx: ResMut<crate::sound::Sfx>,
+    mut leader: Query<(&mut Piece, &Body, &crate::piece::Intent), With<Leader>>,
+    mut cooldown: Local<f32>,
+) {
+    *cooldown -= time.delta_secs();
+    let Ok((mut piece, body, intent)) = leader.single_mut() else {
+        return;
+    };
+    if intent.dir == 0.0 || !body.blocked_x || *cooldown > 0.0 {
+        return;
+    }
+    let front = if intent.dir > 0.0 {
+        body.rect.max.x
+    } else {
+        body.rect.min.x
+    };
+    let probe = front + intent.dir * 4.0;
+    let Some(rule) = game.door_between(piece.value, front, probe, body.rect.min.y) else {
+        return;
+    };
+    game.toast(rule.refusal(piece.value));
+    piece.wobble = 0.3;
+    sfx.play(crate::sound::Sound::Nope);
+    *cooldown = 2.5;
+}
+
+/// Doors look open to a leader they'd let through.
+pub fn show_doors(
+    leader: Query<&Piece, With<Leader>>,
+    doors: Query<(&NumberDoor, &Children)>,
+    mut panels: Query<&mut Sprite, With<DoorPanel>>,
+) {
+    let value = leader.single().map(|p| p.value).ok();
+    for (door, children) in &doors {
+        let open = value.is_some_and(|v| door.rule.admits(v));
+        for c in children.iter() {
+            if let Ok(mut s) = panels.get_mut(c) {
+                s.color.set_alpha(if open { 0.3 } else { 0.8 });
+            }
         }
     }
 }

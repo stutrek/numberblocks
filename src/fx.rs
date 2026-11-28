@@ -6,9 +6,13 @@ use bevy::prelude::*;
 use crate::level::spawn::LevelEntity;
 use crate::util::XorShift;
 
-/// Requests for bursts, filled by game systems and spawned each frame.
+/// Requests for bursts and floating sums, filled by game systems and
+/// spawned each frame.
 #[derive(Resource, Default)]
-pub struct Fx(Vec<Burst>);
+pub struct Fx {
+    bursts: Vec<Burst>,
+    says: Vec<(Vec2, String)>,
+}
 
 #[derive(Clone, Copy)]
 pub struct Burst {
@@ -74,8 +78,77 @@ impl Burst {
 
 impl Fx {
     pub fn add(&mut self, b: Burst) {
-        self.0.push(b);
+        self.bursts.push(b);
     }
+
+    /// Float a sum like "4 + 3 = 7" up from `pos` (usually a piece's top).
+    pub fn say(&mut self, pos: Vec2, text: impl Into<String>) {
+        self.says.push((pos, text.into()));
+    }
+}
+
+/// The floating sum: one entity, reused for every sum and hidden between
+/// them (spawning and despawning one per sum raced Bevy's own setup of the
+/// sprite when sums came quickly).
+#[derive(Component)]
+pub struct Saying {
+    life: f32,
+}
+
+#[derive(Component)]
+pub struct SayingText;
+
+const SAY_LIFE: f32 = 2.2;
+
+pub fn spawn_saying(mut commands: Commands) {
+    commands.spawn((
+        Saying { life: 0.0 },
+        Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.9), Vec2::new(10.0, 34.0)),
+        Transform::from_xyz(0.0, 0.0, 30.0),
+        Visibility::Hidden,
+        children![(
+            SayingText,
+            Text2d::new(""),
+            TextFont::from_font_size(24.0),
+            TextColor(crate::render::INK),
+            Transform::from_xyz(0.0, 0.0, 0.1),
+        )],
+    ));
+}
+
+/// Show the newest sum (replacing any still on screen), float it up, and
+/// fade it out.
+pub fn show_says(
+    time: Res<Time>,
+    mut fx: ResMut<Fx>,
+    mut saying: Query<(&mut Saying, &mut Transform, &mut Sprite, &mut Visibility)>,
+    mut text: Query<(&mut Text2d, &mut TextColor), With<SayingText>>,
+) {
+    let Ok((mut s, mut tf, mut sprite, mut vis)) = saying.single_mut() else {
+        return;
+    };
+    let Ok((mut t, mut color)) = text.single_mut() else {
+        return;
+    };
+    if let Some((pos, new)) = fx.says.pop() {
+        fx.says.clear();
+        s.life = SAY_LIFE;
+        tf.translation = (pos + Vec2::new(0.0, 46.0)).extend(30.0);
+        sprite.custom_size = Some(Vec2::new(new.len() as f32 * 13.0 + 24.0, 34.0));
+        t.0 = new;
+    }
+    if s.life <= 0.0 {
+        *vis = Visibility::Hidden;
+        return;
+    }
+    let dt = time.delta_secs();
+    s.life -= dt;
+    *vis = Visibility::Visible;
+    tf.translation.y += 22.0 * dt;
+    // Hold, then fade over the last half second.
+    let a = (s.life / 0.5).clamp(0.0, 1.0);
+    sprite.color.set_alpha(0.9 * a);
+    color.0.set_alpha(a);
 }
 
 #[derive(Component)]
@@ -97,7 +170,7 @@ const CONFETTI: [Color; 6] = [
 
 pub fn spawn_bursts(mut commands: Commands, mut fx: ResMut<Fx>, mut rng: Local<XorShift>) {
     let mut rand = || rng.unit();
-    for b in fx.0.drain(..) {
+    for b in fx.bursts.drain(..) {
         let confetti = b.color == Color::WHITE && b.count >= 40;
         for i in 0..b.count {
             let angle = rand() * std::f32::consts::TAU;

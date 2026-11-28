@@ -6,7 +6,9 @@ use bevy::prelude::*;
 use crate::game::Game;
 use crate::physics::TILE;
 use crate::pickups::Pickup;
-use crate::piece::{Body, INVULNERABLE_TIME, Piece, bottom_center, first_fit, rect_at, shape};
+use crate::piece::{
+    Body, INVULNERABLE_TIME, Piece, bottom_center, first_fit, rect_at, shape, top_center,
+};
 use crate::rocket::{Asteroid, Rocket, pop_booster};
 use crate::util::XorShift;
 
@@ -98,35 +100,65 @@ pub fn hazard_damage(
             body.vel = (body.rect.center() - from).normalize_or(Vec2::Y) * 360.0;
             piece.invulnerable = INVULNERABLE_TIME;
             if piece.value > 10 {
+                fx.say(top_center(&body.rect), crate::numbers::minus(piece.value, 1));
                 piece.value -= 1;
                 pop_booster(&mut commands, &game, &mut rng, &body);
             }
             continue;
         }
-        piece.riding = None;
-
-        // Pop a block out of the top, flying away from the hazard.
         let away = if body.vel.x.abs() > 1.0 {
             -body.vel.x.signum()
         } else {
             -piece.facing
         };
-        let top = Vec2::new(body.rect.center().x - TILE / 2.0, body.rect.max.y);
-        Pickup::spawn(&mut commands, 1, top, Some(Vec2::new(away * 160.0, 420.0)));
-
-        if piece.value <= 1 {
-            commands.entity(e).despawn();
-            continue;
-        }
-        let new_value = piece.value - 1;
-        let anchor = bottom_center(&body.rect);
-        let candidates = shape::resize_candidates(piece.shape, new_value);
-        let (s, rect) = first_fit(&game.level.grid, anchor, &candidates, &game.gate_solids)
-            .unwrap_or((candidates[0], rect_at(anchor, candidates[0])));
-        piece.value = new_value;
-        piece.shape = s;
-        body.rect = rect;
-        body.vel = Vec2::new(away * 120.0, 520.0);
-        piece.invulnerable = INVULNERABLE_TIME;
+        knock_off(&mut commands, &game, &mut fx, e, &mut piece, &mut body, 1, away);
     }
+}
+
+/// Knock `n` blocks off a piece. They pop out of its top, flying towards
+/// `away` (-1 left, 1 right), so they can be collected again. A piece worth
+/// 1 is removed instead; one worth `n` or less keeps a single block.
+pub fn knock_off(
+    commands: &mut Commands,
+    game: &Game,
+    fx: &mut crate::fx::Fx,
+    e: Entity,
+    piece: &mut Piece,
+    body: &mut Body,
+    n: u32,
+    away: f32,
+) {
+    piece.riding = None;
+    let lost = if piece.value <= 1 {
+        1
+    } else {
+        n.min(piece.value - 1)
+    };
+    for i in 0..lost {
+        let top = Vec2::new(body.rect.center().x - TILE / 2.0, body.rect.max.y);
+        let spread = 1.0 + i as f32 * 0.5;
+        Pickup::spawn(
+            commands,
+            1,
+            top,
+            Some(Vec2::new(away * 160.0 * spread, 420.0 + 60.0 * i as f32)),
+        );
+    }
+    if piece.value <= 1 {
+        // Safe from anything else this tick, so it's only despawned once.
+        piece.invulnerable = INVULNERABLE_TIME;
+        commands.entity(e).despawn();
+        return;
+    }
+    fx.say(top_center(&body.rect), crate::numbers::minus(piece.value, lost));
+    let new_value = piece.value - lost;
+    let anchor = bottom_center(&body.rect);
+    let candidates = shape::resize_candidates(piece.shape, new_value);
+    let (s, rect) = first_fit(&game.level.grid, anchor, &candidates, &game.gate_solids)
+        .unwrap_or((candidates[0], rect_at(anchor, candidates[0])));
+    piece.value = new_value;
+    piece.shape = s;
+    body.rect = rect;
+    body.vel = Vec2::new(away * 120.0, 520.0);
+    piece.invulnerable = INVULNERABLE_TIME;
 }

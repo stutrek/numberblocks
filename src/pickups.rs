@@ -5,7 +5,9 @@ use bevy::prelude::*;
 use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, move_and_collide};
-use crate::piece::{Body, GRAVITY, MAX_FALL, Piece, bottom_center, first_fit, rect_at, shape};
+use crate::piece::{
+    Body, GRAVITY, MAX_FALL, Piece, bottom_center, first_fit, rect_at, shape, top_center,
+};
 use crate::render::{INK, block_style};
 
 #[derive(Component)]
@@ -162,6 +164,10 @@ pub fn collect_pickups(
             let Some((s, rect)) = new_shape else {
                 continue;
             };
+            fx.say(
+                top_center(&rect),
+                crate::numbers::plus(piece.value, pickup.value),
+            );
             piece.value = new_value;
             piece.shape = s;
             body.rect = rect;

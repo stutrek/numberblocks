@@ -172,6 +172,8 @@ pub fn shots_and_exit(
     game: Res<Game>,
     pieces: Query<(&Piece, &Body, Has<Leader>)>,
     planets: Query<&crate::rocket::Planet>,
+    octos: Query<&crate::naughty::Octonaughty>,
+    twos: Query<&crate::naughty::TerribleTwo>,
     mut exit: MessageWriter<AppExit>,
 ) {
     script.tick += 1;
@@ -204,8 +206,19 @@ pub fn shots_and_exit(
         } else {
             format!(" planets {visited}/{}", planets.iter().count())
         };
+        // Octonaughty (his number) and his Terrible Twos (where they are).
+        let mut naughty: Vec<String> = octos.iter().map(|o| format!("octo {}", o.twos * 2)).collect();
+        naughty.extend(twos.iter().map(|w| {
+            let tile = w.rect.min / crate::physics::TILE;
+            format!("two at ({:.1},{:.1})", tile.x, tile.y)
+        }));
+        let naughty = if naughty.is_empty() {
+            String::new()
+        } else {
+            format!(" [{}]", naughty.join(", "))
+        };
         info!(
-            "tick {t}: level {} {:?}{planets} found {}/{} pieces: {}",
+            "tick {t}: level {} {:?}{planets} found {}/{} pieces: {}{naughty}",
             game.index + 1,
             game.phase,
             game.found,

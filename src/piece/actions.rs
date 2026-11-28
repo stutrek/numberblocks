@@ -24,6 +24,7 @@ pub fn leader_control(
     leader_q: Query<(Entity, Has<Rocket>, Has<Countdown>), With<Leader>>,
     pads: Query<&LaunchPad>,
     mut sfx: ResMut<Sfx>,
+    mut fx: ResMut<crate::fx::Fx>,
     mut pieces: PieceQuery,
     mut rng: Local<XorShift>,
 ) {
@@ -40,6 +41,12 @@ pub fn leader_control(
             .get(leader)
             .map(|(_, p, ..)| (p.value, p.shape, p.wobble))
             .ok()
+    };
+    let top = |pieces: &PieceQuery| {
+        pieces
+            .get(leader)
+            .map(|(_, _, b, _)| super::top_center(&b.rect))
+            .unwrap_or_default()
     };
     let playing = game.phase == Phase::Playing;
 
@@ -63,7 +70,7 @@ pub fn leader_control(
         if actions.take(Action::Split)
             && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
         {
-            jettison(&mut commands, &game, &mut rng, &mut p, &body);
+            jettison(&mut commands, &game, &mut fx, &mut rng, &mut p, &body);
         }
         return;
     }
@@ -102,6 +109,9 @@ pub fn leader_control(
             split(&mut commands, &mut game, leader, k, &mut pieces);
             let split_ok = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.0 < b.0);
             sfx.play(if split_ok { Sound::Split } else { Sound::Nope });
+            if split_ok {
+                fx.say(top(&pieces), crate::numbers::split(value - k, k));
+            }
         } else {
             game.split_select = Some(k);
         }
@@ -127,6 +137,9 @@ pub fn leader_control(
         reshape(&game, leader, &mut pieces);
         let changed = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.1 != b.1);
         sfx.play(if changed { Sound::Reshape } else { Sound::Nope });
+        if let (true, Some((_, s, _))) = (changed, after(&pieces)) {
+            fx.say(top(&pieces), crate::numbers::times(s.cols, s.rows));
+        }
     }
     if actions.take(Action::Split) {
         let value = pieces.get(leader).map(|(_, p, ..)| p.value).unwrap_or(1);
@@ -140,6 +153,9 @@ pub fn leader_control(
         merge(&mut commands, &game, leader, &mut pieces);
         let grew = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.0 > b.0);
         sfx.play(if grew { Sound::Merge } else { Sound::Nope });
+        if let (true, Some(b), Some(a)) = (grew, before, after(&pieces)) {
+            fx.say(top(&pieces), crate::numbers::plus(b.0, a.0 - b.0));
+        }
     }
     // Anything else refused (split as 1, switch alone, actions on a ray).
     if let (Some(b), Some(a)) = (before, after(&pieces))

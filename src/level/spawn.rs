@@ -162,6 +162,19 @@ pub fn load_pending_level(
                     e.float("Speed", 2.0) as f32,
                 );
             }
+            "NumberDoor" => {
+                let rule = crate::numbers::DoorRule::parse(
+                    &e.string("Rule"),
+                    e.int("Number", 2).max(1) as u32,
+                );
+                crate::mechanisms::NumberDoor::spawn(&mut commands, rect, rule);
+            }
+            "Octonaughty" => crate::naughty::spawn_octonaughty(
+                &mut commands,
+                rect,
+                e.float("Range", 12.0) as f32,
+                e.float("Interval", 1.8) as f32,
+            ),
             "Checkpoint" => CheckpointFlag::spawn(&mut commands, rect),
             "Exit" => ExitFlag::spawn(&mut commands, rect),
             _ => {}

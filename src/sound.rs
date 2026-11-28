@@ -27,6 +27,8 @@ pub enum Sound {
     Planet,
     Complete,
     Plate,
+    /// A Terrible Two (or Octonaughty) being cheeky.
+    Giggle,
 }
 
 #[derive(Resource, Default)]
@@ -55,6 +57,7 @@ pub struct SoundBank {
     planet: Handle<AudioSource>,
     complete: Handle<AudioSource>,
     plate: Handle<AudioSource>,
+    giggle: Handle<AudioSource>,
 }
 
 /// One note of a C major scale, counting up from middle C.
@@ -192,6 +195,14 @@ pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSourc
             note(14, 0.4),
         ])),
         plate: add(tone(Wave::Triangle, 300.0, 200.0, 0.1, 0.4)),
+        // "Hee hee hee!", each one a little higher.
+        giggle: add(concat(&[
+            tone(Wave::Triangle, 900.0, 1250.0, 0.07, 0.35),
+            tone(Wave::Sine, 0.0, 0.0, 0.03, 0.0),
+            tone(Wave::Triangle, 980.0, 1350.0, 0.07, 0.35),
+            tone(Wave::Sine, 0.0, 0.0, 0.03, 0.0),
+            tone(Wave::Triangle, 1060.0, 1500.0, 0.1, 0.35),
+        ])),
     };
     commands.insert_resource(bank);
 }
@@ -212,6 +223,7 @@ pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<Sound
             Sound::Planet => &bank.planet,
             Sound::Complete => &bank.complete,
             Sound::Plate => &bank.plate,
+            Sound::Giggle => &bank.giggle,
         };
         commands.spawn((
             AudioPlayer(handle.clone()),

@@ -140,6 +140,10 @@ pub fn bottom_center(r: &Aabb) -> Vec2 {
     Vec2::new(r.center().x, r.min.y)
 }
 
+pub fn top_center(r: &Aabb) -> Vec2 {
+    Vec2::new(r.center().x, r.max.y)
+}
+
 /// Find a place for `shape` near `anchor` (bottom-centre), trying small
 /// sideways nudges. Returns the first rect that fits.
 pub fn place_near(grid: &TileGrid, anchor: Vec2, shape: Shape, extra: &[Solid]) -> Option<Aabb> {
@@ -225,7 +229,7 @@ pub fn move_pieces(
         let Ok((_, mut piece, mut body, mut intent, rocket, leader)) = q.get_mut(e) else {
             continue;
         };
-        let mut extra = game.gate_solids.clone();
+        let mut extra = game.solids_for(piece.value);
         extra.extend(rects.iter().filter(|r| r.0 != e).map(|r| Solid {
             rect: r.1,
             one_way: true,

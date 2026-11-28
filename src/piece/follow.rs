@@ -88,6 +88,9 @@ pub fn follow_leader(
 
         // Too far behind (stuck or fell): catch up if there's room.
         if here.distance(target) > TELEPORT_DISTANCE
+            && game
+                .door_between(piece.value, here.x, target.x, here.y)
+                .is_none()
             && let Some(rect) = place_near(&game.level.grid, target, piece.shape, &game.gate_solids)
         {
             body.rect = rect;
@@ -117,6 +120,16 @@ pub fn follow_leader(
             && !safe_step(&game.level.grid, &body.rect, intent.dir)
         {
             intent.dir = 0.0;
+        }
+        // A number door that won't have them: wait at it instead of
+        // jumping at it forever.
+        if intent.dir != 0.0
+            && game
+                .door_between(piece.value, here.x, here.x + intent.dir * TILE, here.y)
+                .is_some()
+        {
+            *intent = Intent::default();
+            continue;
         }
         let needs_up = target.y > here.y + TILE * 0.6 && dx.abs() < TILE * 3.0;
         let stuck = body.blocked_x && intent.dir != 0.0;

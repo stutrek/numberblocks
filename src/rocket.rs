@@ -315,6 +315,7 @@ pub fn visit_planets(
 pub fn jettison(
     commands: &mut Commands,
     game: &Game,
+    fx: &mut crate::fx::Fx,
     rng: &mut XorShift,
     piece: &mut Piece,
     body: &Body,
@@ -323,6 +324,10 @@ pub fn jettison(
         piece.wobble = 0.3;
         return;
     }
+    fx.say(
+        crate::piece::top_center(&body.rect),
+        crate::numbers::minus(piece.value, 1),
+    );
     piece.value -= 1;
     pop_booster(commands, game, rng, body);
 }

@@ -15,6 +15,8 @@ mod hazards;
 mod input;
 mod level;
 mod mechanisms;
+mod naughty;
+mod numbers;
 mod physics;
 mod pickups;
 mod piece;
@@ -78,6 +80,7 @@ fn main() {
                 ui::controls::spawn_controls,
                 ui::menu::spawn_menu,
                 dev::set_speed,
+                fx::spawn_saying,
             ),
         )
         .add_systems(
@@ -107,7 +110,9 @@ fn main() {
                     rocket::countdown,
                     rays::ride_rays,
                     mechanisms::plates_and_gates,
+                    naughty::octonaughty,
                     piece::move_pieces,
+                    mechanisms::door_refusals,
                     rocket::rocket_flags,
                     piece::follow::record_trail,
                 )
@@ -118,6 +123,7 @@ fn main() {
                     hazards::spin_fire_bars,
                     rocket::move_asteroids,
                     hazards::hazard_damage,
+                    naughty::run_twos,
                     rocket::visit_planets,
                     mechanisms::checkpoints,
                     mechanisms::reach_exit,
@@ -147,6 +153,9 @@ fn main() {
                 sound::play_sounds,
                 fx::spawn_bursts,
                 fx::update_particles,
+                fx::show_says,
+                mechanisms::show_doors,
+                naughty::draw_naughty,
                 ui::touch::update_touch_ui,
                 ui::controls::update_controls,
             )
