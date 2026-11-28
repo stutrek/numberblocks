@@ -180,6 +180,7 @@ pub fn ride_rays(
     time: Res<Time>,
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
+    mut fx: ResMut<crate::fx::Fx>,
     rays: Query<(Entity, &Ray)>,
     mut pieces: Query<(&mut Piece, &mut Body), Without<Rocket>>,
 ) {
@@ -239,6 +240,7 @@ pub fn ride_rays(
         body.rect = rect;
         piece.riding = Some((re, ray.dir * ray.speed()));
         sfx.play(crate::sound::Sound::RayOn);
+        fx.add(crate::fx::Burst::sparkle(rect.center(), ray_color(ray.k)));
     }
 }
 

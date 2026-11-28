@@ -93,7 +93,6 @@ const PAD: &[(GamepadButton, Action)] = &[
     (GamepadButton::Select, Action::Cancel),
 ];
 
-#[allow(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn gather_input(
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,

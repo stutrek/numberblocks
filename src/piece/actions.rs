@@ -15,7 +15,6 @@ use crate::physics::{Aabb, fits};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
 use crate::sound::{Sfx, Sound};
 
-#[allow(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn leader_control(
     mut commands: Commands,
     mut actions: ResMut<Actions>,

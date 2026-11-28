@@ -204,6 +204,7 @@ pub fn checkpoints(
 pub fn reach_exit(
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
+    mut fx: ResMut<crate::fx::Fx>,
     exits: Query<&ExitFlag>,
     leader: Query<&Body, With<Leader>>,
 ) {
@@ -214,6 +215,7 @@ pub fn reach_exit(
         if exits.iter().any(|x| x.0.overlaps(&body.rect)) {
             game.phase = Phase::Complete;
             sfx.play(crate::sound::Sound::Complete);
+            fx.add(crate::fx::Burst::confetti(body.rect.center()));
             game.split_select = None;
         }
     }

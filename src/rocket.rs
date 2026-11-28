@@ -11,6 +11,7 @@ use crate::physics::{Aabb, TILE};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
 use crate::render::{Art, INK, ray_color};
+use crate::fx::{Burst, Fx};
 use crate::sound::{Sfx, Sound};
 
 /// A piece that has become a rocket.
@@ -216,6 +217,7 @@ pub fn countdown(
     mut commands: Commands,
     time: Res<Time>,
     mut sfx: ResMut<Sfx>,
+    mut fx: ResMut<Fx>,
     mut q: Query<(Entity, &mut Countdown, &mut Body)>,
 ) {
     for (e, mut c, mut body) in &mut q {
@@ -231,6 +233,7 @@ pub fn countdown(
             continue;
         }
         sfx.play(Sound::BlastOff);
+        fx.add(Burst::smoke(bottom_center(&body.rect)));
         // Blast off!
         let anchor = bottom_center(&body.rect);
         body.rect = Aabb::new(
@@ -260,6 +263,7 @@ pub fn move_asteroids(time: Res<Time>, mut q: Query<(&mut Asteroid, &mut Transfo
 pub fn visit_planets(
     mut game: ResMut<Game>,
     mut sfx: ResMut<Sfx>,
+    mut fx: ResMut<Fx>,
     mut planets: Query<(&mut Planet, &Children)>,
     mut labels: Query<&mut Text2d, With<PlanetLabel>>,
     mut rockets: Query<(&Piece, &mut Body), (With<Rocket>, With<Leader>)>,
@@ -277,6 +281,7 @@ pub fn visit_planets(
         if piece.value == planet.number {
             planet.visited = true;
             sfx.play(Sound::Planet);
+            fx.add(Burst::confetti(planet.center));
             game.toast(format!("You visited planet {}!", planet.number));
             for c in children.iter() {
                 if let Ok(mut t) = labels.get_mut(c) {

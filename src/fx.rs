@@ -1,0 +1,119 @@
+//! Little particle bursts: sparkles when collecting, puffs when hurt,
+//! smoke at blast-off, confetti when a level is done.
+
+use bevy::prelude::*;
+
+use crate::level::spawn::LevelEntity;
+
+/// Requests for bursts, filled by game systems and spawned each frame.
+#[derive(Resource, Default)]
+pub struct Fx(Vec<Burst>);
+
+#[derive(Clone, Copy)]
+pub struct Burst {
+    pub pos: Vec2,
+    pub color: Color,
+    pub count: u32,
+    pub speed: f32,
+    /// Bias added to every particle's velocity (smoke goes down, etc.).
+    pub drift: Vec2,
+    pub life: f32,
+    pub size: f32,
+}
+
+impl Burst {
+    pub fn sparkle(pos: Vec2, color: Color) -> Self {
+        Self { pos, color, count: 14, speed: 160.0, drift: Vec2::ZERO, life: 0.5, size: 7.0 }
+    }
+
+    pub fn puff(pos: Vec2, color: Color) -> Self {
+        Self { pos, color, count: 10, speed: 120.0, drift: Vec2::new(0.0, 60.0), life: 0.45, size: 9.0 }
+    }
+
+    pub fn smoke(pos: Vec2) -> Self {
+        Self {
+            pos,
+            color: Color::srgba(0.85, 0.85, 0.9, 0.8),
+            count: 30,
+            speed: 220.0,
+            drift: Vec2::new(0.0, -120.0),
+            life: 1.0,
+            size: 14.0,
+        }
+    }
+
+    pub fn confetti(pos: Vec2) -> Self {
+        Self { pos, color: Color::WHITE, count: 40, speed: 320.0, drift: Vec2::new(0.0, 100.0), life: 1.2, size: 8.0 }
+    }
+}
+
+impl Fx {
+    pub fn add(&mut self, b: Burst) {
+        self.0.push(b);
+    }
+}
+
+#[derive(Component)]
+pub struct Particle {
+    vel: Vec2,
+    life: f32,
+    max: f32,
+    size: f32,
+}
+
+const CONFETTI: [Color; 6] = [
+    Color::srgb(0.91, 0.15, 0.17),
+    Color::srgb(0.97, 0.58, 0.12),
+    Color::srgb(1.0, 0.82, 0.12),
+    Color::srgb(0.24, 0.71, 0.29),
+    Color::srgb(0.18, 0.72, 0.91),
+    Color::srgb(0.9, 0.0, 0.49),
+];
+
+pub fn spawn_bursts(mut commands: Commands, mut fx: ResMut<Fx>, mut seed: Local<u32>) {
+    if *seed == 0 {
+        *seed = 0x9E37_79B9;
+    }
+    let mut rand = || {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 17;
+        *seed ^= *seed << 5;
+        *seed as f32 / u32::MAX as f32
+    };
+    for b in fx.0.drain(..) {
+        let confetti = b.color == Color::WHITE && b.count >= 40;
+        for i in 0..b.count {
+            let angle = rand() * std::f32::consts::TAU;
+            let speed = b.speed * (0.4 + 0.6 * rand());
+            let vel = Vec2::from_angle(angle) * speed + b.drift;
+            let color = if confetti { CONFETTI[(i as usize) % CONFETTI.len()] } else { b.color };
+            let life = b.life * (0.7 + 0.3 * rand());
+            commands.spawn((
+                LevelEntity,
+                Particle { vel, life, max: life, size: b.size },
+                Sprite::from_color(color, Vec2::splat(b.size)),
+                Transform::from_translation(b.pos.extend(20.0)),
+            ));
+        }
+    }
+}
+
+pub fn update_particles(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut q: Query<(Entity, &mut Particle, &mut Transform, &mut Sprite)>,
+) {
+    let dt = time.delta_secs();
+    for (e, mut p, mut tf, mut sprite) in &mut q {
+        p.life -= dt;
+        if p.life <= 0.0 {
+            commands.entity(e).despawn();
+            continue;
+        }
+        p.vel *= 1.0 - (2.0 * dt).min(1.0);
+        tf.translation += (p.vel * dt).extend(0.0);
+        let k = p.life / p.max;
+        sprite.custom_size = Some(Vec2::splat(p.size * (0.3 + 0.7 * k)));
+        tf.rotate_z(dt * 4.0);
+    }
+}

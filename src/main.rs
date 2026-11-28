@@ -1,5 +1,9 @@
 #![allow(
     clippy::type_complexity,
+    clippy::too_many_arguments,
+    reason = "Bevy systems take many parameters with complex query types"
+)]
+    clippy::type_complexity,
     reason = "Bevy queries are naturally complex types"
 )]
 
@@ -8,6 +12,7 @@
 
 mod camera;
 mod dev;
+mod fx;
 mod game;
 mod hazards;
 mod input;
@@ -59,6 +64,7 @@ fn main() {
         .init_resource::<ui::touch::TouchButtons>()
         .init_resource::<piece::follow::Trail>()
         .init_resource::<sound::Sfx>()
+        .init_resource::<fx::Fx>()
         .insert_resource(script)
         .insert_resource(menu)
         .add_systems(
@@ -133,6 +139,8 @@ fn main() {
                 camera::follow_camera,
                 ui::hud::update_hud,
                 sound::play_sounds,
+                fx::spawn_bursts,
+                fx::update_particles,
                 ui::touch::update_touch_ui,
             )
                 .before(TransformSystems::Propagate),

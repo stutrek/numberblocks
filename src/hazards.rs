@@ -58,6 +58,7 @@ pub fn hazard_damage(
     time: Res<Time>,
     game: Res<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
+    mut fx: ResMut<crate::fx::Fx>,
     bars: Query<&FireBar>,
     asteroids: Query<&Asteroid>,
     mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Rocket>), With<Piece>>,
@@ -87,6 +88,7 @@ pub fn hazard_damage(
         }
 
         sfx.play(crate::sound::Sound::Hurt);
+        fx.add(crate::fx::Burst::puff(body.rect.center(), crate::render::ray_color(piece.value)));
         if rocket {
             // Rockets bounce off and lose a booster block, but stay a rocket.
             let from = rock
