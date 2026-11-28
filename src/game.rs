@@ -37,6 +37,9 @@ pub struct Game {
     pub gate_solids: Vec<Solid>,
     /// A short message for the player, and how long to show it.
     pub toast: Option<(String, f32)>,
+    /// Blocks placed in this level, and how many of them were collected.
+    pub hidden: u32,
+    pub found: u32,
 }
 
 impl Game {
@@ -54,6 +57,8 @@ impl Game {
             next_order: 1,
             gate_solids: Vec::new(),
             toast: None,
+            hidden: 0,
+            found: 0,
         }
     }
 

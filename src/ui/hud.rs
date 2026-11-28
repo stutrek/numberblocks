@@ -126,11 +126,18 @@ pub fn update_hud(
         _ => pieces_line,
     };
 
+    let found = if game.hidden == 0 {
+        String::new()
+    } else if game.found >= game.hidden {
+        format!("You found all {} blocks!\n", game.hidden)
+    } else {
+        format!("You found {} of {} blocks.\n", game.found, game.hidden)
+    };
     let msg = match (game.phase, game.split_select) {
         (Phase::Complete, _) if game.is_last_level(&levels) => {
-            "You finished every level!\nPress Jump to play again".to_string()
+            format!("You finished every level!\n{found}Press Jump to play again")
         }
-        (Phase::Complete, _) => "Level complete!\nPress Jump for the next one".to_string(),
+        (Phase::Complete, _) => format!("Level complete!\n{found}Press Jump for the next one"),
         (_, Some(k)) => {
             let value = list
                 .iter()

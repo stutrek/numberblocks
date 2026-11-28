@@ -12,6 +12,8 @@ There are three kinds of level:
 - **Rays:** a vertical *k*-ray carries pieces with *k* rows, and a horizontal *k*-ray carries pieces with *k* columns, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
 - **Rocket:** make 10, stand on the launch pad and jump to count down and blast off. Fly to each planet as exactly its number. Extra blocks ride along as boosters; drop one with Split.
 
+Finishing a level marks it **Done!** on the level menu, and **All blocks!** if you collected every block placed in it. Progress is saved in `~/.numberblocks-progress` on desktop and in browser storage on the web.
+
 ## Controls
 
 | Action | Keyboard | Gamepad | Touch |
@@ -53,7 +55,7 @@ NB_LEVEL=3 cargo run                                   # start on level 3
 NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 cargo run
 ```
 
-`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge, `t` switch, `w` wait, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. See [src/dev.rs](src/dev.rs).
+`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge, `t` switch, `w` wait, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
 
 ## Code map
 
@@ -70,3 +72,4 @@ NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 c
 | `src/render/` | Number colours, piece and rocket drawing, level art |
 | `src/ui/` | HUD, touch buttons, level menu |
 | `src/sound.rs`, `src/fx.rs` | Synthesised sound effects, particle bursts |
+| `src/progress.rs` | Saving which levels are done |

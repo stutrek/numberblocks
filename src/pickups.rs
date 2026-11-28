@@ -15,6 +15,9 @@ pub struct Pickup {
     pub delay: f32,
     /// Bottom-left corner of the pickup.
     pub pos: Vec2,
+    /// Placed in the level (counts toward "found them all"), rather than
+    /// knocked off a piece.
+    pub placed: bool,
 }
 
 const PICKUP_SIZE: f32 = TILE * 0.8;
@@ -32,6 +35,7 @@ impl Pickup {
                 value,
                 delay: if vel.is_some() { 0.8 } else { 0.0 },
                 pos: rect.min,
+                placed: vel.is_none(),
             },
             Transform::from_translation(rect.center().extend(5.0)),
             Visibility::default(),
@@ -117,7 +121,7 @@ pub fn animate_pickups(time: Res<Time>, mut q: Query<(&Pickup, &mut Transform, H
 /// A piece touching a pickup grows by its value, if the new shape fits.
 pub fn collect_pickups(
     mut commands: Commands,
-    game: Res<Game>,
+    mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     pickups: Query<(Entity, &Pickup)>,
@@ -133,46 +137,32 @@ pub fn collect_pickups(
                 continue;
             }
             let new_value = piece.value + pickup.value;
-            if rocket {
-                // Rockets carry extra blocks as boosters.
-                piece.value = new_value;
-                sfx.play(crate::sound::Sound::Collect(new_value));
-                fx.add(crate::fx::Burst::sparkle(
-                    prect.center(),
-                    crate::render::ray_color(new_value),
-                ));
-                commands.entity(pe).despawn();
-                break;
-            }
-            if let Some(riding) = piece.riding {
-                // Riders keep their ray's rows (or columns), so they can only
-                // take blocks that keep the number a multiple of them.
-                let Some(s) = riding.shape_for(new_value) else {
-                    continue;
-                };
-                piece.shape = s;
-                body.rect = rect_at(bottom_center(&body.rect), piece.shape);
-                piece.value = new_value;
-                sfx.play(crate::sound::Sound::Collect(new_value));
-                fx.add(crate::fx::Burst::sparkle(
-                    prect.center(),
-                    crate::render::ray_color(new_value),
-                ));
-                commands.entity(pe).despawn();
-                break;
-            }
-            let candidates = shape::resize_candidates(piece.shape, new_value);
-            let Some((s, rect)) = first_fit(
-                &game.level.grid,
-                bottom_center(&body.rect),
-                &candidates,
-                &game.gate_solids,
-            ) else {
+            // Rockets carry extra blocks as boosters. Riders keep their ray's
+            // rows (or columns), so they only take blocks that keep the number
+            // a multiple of them. Everyone else needs a shape that fits.
+            let new_shape = if rocket {
+                Some((piece.shape, body.rect))
+            } else if let Some(riding) = piece.riding {
+                riding
+                    .shape_for(new_value)
+                    .map(|s| (s, rect_at(bottom_center(&body.rect), s)))
+            } else {
+                first_fit(
+                    &game.level.grid,
+                    bottom_center(&body.rect),
+                    &shape::resize_candidates(piece.shape, new_value),
+                    &game.gate_solids,
+                )
+            };
+            let Some((s, rect)) = new_shape else {
                 continue;
             };
             piece.value = new_value;
             piece.shape = s;
             body.rect = rect;
+            if pickup.placed {
+                game.found += pickup.value;
+            }
             sfx.play(crate::sound::Sound::Collect(new_value));
             fx.add(crate::fx::Burst::sparkle(
                 prect.center(),

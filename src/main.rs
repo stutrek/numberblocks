@@ -18,6 +18,7 @@ mod mechanisms;
 mod physics;
 mod pickups;
 mod piece;
+mod progress;
 mod rays;
 mod render;
 mod rocket;
@@ -57,6 +58,7 @@ fn main() {
         .insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(levels)
         .insert_resource(game)
+        .insert_resource(progress::Progress::load())
         .init_resource::<input::Actions>()
         .init_resource::<ui::touch::TouchUi>()
         .init_resource::<ui::touch::TouchButtons>()
@@ -84,6 +86,8 @@ fn main() {
             Update,
             (
                 ui::menu::menu_input,
+                progress::record_completion,
+                ui::menu::show_progress,
                 level::spawn::dev_keys,
                 ui::hud::complete_screen,
                 level::spawn::load_pending_level,

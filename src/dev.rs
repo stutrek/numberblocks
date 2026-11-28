@@ -189,9 +189,11 @@ pub fn shots_and_exit(
             format!(" planets {visited}/{}", planets.iter().count())
         };
         info!(
-            "tick {t}: level {} {:?}{planets} pieces: {}",
+            "tick {t}: level {} {:?}{planets} found {}/{} pieces: {}",
             game.index + 1,
             game.phase,
+            game.found,
+            game.hidden,
             list.join(" | ")
         );
     }

@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 use crate::game::{Game, Levels};
 use crate::level::LevelKind;
+use crate::progress::Progress;
 use crate::sound::{Sfx, Sound};
 
 #[derive(Resource)]
@@ -19,6 +20,14 @@ impl Default for MenuOpen {
 
 #[derive(Component)]
 pub struct MenuRoot;
+
+/// A level's button, and the "done" badge inside it.
+#[derive(Component)]
+pub struct MenuTile(usize);
+#[derive(Component)]
+pub struct DoneBadge(usize);
+
+const GOLD: Color = Color::srgb(1.0, 0.8, 0.1);
 
 const INK: Color = Color::srgb(0.12, 0.12, 0.2);
 
@@ -72,6 +81,7 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>) {
             for (i, level) in levels.0.iter().enumerate() {
                 let (color, label) = kind_style(level.kind);
                 grid.spawn((
+                    MenuTile(i),
                     Node {
                         width: px(150),
                         height: px(110),
@@ -99,6 +109,12 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>) {
                             Text::new(label),
                             TextFont::from_font_size(13.0),
                             TextColor(Color::WHITE)
+                        ),
+                        (
+                            DoneBadge(i),
+                            Text::new(""),
+                            TextFont::from_font_size(14.0),
+                            TextColor(INK)
                         ),
                     ],
                 ))
@@ -185,5 +201,29 @@ pub fn menu_input(
     let display = if menu.0 { Display::Flex } else { Display::None };
     if root.display != display {
         root.display = display;
+    }
+}
+
+/// Finished levels get a gold border and a "Done!" badge.
+pub fn show_progress(
+    progress: Res<Progress>,
+    levels: Res<Levels>,
+    mut tiles: Query<(&MenuTile, &mut BorderColor)>,
+    mut badges: Query<(&DoneBadge, &mut Text)>,
+) {
+    if !progress.is_changed() {
+        return;
+    }
+    let done = |i: usize| progress.is_done(&levels.0[i].name);
+    for (tile, mut border) in &mut tiles {
+        *border = BorderColor::all(if done(tile.0) { GOLD } else { Color::WHITE });
+    }
+    for (badge, mut text) in &mut badges {
+        let name = &levels.0[badge.0].name;
+        text.0 = match (done(badge.0), progress.found_all(name)) {
+            (true, true) => "Done! All blocks!".into(),
+            (true, false) => "Done!".into(),
+            _ => String::new(),
+        };
     }
 }

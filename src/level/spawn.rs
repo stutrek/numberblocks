@@ -49,6 +49,13 @@ pub fn load_pending_level(
     game.split_select = None;
     game.next_order = 1;
     game.toast = None;
+    game.found = 0;
+    game.hidden = level
+        .entities
+        .iter()
+        .filter(|e| e.kind == "Block")
+        .map(|e| e.int("Value", 1).max(1) as u32)
+        .sum();
     clear.0 = crate::render::sky_for(level.kind);
 
     commands
