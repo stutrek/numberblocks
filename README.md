@@ -31,6 +31,8 @@ The touch buttons appear on the first touch. Press F1 to toggle them on desktop,
 
 ## Run it
 
+**Play in a browser:** https://stutrek.github.io/numberblocks/ (rebuilt from `main` on every push by [.github/workflows/pages.yml](.github/workflows/pages.yml)).
+
 ```sh
 cargo run                        # desktop
 trunk serve --release            # web, at http://<this-computer>:8080 (works from a tablet on the same Wi-Fi)
