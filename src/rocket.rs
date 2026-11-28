@@ -69,9 +69,9 @@ const COUNTDOWN_STEP: f32 = 0.32;
 /// Rocket flight: hold jump to thrust, left and right to steer.
 pub fn fly(body: &mut Body, intent: &Intent, dt: f32) {
     const SIDE_ACCEL: f32 = 900.0;
-    const MAX_SIDE: f32 = 330.0;
-    const GRAVITY: f32 = 420.0;
-    const THRUST: f32 = 1250.0;
+    const MAX_SIDE: f32 = 260.0;
+    const GRAVITY: f32 = 380.0;
+    const THRUST: f32 = 1050.0;
     body.vel.x += intent.dir * SIDE_ACCEL * dt;
     if intent.dir == 0.0 {
         body.vel.x *= 1.0 - (2.5 * dt).min(1.0);
@@ -81,7 +81,7 @@ pub fn fly(body: &mut Body, intent: &Intent, dt: f32) {
     if intent.jump_held {
         body.vel.y += THRUST * dt;
     }
-    body.vel.y = body.vel.y.clamp(-320.0, 360.0);
+    body.vel.y = body.vel.y.clamp(-260.0, 270.0);
 }
 
 /// Spawn a launch pad, a planet or an asteroid from level data.

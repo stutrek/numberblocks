@@ -192,7 +192,7 @@ def levels():
     l.ent("Block", 8, 2, Value=1)
     l.ent("Block", 12, 2, Value=1)
     l.ent("LaunchPad", 18, 2, 2, 1)
-    l.ent("Block", 20, 14, Value=1)
+    l.ent("Block", 18, 12, Value=1)
     l.ent("Planet", 6, 19, 4, 4, Number=11)
     l.ent("Block", 26, 24, Value=1)
     l.ent("Asteroid", 16, 28, 2, 2, DX=8.0, DY=0.0, Speed=2.0)
