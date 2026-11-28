@@ -105,7 +105,12 @@ mod tests {
         let s = shapes_for(6);
         assert_eq!(
             s,
-            vec![Shape::new(1, 6), Shape::new(2, 3), Shape::new(3, 2), Shape::new(6, 1)]
+            vec![
+                Shape::new(1, 6),
+                Shape::new(2, 3),
+                Shape::new(3, 2),
+                Shape::new(6, 1)
+            ]
         );
     }
 

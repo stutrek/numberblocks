@@ -19,7 +19,13 @@ Project schema the game reads (keep these names if you edit in LDtk):
     FireBar    Length:Int (fireballs), Speed:Float (degrees/second, - = anticlockwise)
     Plate      resizable width; Weight:Int, Target:String (gate id)
     Gate       resizable; Id:String
-  Level field "Hint": String shown at the top of the screen.
+    Ray        resizable track; K:Int (number of rays), Dir:String (Up/Down/Left/Right)
+               A vertical k-ray carries pieces with k rows, a horizontal one k columns.
+    LaunchPad  stand on it as 10 and jump to count down and blast off
+    Planet     resizable (a circle); Number:Int, visit by arriving as exactly that number
+    Asteroid   resizable (a circle); DX, DY:Float (tiles to drift), Speed:Float (tiles/s)
+  Level fields: "Hint" (String) shown at the top of the screen;
+                "Kind" (String) Land, Rays or Rocket.
 """
 import json
 import sys
@@ -33,8 +39,8 @@ TERRAIN = {"#": 1, "L": 2, "^": 3, "=": 4}
 
 
 class Level:
-    def __init__(self, name, w, h, hint):
-        self.name, self.w, self.h, self.hint = name, w, h, hint
+    def __init__(self, name, w, h, hint, kind="Land"):
+        self.name, self.w, self.h, self.hint, self.kind = name, w, h, hint, kind
         self.cells = [["." for _ in range(w)] for _ in range(h)]  # [y][x], y-up
         self.ents = []  # (kind, x, y, w, h, fields) in y-up tiles, (x, y) = bottom-left
 
@@ -53,17 +59,21 @@ class Level:
     def ascii(self):
         grid = [row[:] for row in self.cells]
         marks = {"Start": "S", "Block": None, "Checkpoint": "C", "Exit": "E",
-                 "FireBar": "F", "Plate": "p", "Gate": "g"}
+                 "FireBar": "F", "Plate": "p", "Gate": "g", "Ray": "|",
+                 "LaunchPad": "_", "Planet": "O", "Asteroid": "@"}
         for kind, x, y, w, h, f in self.ents:
             m = marks[kind] or str(f.get("Value", 1))[-1]
+            if kind == "Ray":
+                m = str(f.get("K", 2))[-1]
             for yy in range(y, y + h):
                 for xx in range(x, x + w):
-                    grid[yy][xx] = m
+                    if kind != "Ray" or grid[yy][xx] == ".":
+                        grid[yy][xx] = m
         return "\n".join("".join(r) for r in reversed(grid))
 
 
 def levels():
-    out = []
+    out = {}
 
     # 1: move, jump, collect.
     l = Level("Hello_One", 46, 12, "Move with the arrows, jump with Space. Collect blocks to grow!")
@@ -78,7 +88,7 @@ def levels():
     l.fill(37, 1, 45, 2)
     l.fill(40, 3, 45, 3)
     l.ent("Exit", 43, 4, 1, 2)
-    out.append(l)
+    out[l.name] = l
 
     # 2: reshape. Flat to cross a spiky pit under a low ceiling, thin to drop down a tube.
     l = Level("Shape_Shifter", 60, 14,
@@ -94,7 +104,7 @@ def levels():
     l.clear(45, 2, 45, 7)          # the 1-wide tube
     l.clear(46, 2, 56, 5)          # cave at the bottom, 4 tall
     l.ent("Exit", 55, 2, 1, 2)
-    out.append(l)
+    out[l.name] = l
 
     # 3: hazards and checkpoints.
     l = Level("Hot_Stuff", 70, 14, "Watch out for lava, spikes and fire! Flags save your progress.")
@@ -114,7 +124,7 @@ def levels():
     l.fill(60, 2, 62, 2, "^")
     l.fill(60, 5, 63, 5, "=")
     l.ent("Exit", 66, 2, 1, 2)
-    out.append(l)
+    out[l.name] = l
 
     # 4: split, wait, plates.
     l = Level("Split_Up", 40, 14,
@@ -125,7 +135,7 @@ def levels():
     l.ent("Gate", 22, 2, 1, 4, Id="A")
     l.fill(22, 6, 22, 13)
     l.ent("Exit", 35, 2, 1, 2)
-    out.append(l)
+    out[l.name] = l
 
     # 5: teamwork. Stand on a parked piece to reach a ledge, weigh down the plate.
     l = Level("Teamwork", 44, 14,
@@ -138,9 +148,83 @@ def levels():
     l.ent("Gate", 18, 2, 1, 3, Id="A")   # ...blocked by a gate
     l.ent("Plate", 20, 7, 2, 1, Weight=3, Target="A")
     l.ent("Exit", 40, 2, 1, 2)
-    out.append(l)
+    out[l.name] = l
 
-    return out
+    # Rays levels.
+    l = Level("Ride_The_Rays", 50, 24,
+              "A 2-ray carries 2 rows, a 3-ray 3 rows. Hold F to fly on your own rays!", "Rays")
+    l.fill(0, 0, 49, 1)
+    l.ent("Start", 2, 2, Value=2)
+    l.ent("Ray", 5, 2, 2, 12, K=2, Dir="Up")
+    l.fill(7, 12, 14, 13)              # first ledge, top at y=14
+    l.fill(15, 1, 22, 1, "L")          # lava under the gap: float across on your rays
+    l.fill(23, 6, 33, 7)               # second ledge, top at y=8
+    l.ent("Block", 25, 8, Value=2)
+    l.ent("Block", 28, 8, Value=2)
+    l.ent("Ray", 31, 8, 3, 12, K=3, Dir="Up")
+    l.fill(34, 18, 49, 19)             # top ledge, top at y=20
+    l.ent("Exit", 46, 20, 1, 2)
+    out[l.name] = l
+
+    l = Level("Ray_Track", 62, 24,
+              "Ride the 3-ray over the lava, jumping the fire! Only a 5 can ride a 5-ray.", "Rays")
+    l.fill(0, 0, 61, 0)
+    l.fill(0, 1, 61, 1, "L")
+    l.fill(0, 1, 9, 3)                 # start ledge, top at y=4
+    l.ent("Start", 2, 4, Value=6)
+    l.ent("Ray", 8, 4, 45, 1, K=3, Dir="Right")
+    l.fill(30, 9, 30, 9)
+    l.ent("FireBar", 30, 9, Length=3, Speed=70.0)
+    l.fill(53, 1, 61, 3)               # far ledge, top at y=4
+    l.ent("Plate", 54, 4, 1, 1, Weight=1, Target="A")
+    l.ent("Ray", 59, 4, 2, 14, K=5, Dir="Up")
+    l.fill(48, 16, 58, 17)             # high ledge, top at y=18
+    l.ent("Gate", 55, 18, 1, 5, Id="A")
+    l.ent("Exit", 50, 18, 1, 2)
+    out[l.name] = l
+
+    # Rocket levels.
+    l = Level("Blast_Off", 40, 60,
+              "Make 10, then jump on the launch pad! Hold Jump to fly. Visit each planet as its number.",
+              "Rocket")
+    l.fill(0, 0, 39, 1)
+    l.ent("Start", 3, 2, Value=8)
+    l.ent("Block", 8, 2, Value=1)
+    l.ent("Block", 12, 2, Value=1)
+    l.ent("LaunchPad", 18, 2, 2, 1)
+    l.ent("Block", 20, 14, Value=1)
+    l.ent("Planet", 6, 19, 4, 4, Number=11)
+    l.ent("Block", 26, 24, Value=1)
+    l.ent("Asteroid", 16, 28, 2, 2, DX=8.0, DY=0.0, Speed=2.0)
+    l.ent("Planet", 29, 31, 4, 4, Number=12)
+    l.ent("Block", 18, 38, Value=1)
+    l.ent("Asteroid", 4, 36, 2, 2, DX=9.0, DY=2.0, Speed=2.5)
+    l.ent("Planet", 10, 46, 4, 4, Number=13)
+    out[l.name] = l
+
+    l = Level("Planets", 60, 70,
+              "Visit planets 14, 17 and 20. Too many blocks? Press S to drop one!", "Rocket")
+    l.fill(0, 0, 59, 1)
+    l.ent("Start", 5, 2, Value=10)
+    l.ent("LaunchPad", 5, 2, 2, 1)
+    l.ent("Block", 12, 12, Value=3)
+    l.ent("Block", 22, 16, Value=1)
+    l.ent("Asteroid", 30, 14, 2, 2, DX=0.0, DY=8.0, Speed=2.5)
+    l.ent("Planet", 40, 18, 5, 5, Number=14)
+    l.ent("Block", 46, 30, Value=3)
+    l.fill(30, 34, 30, 34)
+    l.ent("FireBar", 30, 34, Length=5, Speed=60.0)
+    l.ent("Asteroid", 36, 40, 3, 3, DX=-10.0, DY=0.0, Speed=3.0)
+    l.ent("Planet", 12, 36, 5, 5, Number=17)
+    l.ent("Block", 8, 50, Value=2)
+    l.ent("Block", 20, 54, Value=2)
+    l.ent("Asteroid", 30, 52, 2, 2, DX=6.0, DY=6.0, Speed=3.0)
+    l.ent("Planet", 46, 58, 5, 5, Number=20)
+    out[l.name] = l
+
+    order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
+             "Split_Up", "Ray_Track", "Teamwork", "Planets"]
+    return [out[n] for n in order]
 
 
 # ---------------------------------------------------------------- LDtk JSON
@@ -234,8 +318,15 @@ def build():
         entity_def("Plate", "#2EB7E8", resizable=True,
                    fields=[("Weight", "Int", 2), ("Target", "String", "A")]),
         entity_def("Gate", "#6A4BA3", resizable=True, fields=[("Id", "String", "A")]),
+        entity_def("Ray", "#F7931E", w=2, h=6, resizable=True,
+                   fields=[("K", "Int", 2), ("Dir", "String", "Up")]),
+        entity_def("LaunchPad", "#9AA0A6", w=2),
+        entity_def("Planet", "#2EB7E8", w=4, h=4, resizable=True, fields=[("Number", "Int", 11)]),
+        entity_def("Asteroid", "#80766E", w=2, h=2, resizable=True,
+                   fields=[("DX", "Float", 0.0), ("DY", "Float", 0.0), ("Speed", "Float", 2.0)]),
     ]}
     hint_def = field_def("Hint", "String", "")
+    kind_def = field_def("Kind", "String", "Land")
 
     lvls = []
     world_x = 0
@@ -278,10 +369,10 @@ def build():
         lvls.append({
             "identifier": lv.name, "iid": iid(), "uid": lvl_uid, "worldX": world_x,
             "worldY": 0, "worldDepth": 0, "pxWid": px_w, "pxHei": px_h,
-            "__bgColor": "#9FD8F5", "bgColor": None, "useAutoIdentifier": False,
+            "__bgColor": {"Land": "#9FD8F5", "Rays": "#FFD6AA", "Rocket": "#0E1028"}[lv.kind], "bgColor": None, "useAutoIdentifier": False,
             "bgRelPath": None, "bgPos": None, "bgPivotX": 0.5, "bgPivotY": 0.5,
             "__smartColor": "#ADADB5", "__bgPos": None, "externalRelPath": None,
-            "fieldInstances": [field_inst(hint_def, lv.hint)],
+            "fieldInstances": [field_inst(hint_def, lv.hint), field_inst(kind_def, lv.kind)],
             "layerInstances": [
                 layer_inst(entities_layer, entityInstances=insts),
                 layer_inst(terrain, intGridCsv=csv),
@@ -310,7 +401,7 @@ def build():
         "flags": [],
         "defs": {
             "layers": [entities_layer, terrain], "entities": list(edefs.values()),
-            "tilesets": [], "enums": [], "externalEnums": [], "levelFields": [hint_def],
+            "tilesets": [], "enums": [], "externalEnums": [], "levelFields": [hint_def, kind_def],
         },
         "levels": lvls, "worlds": [], "dummyWorldIid": iid(),
     }

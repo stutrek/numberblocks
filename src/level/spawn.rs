@@ -7,8 +7,8 @@ use crate::hazards::{FireBar, Fireball};
 use crate::input::{Action, Actions};
 use crate::mechanisms::{CheckpointFlag, ExitFlag, Gate, Plate};
 use crate::physics::TILE;
-use crate::piece::{first_fit, shape, spawn_piece};
 use crate::pickups::Pickup;
+use crate::piece::{first_fit, shape, spawn_piece};
 use crate::render::{Art, INK, spawn_tiles};
 
 /// Everything that belongs to the current level; despawned on reload.
@@ -32,9 +32,13 @@ pub fn load_pending_level(
     mut game: ResMut<Game>,
     levels: Res<Levels>,
     art: Res<Art>,
+    mut mats: ResMut<Assets<ColorMaterial>>,
+    mut clear: ResMut<ClearColor>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
-    let Some(index) = game.pending_load.take() else { return };
+    let Some(index) = game.pending_load.take() else {
+        return;
+    };
     for e in &old {
         commands.entity(e).despawn();
     }
@@ -44,10 +48,12 @@ pub fn load_pending_level(
     game.phase = Phase::Playing;
     game.split_select = None;
     game.next_order = 1;
+    game.toast = None;
+    clear.0 = crate::render::sky_for(level.kind);
 
     commands
         .spawn((LevelEntity, Transform::default(), Visibility::default()))
-        .with_children(|c| spawn_tiles(c, &level.grid, &art));
+        .with_children(|c| spawn_tiles(c, &level.grid, &art, level.kind));
 
     for e in &level.entities {
         let rect = e.rect();
@@ -62,10 +68,16 @@ pub fn load_pending_level(
                 let bar = commands
                     .spawn((
                         LevelEntity,
-                        FireBar { center, length, speed: e.float("Speed", 90.0) as f32, angle: 0.0 },
+                        FireBar {
+                            center,
+                            length,
+                            speed: e.float("Speed", 90.0) as f32,
+                            angle: 0.0,
+                        },
                         Mesh2d(art.circle.clone()),
                         MeshMaterial2d(art.pivot_mat.clone()),
-                        Transform::from_translation(center.extend(2.0)).with_scale(Vec3::splat(7.0)),
+                        Transform::from_translation(center.extend(2.0))
+                            .with_scale(Vec3::splat(7.0)),
                     ))
                     .id();
                 for i in 1..=length {
@@ -74,7 +86,8 @@ pub fn load_pending_level(
                         Fireball { bar, index: i },
                         Mesh2d(art.circle.clone()),
                         MeshMaterial2d(art.fire_mat.clone()),
-                        Transform::from_translation(center.extend(3.0)).with_scale(Vec3::splat(Fireball::RADIUS)),
+                        Transform::from_translation(center.extend(3.0))
+                            .with_scale(Vec3::splat(Fireball::RADIUS)),
                         children![(
                             Mesh2d(art.circle.clone()),
                             MeshMaterial2d(art.fire_core_mat.clone()),
@@ -88,9 +101,16 @@ pub fn load_pending_level(
                 let w = rect.size().x;
                 commands.spawn((
                     LevelEntity,
-                    Plate { rect, weight, target: e.string("Target"), pressed: false },
+                    Plate {
+                        rect,
+                        weight,
+                        target: e.string("Target"),
+                        pressed: false,
+                    },
                     Sprite::from_color(Plate::COLOR, Vec2::new(w, Plate::HEIGHT)),
-                    Transform::from_translation(Vec2::new(rect.center().x, rect.min.y + Plate::HEIGHT / 2.0).extend(1.0)),
+                    Transform::from_translation(
+                        Vec2::new(rect.center().x, rect.min.y + Plate::HEIGHT / 2.0).extend(1.0),
+                    ),
                     children![(
                         Text2d::new(weight.to_string()),
                         TextFont::from_font_size(16.0),
@@ -102,10 +122,38 @@ pub fn load_pending_level(
             "Gate" => {
                 commands.spawn((
                     LevelEntity,
-                    Gate { rect, id: e.string("Id"), open: false },
+                    Gate {
+                        rect,
+                        id: e.string("Id"),
+                        open: false,
+                    },
                     Sprite::from_color(Gate::COLOR, rect.size()),
                     Transform::from_translation(rect.center().extend(1.0)),
                 ));
+            }
+            "Ray" => {
+                let k = e.int("K", 2).clamp(1, 20) as u32;
+                crate::rays::spawn_ray(
+                    &mut commands,
+                    rect,
+                    k,
+                    crate::rays::parse_dir(&e.string("Dir")),
+                );
+            }
+            "LaunchPad" => crate::rocket::spawn_launch_pad(&mut commands, rect),
+            "Planet" => {
+                let n = e.int("Number", 11).max(1) as u32;
+                crate::rocket::spawn_planet(&mut commands, &art, &mut mats, rect, n);
+            }
+            "Asteroid" => {
+                let offset = Vec2::new(e.float("DX", 0.0) as f32, e.float("DY", 0.0) as f32);
+                crate::rocket::spawn_asteroid(
+                    &mut commands,
+                    &art,
+                    rect,
+                    offset,
+                    e.float("Speed", 2.0) as f32,
+                );
             }
             "Checkpoint" => CheckpointFlag::spawn(&mut commands, rect),
             "Exit" => ExitFlag::spawn(&mut commands, rect),

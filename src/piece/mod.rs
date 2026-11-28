@@ -34,11 +34,43 @@ pub struct Piece {
     pub invulnerable: f32,
     /// Seconds left of the "can't do that" wobble.
     pub wobble: f32,
+    /// The ray track being ridden, and the velocity it gives.
+    pub riding: Option<(Entity, Vec2)>,
+    /// Seconds before a ray can be ridden again after leaving one.
+    pub ray_cooldown: f32,
+    /// Seconds of own-ray flight left; refills on the ground.
+    pub ray_energy: f32,
+    /// Which jets are showing this tick (for drawing).
+    pub jets: Jets,
 }
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Jets {
+    /// One jet down from every column.
+    pub down: bool,
+    /// One jet out of the back of every row.
+    pub side: bool,
+}
+
+pub const RAY_ENERGY: f32 = 1.2;
+/// Upward push from own rays, per column, shared by every block.
+pub const RAY_LIFT: f32 = 2700.0;
 
 impl Piece {
     pub fn new(value: u32, shape: Shape, order: u32) -> Self {
-        Self { value, shape, order, parked: false, facing: 1.0, invulnerable: 0.0, wobble: 0.0 }
+        Self {
+            value,
+            shape,
+            order,
+            parked: false,
+            facing: 1.0,
+            invulnerable: 0.0,
+            wobble: 0.0,
+            riding: None,
+            ray_cooldown: 0.0,
+            ray_energy: RAY_ENERGY,
+            jets: Jets::default(),
+        }
     }
 }
 
@@ -61,7 +93,12 @@ pub struct Body {
 
 impl Body {
     pub fn new(rect: Aabb) -> Self {
-        Self { rect, vel: Vec2::ZERO, grounded: false, blocked_x: false }
+        Self {
+            rect,
+            vel: Vec2::ZERO,
+            grounded: false,
+            blocked_x: false,
+        }
     }
 }
 
@@ -71,6 +108,8 @@ pub struct Intent {
     pub dir: f32,
     pub jump_pressed: bool,
     pub jump_held: bool,
+    /// Holding the rays button: fly on your own rays.
+    pub rays: bool,
     pub coyote: f32,
     pub jump_buffer: f32,
 }
@@ -102,10 +141,20 @@ pub fn first_fit(
     candidates: &[Shape],
     extra: &[Solid],
 ) -> Option<(Shape, Aabb)> {
-    candidates.iter().find_map(|s| place_near(grid, anchor, *s, extra).map(|r| (*s, r)))
+    candidates
+        .iter()
+        .find_map(|s| place_near(grid, anchor, *s, extra).map(|r| (*s, r)))
 }
 
-pub fn spawn_piece(commands: &mut Commands, value: u32, shape: Shape, rect: Aabb, order: u32, leader: bool, facing: f32) -> Entity {
+pub fn spawn_piece(
+    commands: &mut Commands,
+    value: u32,
+    shape: Shape,
+    rect: Aabb,
+    order: u32,
+    leader: bool,
+    facing: f32,
+) -> Entity {
     let mut piece = Piece::new(value, shape, order);
     piece.facing = facing;
     let mut e = commands.spawn((
@@ -128,56 +177,145 @@ pub fn spawn_piece(commands: &mut Commands, value: u32, shape: Shape, rect: Aabb
 pub fn move_pieces(
     time: Res<Time>,
     game: Res<crate::game::Game>,
-    mut q: Query<(Entity, &mut Piece, &mut Body, &mut Intent)>,
+    mut q: Query<(
+        Entity,
+        &mut Piece,
+        &mut Body,
+        &mut Intent,
+        Has<crate::rocket::Rocket>,
+    )>,
 ) {
     let dt = time.delta_secs();
-    let mut rects: Vec<(Entity, Aabb)> = q.iter().map(|(e, _, b, _)| (e, b.rect)).collect();
+    let rays_level = game.level.kind == crate::level::LevelKind::Rays;
+    let mut rects: Vec<(Entity, Aabb)> = q.iter().map(|(e, _, b, ..)| (e, b.rect)).collect();
     // Lowest first, so a piece standing on another moves after it.
     rects.sort_by(|a, b| a.1.min.y.total_cmp(&b.1.min.y));
     let order: Vec<Entity> = rects.iter().map(|r| r.0).collect();
 
     for e in order {
-        let Ok((_, mut piece, mut body, mut intent)) = q.get_mut(e) else { continue };
+        let Ok((_, mut piece, mut body, mut intent, rocket)) = q.get_mut(e) else {
+            continue;
+        };
         let mut extra = game.gate_solids.clone();
-        extra.extend(rects.iter().filter(|r| r.0 != e).map(|r| Solid { rect: r.1, one_way: true }));
+        extra.extend(rects.iter().filter(|r| r.0 != e).map(|r| Solid {
+            rect: r.1,
+            one_way: true,
+        }));
+        piece.jets = Jets::default();
 
         // Forgiving jumps: coyote time after leaving a ledge, and a buffer
         // for pressing jump just before landing.
-        intent.coyote = if body.grounded { COYOTE_TIME } else { (intent.coyote - dt).max(0.0) };
-        intent.jump_buffer =
-            if intent.jump_pressed { JUMP_BUFFER } else { (intent.jump_buffer - dt).max(0.0) };
+        intent.coyote = if body.grounded {
+            COYOTE_TIME
+        } else {
+            (intent.coyote - dt).max(0.0)
+        };
+        intent.jump_buffer = if intent.jump_pressed {
+            JUMP_BUFFER
+        } else {
+            (intent.jump_buffer - dt).max(0.0)
+        };
         intent.jump_pressed = false;
-
-        let mut dx = intent.dir * RUN_SPEED * dt;
         if intent.dir != 0.0 {
             piece.facing = intent.dir;
-        } else if body.grounded {
-            // Idle: slide to line up with the grid so tubes are easy to enter.
-            let target = (body.rect.min.x / TILE).round() * TILE;
-            dx = (target - body.rect.min.x).clamp(-SNAP_SPEED * dt, SNAP_SPEED * dt);
         }
 
-        body.vel.y = (body.vel.y - GRAVITY * dt).max(-MAX_FALL);
-        if intent.jump_buffer > 0.0 && intent.coyote > 0.0 {
-            body.vel.y = JUMP_SPEED;
-            intent.jump_buffer = 0.0;
-            intent.coyote = 0.0;
-        }
-        // Let go of jump early for a short hop.
-        if !intent.jump_held && body.vel.y > JUMP_SPEED * 0.45 {
-            body.vel.y = JUMP_SPEED * 0.45;
+        let mut dx;
+        if rocket {
+            crate::rocket::fly(&mut body, &intent, dt);
+            dx = body.vel.x * dt;
+        } else if let Some((_, ride)) = piece.riding {
+            // Carried by a ray track; jump to get off.
+            body.vel = ride;
+            dx = ride.x * dt;
+            if ride.y.abs() > 0.0 {
+                piece.jets.side = true;
+            } else {
+                piece.jets.down = true;
+            }
+            if intent.jump_buffer > 0.0 {
+                piece.riding = None;
+                piece.ray_cooldown = 0.4;
+                body.vel = Vec2::new(ride.x, JUMP_SPEED);
+                intent.jump_buffer = 0.0;
+            }
+        } else {
+            // Own rays: each column pushes up, every block weighs it down, so
+            // flat shapes fly and tall ones only float. Each row pushes
+            // sideways, so tall shapes are quicker across.
+            let flying = rays_level && intent.rays && piece.ray_energy > 0.0;
+            let rows = piece.shape.rows as f32;
+            let mut speed = RUN_SPEED;
+            if flying {
+                piece.ray_energy = (piece.ray_energy - dt).max(0.0);
+                piece.jets.down = true;
+                if intent.dir != 0.0 {
+                    piece.jets.side = true;
+                    speed *= (0.7 + 0.15 * rows).min(1.6);
+                }
+            } else if body.grounded {
+                piece.ray_energy = (piece.ray_energy + dt * 1.5).min(RAY_ENERGY);
+            }
+
+            dx = intent.dir * speed * dt;
+            if intent.dir == 0.0 && body.grounded {
+                // Idle: slide to line up with the grid so tubes are easy to enter.
+                let target = (body.rect.min.x / TILE).round() * TILE;
+                dx = (target - body.rect.min.x).clamp(-SNAP_SPEED * dt, SNAP_SPEED * dt);
+            }
+
+            body.vel.y = (body.vel.y - GRAVITY * dt).max(-MAX_FALL);
+            if flying {
+                // Never fall fast on rays: tall shapes float down gently.
+                body.vel.y = (body.vel.y + RAY_LIFT / rows * dt).clamp(-150.0, 220.0);
+            }
+            if intent.jump_buffer > 0.0 && intent.coyote > 0.0 {
+                body.vel.y = JUMP_SPEED;
+                intent.jump_buffer = 0.0;
+                intent.coyote = 0.0;
+            }
+            // Let go of jump early for a short hop.
+            if !flying && !intent.jump_held && body.vel.y > JUMP_SPEED * 0.45 {
+                body.vel.y = JUMP_SPEED * 0.45;
+            }
         }
 
         let mut rect = body.rect;
-        if intent.dir != 0.0 && body.grounded && drop_into_hole(&game.level.grid, &mut rect, dx, &extra) {
+        if !rocket
+            && piece.riding.is_none()
+            && intent.dir != 0.0
+            && body.grounded
+            && drop_into_hole(&game.level.grid, &mut rect, dx, &extra)
+        {
             dx = 0.0;
         }
-        let res = crate::physics::move_and_collide(&game.level.grid, &mut rect, Vec2::new(dx, body.vel.y * dt), &extra);
+        let res = crate::physics::move_and_collide(
+            &game.level.grid,
+            &mut rect,
+            Vec2::new(dx, body.vel.y * dt),
+            &extra,
+        );
+        // The top of the level is a ceiling.
+        let top = game.level.size_px().y;
+        if rect.max.y > top {
+            rect = rect.translated(Vec2::new(0.0, top - rect.max.y));
+            body.vel.y = body.vel.y.min(0.0);
+        }
         body.rect = rect;
         body.grounded = res.hit_down;
         body.blocked_x = res.hit_x;
         if res.hit_down || res.hit_up {
             body.vel.y = 0.0;
+        }
+        if rocket && res.hit_x {
+            body.vel.x *= -0.3;
+        }
+        // A ray that runs into a wall drops you off.
+        if let Some((_, ride)) = piece.riding
+            && ((ride.x != 0.0 && res.hit_x) || (ride.y != 0.0 && (res.hit_up || res.hit_down)))
+        {
+            piece.riding = None;
+            piece.ray_cooldown = 0.4;
         }
         if let Some(r) = rects.iter_mut().find(|r| r.0 == e) {
             r.1 = rect;

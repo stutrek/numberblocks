@@ -38,7 +38,11 @@ pub struct TileGrid {
 
 impl TileGrid {
     pub fn new(width: i32, height: i32) -> Self {
-        Self { width, height, tiles: vec![Tile::Empty; (width * height) as usize] }
+        Self {
+            width,
+            height,
+            tiles: vec![Tile::Empty; (width * height) as usize],
+        }
     }
 
     /// Build a grid from rows of text, top row first. `#` solid, `L` lava,
@@ -84,7 +88,10 @@ impl TileGrid {
 
     pub fn tile_rect(x: i32, y: i32) -> Aabb {
         let min = Vec2::new(x as f32, y as f32) * TILE;
-        Aabb { min, max: min + Vec2::splat(TILE) }
+        Aabb {
+            min,
+            max: min + Vec2::splat(TILE),
+        }
     }
 
     /// Every tile that `rect` overlaps (not just touches).
@@ -109,7 +116,10 @@ pub struct Aabb {
 
 impl Aabb {
     pub fn new(pos: Vec2, size: Vec2) -> Self {
-        Self { min: pos, max: pos + size }
+        Self {
+            min: pos,
+            max: pos + size,
+        }
     }
 
     pub fn size(&self) -> Vec2 {
@@ -121,11 +131,17 @@ impl Aabb {
     }
 
     pub fn translated(&self, d: Vec2) -> Self {
-        Self { min: self.min + d, max: self.max + d }
+        Self {
+            min: self.min + d,
+            max: self.max + d,
+        }
     }
 
     pub fn shrunk(&self, by: f32) -> Self {
-        Self { min: self.min + Vec2::splat(by), max: self.max - Vec2::splat(by) }
+        Self {
+            min: self.min + Vec2::splat(by),
+            max: self.max - Vec2::splat(by),
+        }
     }
 
     /// True if the boxes share some area (merely touching edges doesn't count).
@@ -172,7 +188,12 @@ pub fn fits(grid: &TileGrid, rect: Aabb, extra: &[Solid]) -> bool {
 }
 
 /// Move `rect` by `delta`, x first then y, stopping at solids.
-pub fn move_and_collide(grid: &TileGrid, rect: &mut Aabb, delta: Vec2, extra: &[Solid]) -> MoveResult {
+pub fn move_and_collide(
+    grid: &TileGrid,
+    rect: &mut Aabb,
+    delta: Vec2,
+    extra: &[Solid],
+) -> MoveResult {
     let mut res = MoveResult::default();
     if move_axis(grid, rect, delta.x, true, extra) {
         res.hit_x = true;
@@ -193,7 +214,11 @@ fn move_axis(grid: &TileGrid, rect: &mut Aabb, delta: f32, is_x: bool, extra: &[
     while remaining.abs() > 0.0 {
         let step = remaining.clamp(-MAX_STEP, MAX_STEP);
         remaining -= step;
-        let d = if is_x { Vec2::new(step, 0.0) } else { Vec2::new(0.0, step) };
+        let d = if is_x {
+            Vec2::new(step, 0.0)
+        } else {
+            Vec2::new(0.0, step)
+        };
         let start = *rect;
         let cand = rect.translated(d);
         // The nearest blocking edge in the direction of travel, if any.
@@ -251,12 +276,7 @@ mod tests {
     use super::*;
 
     fn grid() -> TileGrid {
-        TileGrid::from_ascii(&[
-            "..........",
-            "......#...",
-            "..=...#...",
-            "##########",
-        ])
+        TileGrid::from_ascii(&["..........", "......#...", "..=...#...", "##########"])
     }
 
     fn body(tx: f32, ty: f32, w: f32, h: f32) -> Aabb {
@@ -345,10 +365,16 @@ mod tests {
     #[test]
     fn extra_solids_block_and_one_way_tops_carry() {
         let g = grid();
-        let gate = Solid { rect: body(3.0, 1.0, 1.0, 2.0), one_way: false };
+        let gate = Solid {
+            rect: body(3.0, 1.0, 1.0, 2.0),
+            one_way: false,
+        };
         let mut r = body(1.0, 1.0, 1.0, 1.0);
         assert!(move_and_collide(&g, &mut r, Vec2::new(100.0, 0.0), &[gate]).hit_x);
-        let top = Solid { rect: body(1.0, 1.0, 1.0, 1.0), one_way: true };
+        let top = Solid {
+            rect: body(1.0, 1.0, 1.0, 1.0),
+            one_way: true,
+        };
         let mut r = body(1.0, 2.5, 1.0, 1.0);
         assert!(move_and_collide(&g, &mut r, Vec2::new(0.0, -50.0), &[top]).hit_down);
         assert_eq!(r.min.y, 2.0 * TILE);

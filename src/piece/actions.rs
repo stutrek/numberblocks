@@ -5,31 +5,66 @@ use bevy::prelude::*;
 
 use super::follow::Trail;
 use super::shape::{self, Shape};
-use super::{Body, Intent, Leader, Piece, bottom_center, first_fit, place_near, rect_at, shape_size, spawn_piece};
+use super::{
+    Body, Intent, Leader, Piece, bottom_center, first_fit, place_near, rect_at, shape_size,
+    spawn_piece,
+};
 use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
 use crate::physics::{Aabb, fits};
+use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
 
+#[allow(clippy::too_many_arguments, reason = "Bevy system parameters")]
 pub fn leader_control(
     mut commands: Commands,
     mut actions: ResMut<Actions>,
     mut game: ResMut<Game>,
     mut trail: ResMut<Trail>,
-    leader_q: Query<Entity, With<Leader>>,
+    leader_q: Query<(Entity, Has<Rocket>, Has<Countdown>), With<Leader>>,
+    pads: Query<&LaunchPad>,
     mut pieces: PieceQuery,
 ) {
-    let Ok(leader) = leader_q.single() else { return };
+    let Ok((leader, is_rocket, counting)) = leader_q.single() else {
+        return;
+    };
     let playing = game.phase == Phase::Playing;
 
-    // Movement intent (none while choosing a split or after finishing).
+    // Movement intent (none while choosing a split, counting down, or after finishing).
     {
-        let Ok((_, _, _, mut intent)) = pieces.get_mut(leader) else { return };
-        let free = playing && game.split_select.is_none();
+        let Ok((_, _, _, mut intent)) = pieces.get_mut(leader) else {
+            return;
+        };
+        let free = playing && game.split_select.is_none() && !counting;
         intent.dir = if free { actions.dir() } else { 0.0 };
         intent.jump_held = free && actions.held(Action::Jump);
         intent.jump_pressed = free && actions.take(Action::Jump);
+        intent.rays = free && actions.held(Action::Rays);
     }
-    if !playing {
+    if !playing || counting {
+        return;
+    }
+
+    // A rocket can only steer, thrust and drop boosters.
+    if is_rocket {
+        if actions.take(Action::Split)
+            && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
+        {
+            jettison(&mut commands, &mut p, &body);
+        }
+        return;
+    }
+
+    // Jumping on a launch pad as ten starts the countdown.
+    let jumping = pieces
+        .get(leader)
+        .map(|(_, _, _, i)| i.jump_pressed)
+        .unwrap_or(false);
+    if jumping
+        && let Ok((_, p, body, _)) = pieces.get(leader)
+        && try_launch(&mut commands, &mut game, leader, p, body, &pads)
+        && let Ok((_, _, _, mut intent)) = pieces.get_mut(leader)
+    {
+        intent.jump_pressed = false;
         return;
     }
 
@@ -43,7 +78,10 @@ pub fn leader_control(
         if actions.take(Action::Right) {
             k = (k + 1).min(value - 1);
         }
-        if actions.take(Action::Cancel) || actions.take(Action::Switch) || actions.take(Action::Wait) {
+        if actions.take(Action::Cancel)
+            || actions.take(Action::Switch)
+            || actions.take(Action::Wait)
+        {
             game.split_select = None;
         } else if actions.take(Action::Split) || actions.take(Action::Jump) {
             game.split_select = None;
@@ -52,6 +90,21 @@ pub fn leader_control(
             game.split_select = Some(k);
         }
         return;
+    }
+
+    // On a ray your shape is set by the ray.
+    let riding = pieces
+        .get(leader)
+        .map(|(_, p, ..)| p.riding.is_some())
+        .unwrap_or(false);
+    if riding {
+        for a in [Action::Reshape, Action::Split, Action::Merge] {
+            if actions.take(a)
+                && let Ok((_, mut p, ..)) = pieces.get_mut(leader)
+            {
+                p.wobble = 0.3;
+            }
+        }
     }
 
     if actions.take(Action::Reshape) {
@@ -76,11 +129,22 @@ pub fn leader_control(
     }
 }
 
-type PieceQuery<'w, 's> = Query<'w, 's, (Entity, &'static mut Piece, &'static mut Body, &'static mut Intent)>;
+type PieceQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static mut Piece,
+        &'static mut Body,
+        &'static mut Intent,
+    ),
+>;
 
 /// Cycle to the next shape that fits here.
 fn reshape(game: &Game, leader: Entity, pieces: &mut PieceQuery) {
-    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else { return };
+    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
+        return;
+    };
     let anchor = bottom_center(&body.rect);
     let mut s = piece.shape;
     while let Some(next) = shape::next_shape(s) {
@@ -98,8 +162,16 @@ fn reshape(game: &Game, leader: Entity, pieces: &mut PieceQuery) {
 }
 
 /// Peel `k` blocks off the leader into a new piece beside it.
-fn split(commands: &mut Commands, game: &mut Game, leader: Entity, k: u32, pieces: &mut PieceQuery) {
-    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else { return };
+fn split(
+    commands: &mut Commands,
+    game: &mut Game,
+    leader: Entity,
+    k: u32,
+    pieces: &mut PieceQuery,
+) {
+    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
+        return;
+    };
     if k == 0 || k >= piece.value {
         return;
     }
@@ -121,7 +193,11 @@ fn split(commands: &mut Commands, game: &mut Game, leader: Entity, k: u32, piece
         let size = shape_size(s);
         let behind = -piece.facing.signum();
         let side_x = |dir: f32| {
-            if dir < 0.0 { leader_rect.min.x - size.x / 2.0 } else { leader_rect.max.x + size.x / 2.0 }
+            if dir < 0.0 {
+                leader_rect.min.x - size.x / 2.0
+            } else {
+                leader_rect.max.x + size.x / 2.0
+            }
         };
         [
             Vec2::new(side_x(behind), leader_rect.min.y),
@@ -132,8 +208,9 @@ fn split(commands: &mut Commands, game: &mut Game, leader: Entity, k: u32, piece
         .map(|a| rect_at(a, s))
         .find(|r| fits(grid, *r, solids))
     };
-    let Some((new_shape, new_rect)) =
-        shape::fresh_candidates(k).into_iter().find_map(|s| spot(s).map(|r| (s, r)))
+    let Some((new_shape, new_rect)) = shape::fresh_candidates(k)
+        .into_iter()
+        .find_map(|s| spot(s).map(|r| (s, r)))
     else {
         piece.wobble = 0.3;
         return;
@@ -149,7 +226,9 @@ fn split(commands: &mut Commands, game: &mut Game, leader: Entity, k: u32, piece
 
 /// Join the leader with the nearest piece touching it.
 fn merge(commands: &mut Commands, game: &Game, leader: Entity, pieces: &mut PieceQuery) {
-    let Ok((_, _, lbody, _)) = pieces.get(leader) else { return };
+    let Ok((_, _, lbody, _)) = pieces.get(leader) else {
+        return;
+    };
     let lrect = lbody.rect;
     let other = pieces
         .iter()
@@ -160,14 +239,21 @@ fn merge(commands: &mut Commands, game: &Game, leader: Entity, pieces: &mut Piec
             da.total_cmp(&db)
         })
         .map(|(e, p, ..)| (e, p.value));
-    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else { return };
+    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
+        return;
+    };
     let Some((other, other_value)) = other else {
         piece.wobble = 0.3;
         return;
     };
     let total = piece.value + other_value;
     let candidates = shape::resize_candidates(piece.shape, total);
-    match first_fit(&game.level.grid, bottom_center(&body.rect), &candidates, &game.gate_solids) {
+    match first_fit(
+        &game.level.grid,
+        bottom_center(&body.rect),
+        &candidates,
+        &game.gate_solids,
+    ) {
         Some((s, rect)) => {
             piece.value = total;
             piece.shape = s;
@@ -180,10 +266,21 @@ fn merge(commands: &mut Commands, game: &Game, leader: Entity, pieces: &mut Piec
 
 /// Hand control to the next piece in the chain. With `park`, the current
 /// leader stays where it is instead of following.
-fn switch_to_next(commands: &mut Commands, trail: &mut Trail, leader: Entity, pieces: &mut PieceQuery, park: bool) {
-    let mut order: Vec<(Entity, u32, bool)> = pieces.iter().map(|(e, p, ..)| (e, p.order, p.parked)).collect();
+fn switch_to_next(
+    commands: &mut Commands,
+    trail: &mut Trail,
+    leader: Entity,
+    pieces: &mut PieceQuery,
+    park: bool,
+) {
+    let mut order: Vec<(Entity, u32, bool)> = pieces
+        .iter()
+        .map(|(e, p, ..)| (e, p.order, p.parked))
+        .collect();
     order.sort_by_key(|o| o.1);
-    let Some(i) = order.iter().position(|o| o.0 == leader) else { return };
+    let Some(i) = order.iter().position(|o| o.0 == leader) else {
+        return;
+    };
     if order.len() < 2 {
         if let Ok((_, mut p, ..)) = pieces.get_mut(leader) {
             p.wobble = 0.3;
@@ -193,7 +290,10 @@ fn switch_to_next(commands: &mut Commands, trail: &mut Trail, leader: Entity, pi
     // When parking, prefer a piece that isn't parked itself.
     let rotated = order.iter().cycle().skip(i + 1).take(order.len() - 1);
     let next = if park {
-        rotated.clone().find(|o| !o.2).or_else(|| rotated.clone().next())
+        rotated
+            .clone()
+            .find(|o| !o.2)
+            .or_else(|| rotated.clone().next())
     } else {
         rotated.clone().next()
     };

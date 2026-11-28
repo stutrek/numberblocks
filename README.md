@@ -1,0 +1,70 @@
+# Number Blocks
+
+A side-scrolling puzzle platformer about number blocks, made for kids on a tablet or computer.
+
+You start as **1**. Collect blocks to grow, change shape to fit through gaps, split into a team, ride numbered rays, and count down from ten to blast off as a rocket.
+
+## Levels
+
+There are three kinds of level:
+
+- **Land:** walk, jump, collect blocks, **reshape** (6 can be 1×6, 2×3, 3×2 or 6×1), **split** into pieces that follow you, and use weight plates and gates.
+- **Rays:** a vertical *k*-ray carries pieces with *k* rows, and a horizontal *k*-ray carries pieces with *k* columns, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
+- **Rocket:** make 10, stand on the launch pad and jump to count down and blast off. Fly to each planet as exactly its number. Extra blocks ride along as boosters; drop one with Split.
+
+## Controls
+
+| Action | Keyboard | Gamepad | Touch |
+|---|---|---|---|
+| Move | ← → / A D | stick / d-pad | `<` `>` |
+| Jump (rockets: thrust) | Space / ↑ | A | JUMP |
+| Change shape | R | X | SHAPE |
+| Split (rockets: drop a block) | S | Y | SPLIT |
+| Join a touching piece | M | B | JOIN |
+| Switch piece | Tab | RT | SWAP |
+| Make a piece wait | W | LT | WAIT |
+| Fly on your own rays | F / Shift | RT2 | RAYS |
+
+The touch buttons appear on the first touch. Press F1 to toggle them on desktop, where the mouse then acts as a finger.
+
+## Run it
+
+```sh
+cargo run                        # desktop
+trunk serve --release            # web, at http://<this-computer>:8080 (works from a tablet on the same Wi-Fi)
+cargo test                       # unit tests: shapes, physics, rays, level loading
+```
+
+The web build needs `trunk` (`cargo install trunk --locked`) and the `wasm32-unknown-unknown` target.
+
+## Making levels
+
+Levels live in [assets/levels/world.ldtk](assets/levels/world.ldtk), an [LDtk](https://ldtk.io) project. Open it in LDtk to edit or add levels. On desktop, press **F5** in the game to reload the file without recompiling. The web build embeds the file at compile time.
+
+The layers, entities and fields the game reads are listed at the top of [tools/make_levels.py](tools/make_levels.py), the script that generated the starter levels. Running that script again **overwrites** `world.ldtk`.
+
+## Developer testing
+
+These environment variables drive the native build without a person at the keyboard:
+
+```sh
+NB_LEVEL=3 cargo run                                   # start on level 3
+NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 cargo run
+```
+
+`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge, `t` switch, `w` wait, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. See [src/dev.rs](src/dev.rs).
+
+## Code map
+
+| File | What it does |
+|---|---|
+| `src/physics.rs` | Tile grid and box collision (pure, unit-tested) |
+| `src/piece/shape.rs` | Which rectangles a number can make (pure, unit-tested) |
+| `src/piece/` | Pieces: movement, actions (reshape, split, merge, switch), followers |
+| `src/rays.rs` | Ray tracks and riding them |
+| `src/rocket.rs` | Launch pad, countdown, rocket flight, planets, asteroids |
+| `src/hazards.rs` | Lava, spikes, fire bars, damage |
+| `src/mechanisms.rs` | Plates, gates, checkpoints, exit, respawn |
+| `src/level/` | LDtk loading and spawning |
+| `src/render.rs` | Number colours, piece and level art |
+| `src/ui/` | HUD and touch buttons |

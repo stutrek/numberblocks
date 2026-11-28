@@ -47,11 +47,17 @@ impl CheckpointFlag {
         let base = Vec2::new(rect.center().x, rect.min.y);
         commands.spawn((
             LevelEntity,
-            CheckpointFlag { rect: Aabb::new(rect.min, Vec2::new(TILE, TILE * 2.0)), active: false },
+            CheckpointFlag {
+                rect: Aabb::new(rect.min, Vec2::new(TILE, TILE * 2.0)),
+                active: false,
+            },
             Transform::from_translation(base.extend(1.0)),
             Visibility::default(),
             children![
-                (Sprite::from_color(INK, Vec2::new(4.0, TILE * 1.6)), Transform::from_xyz(-8.0, TILE * 0.8, 0.0)),
+                (
+                    Sprite::from_color(INK, Vec2::new(4.0, TILE * 1.6)),
+                    Transform::from_xyz(-8.0, TILE * 0.8, 0.0)
+                ),
                 (
                     FlagCloth,
                     Sprite::from_color(Color::srgb(0.6, 0.6, 0.6), Vec2::new(18.0, 13.0)),
@@ -75,7 +81,10 @@ impl ExitFlag {
             Transform::from_translation(base.extend(1.0)),
             Visibility::default(),
             children![
-                (Sprite::from_color(INK, Vec2::new(5.0, h)), Transform::from_xyz(-10.0, h / 2.0, 0.0)),
+                (
+                    Sprite::from_color(INK, Vec2::new(5.0, h)),
+                    Transform::from_xyz(-10.0, h / 2.0, 0.0)
+                ),
                 (
                     Sprite::from_color(Color::srgb(1.0, 0.82, 0.12), Vec2::new(26.0, 18.0)),
                     Transform::from_xyz(5.0, h - 11.0, 0.0),
@@ -106,7 +115,9 @@ pub fn plates_and_gates(
         let mut on: Vec<usize> = bodies
             .iter()
             .enumerate()
-            .filter(|(_, (_, r))| (r.min.y - plate.rect.min.y).abs() < NEAR && x_overlap(r, &plate.rect))
+            .filter(|(_, (_, r))| {
+                (r.min.y - plate.rect.min.y).abs() < NEAR && x_overlap(r, &plate.rect)
+            })
             .map(|(i, _)| i)
             .collect();
         // Add pieces standing on pieces already counted.
@@ -114,7 +125,8 @@ pub fn plates_and_gates(
         while i < on.len() {
             let below = bodies[on[i]].1;
             for (j, (_, r)) in bodies.iter().enumerate() {
-                if !on.contains(&j) && (r.min.y - below.max.y).abs() < NEAR && x_overlap(r, &below) {
+                if !on.contains(&j) && (r.min.y - below.max.y).abs() < NEAR && x_overlap(r, &below)
+                {
                     on.push(j);
                 }
             }
@@ -122,19 +134,30 @@ pub fn plates_and_gates(
         }
         let total: u32 = on.iter().map(|&i| bodies[i].0).sum();
         plate.pressed = total >= plate.weight;
-        let h = if plate.pressed { Plate::HEIGHT / 2.0 } else { Plate::HEIGHT };
+        let h = if plate.pressed {
+            Plate::HEIGHT / 2.0
+        } else {
+            Plate::HEIGHT
+        };
         sprite.custom_size = Some(Vec2::new(plate.rect.size().x, h));
         tf.translation.y = plate.rect.min.y + h / 2.0;
     }
 
-    let pressed: Vec<String> = plates.iter().filter(|(p, ..)| p.pressed).map(|(p, ..)| p.target.clone()).collect();
+    let pressed: Vec<String> = plates
+        .iter()
+        .filter(|(p, ..)| p.pressed)
+        .map(|(p, ..)| p.target.clone())
+        .collect();
     game.gate_solids.clear();
     for (mut gate, mut sprite) in &mut gates {
         let blocked = bodies.iter().any(|(_, r)| r.overlaps(&gate.rect));
         gate.open = pressed.contains(&gate.id) || (gate.open && blocked);
         sprite.color = Gate::COLOR.with_alpha(if gate.open { 0.18 } else { 1.0 });
         if !gate.open {
-            game.gate_solids.push(Solid { rect: gate.rect, one_way: false });
+            game.gate_solids.push(Solid {
+                rect: gate.rect,
+                one_way: false,
+            });
         }
     }
 }
@@ -156,17 +179,28 @@ pub fn checkpoints(
     for (i, (mut flag, children)) in flags.iter_mut().enumerate() {
         flag.active = i == on;
         if flag.active {
-            game.checkpoint = Checkpoint { anchor: bottom_center(&flag.rect), value: total.max(1) };
+            game.checkpoint = Checkpoint {
+                anchor: bottom_center(&flag.rect),
+                value: total.max(1),
+            };
         }
         for c in children.iter() {
             if let Ok(mut s) = cloth.get_mut(c) {
-                s.color = if flag.active { Color::srgb(0.24, 0.71, 0.29) } else { Color::srgb(0.6, 0.6, 0.6) };
+                s.color = if flag.active {
+                    Color::srgb(0.24, 0.71, 0.29)
+                } else {
+                    Color::srgb(0.6, 0.6, 0.6)
+                };
             }
         }
     }
 }
 
-pub fn reach_exit(mut game: ResMut<Game>, exits: Query<&ExitFlag>, leader: Query<&Body, With<Leader>>) {
+pub fn reach_exit(
+    mut game: ResMut<Game>,
+    exits: Query<&ExitFlag>,
+    leader: Query<&Body, With<Leader>>,
+) {
     if game.phase != Phase::Playing {
         return;
     }

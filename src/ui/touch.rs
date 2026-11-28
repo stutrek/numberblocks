@@ -50,6 +50,7 @@ impl Default for TouchButtons {
             b(Split, "SPLIT", BottomRight, 170.0, 135.0, 95.0),
             b(Switch, "SWAP", BottomRight, 285.0, 135.0, 95.0),
             b(Wait, "WAIT", BottomRight, 20.0, 170.0, 95.0),
+            b(Rays, "RAYS", BottomLeft, 90.0, 160.0, 95.0),
         ])
     }
 }
@@ -131,7 +132,11 @@ pub fn update_touch_ui(
     mut root: Single<&mut Visibility, With<TouchRoot>>,
     mut nodes: Query<(&TouchButtonNode, &mut BackgroundColor)>,
 ) {
-    **root = if touch_ui.enabled { Visibility::Inherited } else { Visibility::Hidden };
+    **root = if touch_ui.enabled {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
     for (b, mut bg) in &mut nodes {
         let a = if actions.held(b.0) { 0.55 } else { 0.25 };
         bg.0 = Color::srgba(1.0, 1.0, 1.0, a);

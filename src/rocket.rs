@@ -1,0 +1,315 @@
+//! Rocket levels: grow to ten, stand on the launch pad and count down from
+//! ten to blast off. Then fly to the numbered planets: each one can only be
+//! visited when you are exactly its number. Extra blocks ride along as
+//! boosters; asteroids knock them off.
+
+use bevy::prelude::*;
+
+use crate::game::{Game, Phase};
+use crate::level::spawn::LevelEntity;
+use crate::physics::{Aabb, TILE};
+use crate::pickups::Pickup;
+use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
+use crate::render::{Art, INK, ray_color};
+
+/// A piece that has become a rocket.
+#[derive(Component)]
+pub struct Rocket {
+    pub thrusting: bool,
+}
+
+/// Counting down to blast off: `n` is the number being shown.
+#[derive(Component)]
+pub struct Countdown {
+    pub n: u32,
+    pub t: f32,
+}
+
+#[derive(Component)]
+pub struct LaunchPad(pub Aabb);
+
+#[derive(Component)]
+pub struct Planet {
+    pub center: Vec2,
+    pub radius: f32,
+    pub number: u32,
+    pub visited: bool,
+}
+
+#[derive(Component)]
+pub struct PlanetLabel;
+
+#[derive(Component)]
+pub struct Asteroid {
+    pub from: Vec2,
+    pub to: Vec2,
+    /// Tiles per second along the path.
+    pub speed: f32,
+    pub radius: f32,
+    pub t: f32,
+}
+
+impl Asteroid {
+    pub fn pos(&self) -> Vec2 {
+        let len = self.from.distance(self.to);
+        if len < 1.0 {
+            return self.from;
+        }
+        // Back and forth along the path.
+        let s = (self.t * self.speed * TILE / len).rem_euclid(2.0);
+        let f = if s > 1.0 { 2.0 - s } else { s };
+        self.from.lerp(self.to, f)
+    }
+}
+
+pub const ROCKET_SIZE: Vec2 = Vec2::new(2.0 * TILE, 5.0 * TILE);
+const COUNTDOWN_STEP: f32 = 0.32;
+
+/// Rocket flight: hold jump to thrust, left and right to steer.
+pub fn fly(body: &mut Body, intent: &Intent, dt: f32) {
+    const SIDE_ACCEL: f32 = 900.0;
+    const MAX_SIDE: f32 = 330.0;
+    const GRAVITY: f32 = 420.0;
+    const THRUST: f32 = 1250.0;
+    body.vel.x += intent.dir * SIDE_ACCEL * dt;
+    if intent.dir == 0.0 {
+        body.vel.x *= 1.0 - (2.5 * dt).min(1.0);
+    }
+    body.vel.x = body.vel.x.clamp(-MAX_SIDE, MAX_SIDE);
+    body.vel.y -= GRAVITY * dt;
+    if intent.jump_held {
+        body.vel.y += THRUST * dt;
+    }
+    body.vel.y = body.vel.y.clamp(-320.0, 360.0);
+}
+
+/// Spawn a launch pad, a planet or an asteroid from level data.
+pub fn spawn_launch_pad(commands: &mut Commands, rect: Aabb) {
+    let w = rect.size().x;
+    commands.spawn((
+        LevelEntity,
+        LaunchPad(rect),
+        Sprite::from_color(Color::srgb(0.55, 0.57, 0.62), Vec2::new(w, 10.0)),
+        Transform::from_translation(Vec2::new(rect.center().x, rect.min.y + 5.0).extend(1.0)),
+        children![
+            (
+                Sprite::from_color(Color::srgb(1.0, 0.82, 0.12), Vec2::new(w, 3.0)),
+                Transform::from_xyz(0.0, 4.0, 0.1)
+            ),
+            (
+                Text2d::new("10"),
+                TextFont::from_font_size(14.0),
+                TextColor(INK),
+                Transform::from_xyz(0.0, -14.0, 0.1),
+            ),
+        ],
+    ));
+}
+
+pub fn spawn_planet(
+    commands: &mut Commands,
+    art: &Art,
+    mats: &mut Assets<ColorMaterial>,
+    rect: Aabb,
+    number: u32,
+) {
+    let radius = rect.size().min_element() / 2.0;
+    let color = ray_color(number % 10).mix(&Color::WHITE, 0.15);
+    let ring = if number >= 10 { Color::WHITE } else { color };
+    commands.spawn((
+        LevelEntity,
+        Planet {
+            center: rect.center(),
+            radius,
+            number,
+            visited: false,
+        },
+        Transform::from_translation(rect.center().extend(0.3)),
+        Visibility::default(),
+        children![
+            (
+                Mesh2d(art.circle.clone()),
+                MeshMaterial2d(mats.add(ring)),
+                Transform::from_scale(Vec3::splat(radius + 5.0)),
+            ),
+            (
+                Mesh2d(art.circle.clone()),
+                MeshMaterial2d(mats.add(color)),
+                Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(radius)),
+            ),
+            (
+                PlanetLabel,
+                Text2d::new(number.to_string()),
+                TextFont::from_font_size(30.0),
+                TextColor(INK),
+                Transform::from_xyz(0.0, 0.0, 0.2),
+            ),
+        ],
+    ));
+}
+
+pub fn spawn_asteroid(commands: &mut Commands, art: &Art, rect: Aabb, offset: Vec2, speed: f32) {
+    let radius = rect.size().min_element() / 2.0 * 0.9;
+    let from = rect.center();
+    commands.spawn((
+        LevelEntity,
+        Asteroid {
+            from,
+            to: from + offset * TILE,
+            speed,
+            radius,
+            t: 0.0,
+        },
+        Mesh2d(art.circle.clone()),
+        MeshMaterial2d(art.rock_mat.clone()),
+        Transform::from_translation(from.extend(2.5)).with_scale(Vec3::splat(radius)),
+        children![
+            (
+                Mesh2d(art.circle.clone()),
+                MeshMaterial2d(art.crater_mat.clone()),
+                Transform::from_xyz(-0.3, 0.25, 0.1).with_scale(Vec3::splat(0.28)),
+            ),
+            (
+                Mesh2d(art.circle.clone()),
+                MeshMaterial2d(art.crater_mat.clone()),
+                Transform::from_xyz(0.35, -0.2, 0.1).with_scale(Vec3::splat(0.18)),
+            ),
+        ],
+    ));
+}
+
+/// Standing on a launch pad as ten or more, jump starts the countdown.
+/// Returns true if it used the jump.
+pub fn try_launch(
+    commands: &mut Commands,
+    game: &mut Game,
+    leader: Entity,
+    piece: &Piece,
+    body: &Body,
+    pads: &Query<&LaunchPad>,
+) -> bool {
+    let on_pad = body.grounded
+        && pads.iter().any(|p| {
+            (body.rect.min.y - p.0.min.y).abs() < 4.0
+                && body.rect.min.x < p.0.max.x
+                && body.rect.max.x > p.0.min.x
+        });
+    if !on_pad {
+        return false;
+    }
+    if piece.value < 10 {
+        game.toast(format!(
+            "You're {}. Grow to 10 to become a rocket!",
+            piece.value
+        ));
+        return false;
+    }
+    commands.entity(leader).insert(Countdown {
+        n: 10,
+        t: COUNTDOWN_STEP,
+    });
+    true
+}
+
+pub fn countdown(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut q: Query<(Entity, &mut Countdown, &mut Body)>,
+) {
+    for (e, mut c, mut body) in &mut q {
+        body.vel = Vec2::ZERO;
+        c.t -= time.delta_secs();
+        if c.t > 0.0 {
+            continue;
+        }
+        c.t = COUNTDOWN_STEP;
+        if c.n > 1 {
+            c.n -= 1;
+            continue;
+        }
+        // Blast off!
+        let anchor = bottom_center(&body.rect);
+        body.rect = Aabb::new(
+            Vec2::new(anchor.x - ROCKET_SIZE.x / 2.0, anchor.y),
+            ROCKET_SIZE,
+        );
+        body.vel = Vec2::new(0.0, 360.0);
+        commands
+            .entity(e)
+            .remove::<Countdown>()
+            .insert(Rocket { thrusting: true });
+    }
+}
+
+pub fn move_asteroids(time: Res<Time>, mut q: Query<(&mut Asteroid, &mut Transform)>) {
+    for (mut a, mut tf) in &mut q {
+        a.t += time.delta_secs();
+        let p = a.pos();
+        tf.translation.x = p.x;
+        tf.translation.y = p.y;
+        tf.rotate_z(time.delta_secs() * 0.6);
+    }
+}
+
+/// Visit planets by arriving with exactly their number. Visiting every
+/// planet finishes a rocket level.
+pub fn visit_planets(
+    mut game: ResMut<Game>,
+    mut planets: Query<(&mut Planet, &Children)>,
+    mut labels: Query<&mut Text2d, With<PlanetLabel>>,
+    mut rockets: Query<(&Piece, &mut Body), (With<Rocket>, With<Leader>)>,
+) {
+    if game.phase != Phase::Playing {
+        return;
+    }
+    let Ok((piece, mut body)) = rockets.single_mut() else {
+        return;
+    };
+    for (mut planet, children) in &mut planets {
+        if planet.visited || !body.rect.overlaps_circle(planet.center, planet.radius) {
+            continue;
+        }
+        if piece.value == planet.number {
+            planet.visited = true;
+            game.toast(format!("You visited planet {}!", planet.number));
+            for c in children.iter() {
+                if let Ok(mut t) = labels.get_mut(c) {
+                    t.0 = format!("{} *", planet.number);
+                }
+            }
+        } else {
+            let (more, verb) = if piece.value < planet.number {
+                (planet.number - piece.value, "Collect")
+            } else {
+                (piece.value - planet.number, "Drop (Split)")
+            };
+            game.toast(format!(
+                "Planet {} needs exactly {}. You're {}: {verb} {more}!",
+                planet.number, planet.number, piece.value
+            ));
+            // Bounce off.
+            let away = (body.rect.center() - planet.center).normalize_or(Vec2::Y);
+            body.vel = away * 320.0;
+        }
+    }
+    if !planets.is_empty() && planets.iter().all(|(p, _)| p.visited) {
+        game.phase = Phase::Complete;
+    }
+}
+
+/// While flying, Split drops one booster block out the back.
+pub fn jettison(commands: &mut Commands, piece: &mut Piece, body: &Body) {
+    if piece.value <= 10 {
+        piece.wobble = 0.3;
+        return;
+    }
+    piece.value -= 1;
+    let pos = Vec2::new(body.rect.center().x - TILE / 2.0, body.rect.min.y - TILE);
+    Pickup::spawn(commands, 1, pos, Some(Vec2::new(-body.vel.x * 0.3, -200.0)));
+}
+
+pub fn rocket_flags(mut q: Query<(&mut Rocket, &Intent)>) {
+    for (mut r, intent) in &mut q {
+        r.thrusting = intent.jump_held;
+    }
+}

@@ -15,7 +15,9 @@ pub fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera2d,
         Projection::Orthographic(OrthographicProjection {
-            scaling_mode: ScalingMode::FixedVertical { viewport_height: VIEW_TILES * TILE },
+            scaling_mode: ScalingMode::FixedVertical {
+                viewport_height: VIEW_TILES * TILE,
+            },
             ..OrthographicProjection::default_2d()
         }),
     ));

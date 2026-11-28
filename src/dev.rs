@@ -3,7 +3,8 @@
 //!
 //! - `NB_LEVEL=3` starts on level 3 (1-based).
 //! - `NB_SCRIPT="40*R,1*r,30*RJ,..."` plays scripted input, one step per
-//!   item, as `ticks*keys`. Held keys: `L` left, `R` right, `J` jump.
+//!   item, as `ticks*keys`. Held keys: `L` left, `R` right, `J` jump,
+//!   `F` rays.
 //!   One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge,
 //!   `t` switch, `w` wait, `c` cancel. Real input is ignored while it runs.
 //! - `NB_SHOTS="60,200"` saves screenshots at those ticks into `NB_SHOT_DIR`
@@ -29,7 +30,11 @@ pub struct DevScript {
 }
 
 pub fn start_level() -> Option<usize> {
-    std::env::var("NB_LEVEL").ok()?.parse::<usize>().ok().map(|n| n.saturating_sub(1))
+    std::env::var("NB_LEVEL")
+        .ok()?
+        .parse::<usize>()
+        .ok()
+        .map(|n| n.saturating_sub(1))
 }
 
 pub fn script_from_env() -> DevScript {
@@ -45,6 +50,7 @@ pub fn script_from_env() -> DevScript {
                     'L' => held.push(Action::Left),
                     'R' => held.push(Action::Right),
                     'J' => held.push(Action::Jump),
+                    'F' => held.push(Action::Rays),
                     'j' => press.push(Action::Jump),
                     'r' => press.push(Action::Reshape),
                     's' => press.push(Action::Split),
@@ -59,7 +65,10 @@ pub fn script_from_env() -> DevScript {
         }
     }
     if let Ok(text) = std::env::var("NB_SHOTS") {
-        s.shots = text.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+        s.shots = text
+            .split(',')
+            .filter_map(|t| t.trim().parse().ok())
+            .collect();
     }
     s.shot_dir = std::env::var("NB_SHOT_DIR").unwrap_or_else(|_| ".".into());
     s.exit_at = std::env::var("NB_EXIT").ok().and_then(|t| t.parse().ok());
@@ -96,7 +105,9 @@ pub fn shots_and_exit(
     let t = script.tick;
     if script.shots.contains(&t) {
         let path = format!("{}/shot-{t:05}.png", script.shot_dir);
-        commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path));
+        commands
+            .spawn(Screenshot::primary_window())
+            .observe(save_to_disk(path));
         let mut list: Vec<String> = pieces
             .iter()
             .map(|(p, b, l)| {
@@ -114,7 +125,12 @@ pub fn shots_and_exit(
             })
             .collect();
         list.sort();
-        info!("tick {t}: level {} {:?} pieces: {}", game.index + 1, game.phase, list.join(" | "));
+        info!(
+            "tick {t}: level {} {:?} pieces: {}",
+            game.index + 1,
+            game.phase,
+            list.join(" | ")
+        );
     }
     if script.exit_at == Some(t) {
         exit.write(AppExit::Success);

@@ -75,7 +75,9 @@ pub fn follow_leader(
         }
         let half = body.rect.size().x / 2.0;
         dist += GAP + half;
-        let Some(target) = trail.at_distance(dist) else { continue };
+        let Some(target) = trail.at_distance(dist) else {
+            continue;
+        };
         dist += half;
 
         let here = bottom_center(&body.rect);

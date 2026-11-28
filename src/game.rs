@@ -35,6 +35,8 @@ pub struct Game {
     pub next_order: u32,
     /// Solids that aren't tiles (closed gates), rebuilt each tick.
     pub gate_solids: Vec<Solid>,
+    /// A short message for the player, and how long to show it.
+    pub toast: Option<(String, f32)>,
 }
 
 impl Game {
@@ -43,12 +45,20 @@ impl Game {
             index: 0,
             level: levels.0[0].clone(),
             phase: Phase::Playing,
-            checkpoint: Checkpoint { anchor: Vec2::ZERO, value: 1 },
+            checkpoint: Checkpoint {
+                anchor: Vec2::ZERO,
+                value: 1,
+            },
             split_select: None,
             pending_load: Some(0),
             next_order: 1,
             gate_solids: Vec::new(),
+            toast: None,
         }
+    }
+
+    pub fn toast(&mut self, msg: impl Into<String>) {
+        self.toast = Some((msg.into(), 3.0));
     }
 
     pub fn take_order(&mut self) -> u32 {

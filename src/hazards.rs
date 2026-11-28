@@ -5,8 +5,9 @@ use bevy::prelude::*;
 
 use crate::game::Game;
 use crate::physics::TILE;
-use crate::piece::{Body, INVULNERABLE_TIME, Leader, Piece, bottom_center, first_fit, rect_at, shape};
 use crate::pickups::Pickup;
+use crate::piece::{Body, INVULNERABLE_TIME, Piece, bottom_center, first_fit, rect_at, shape};
+use crate::rocket::{Asteroid, Rocket};
 
 #[derive(Component)]
 pub struct FireBar {
@@ -57,26 +58,55 @@ pub fn hazard_damage(
     time: Res<Time>,
     game: Res<Game>,
     bars: Query<&FireBar>,
-    mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Leader>)>,
+    asteroids: Query<&Asteroid>,
+    mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Rocket>), With<Piece>>,
 ) {
     let dt = time.delta_secs();
-    for (e, mut piece, mut body, _) in &mut pieces {
+    for (e, mut piece, mut body, rocket) in &mut pieces {
         piece.invulnerable = (piece.invulnerable - dt).max(0.0);
         piece.wobble = (piece.wobble - dt).max(0.0);
         if piece.invulnerable > 0.0 {
             continue;
         }
         let hit_rect = body.rect.shrunk(3.0);
-        let in_tiles = game.level.grid.tiles_in(hit_rect).any(|(_, _, t)| t.is_hazard());
+        let in_tiles = game
+            .level
+            .grid
+            .tiles_in(hit_rect)
+            .any(|(_, _, t)| t.is_hazard());
         let in_fire = bars.iter().any(|bar| {
-            (1..=bar.length).any(|i| hit_rect.overlaps_circle(bar.ball_pos(i), Fireball::RADIUS - 2.0))
+            (1..=bar.length)
+                .any(|i| hit_rect.overlaps_circle(bar.ball_pos(i), Fireball::RADIUS - 2.0))
         });
-        if !(in_tiles || in_fire) {
+        let rock = asteroids
+            .iter()
+            .find(|a| hit_rect.overlaps_circle(a.pos(), a.radius - 2.0));
+        if !(in_tiles || in_fire || rock.is_some()) {
             continue;
         }
 
+        if rocket {
+            // Rockets bounce off and lose a booster block, but stay a rocket.
+            let from = rock
+                .map(|a| a.pos())
+                .unwrap_or(body.rect.center() - Vec2::Y);
+            body.vel = (body.rect.center() - from).normalize_or(Vec2::Y) * 360.0;
+            piece.invulnerable = INVULNERABLE_TIME;
+            if piece.value > 10 {
+                piece.value -= 1;
+                let pos = body.rect.center() - Vec2::splat(TILE / 2.0);
+                Pickup::spawn(&mut commands, 1, pos, Some(body.vel * -0.6));
+            }
+            continue;
+        }
+        piece.riding = None;
+
         // Pop a block out of the top, flying away from the hazard.
-        let away = if body.vel.x.abs() > 1.0 { -body.vel.x.signum() } else { -piece.facing };
+        let away = if body.vel.x.abs() > 1.0 {
+            -body.vel.x.signum()
+        } else {
+            -piece.facing
+        };
         let top = Vec2::new(body.rect.center().x - TILE / 2.0, body.rect.max.y);
         Pickup::spawn(&mut commands, 1, top, Some(Vec2::new(away * 160.0, 420.0)));
 

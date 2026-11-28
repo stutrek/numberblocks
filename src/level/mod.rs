@@ -16,10 +16,23 @@ pub const EMBEDDED_PROJECT: &str = include_str!("../../assets/levels/world.ldtk"
 #[cfg(not(target_arch = "wasm32"))]
 pub const PROJECT_PATH: &str = "assets/levels/world.ldtk";
 
+/// What sort of level this is, which sets its look and some rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum LevelKind {
+    /// Walk, jump, reshape and split.
+    #[default]
+    Land,
+    /// Ride numbered rays: a 3-ray carries multiples of 3.
+    Rays,
+    /// Space: become Rocket Ten and fly to numbered planets.
+    Rocket,
+}
+
 #[derive(Clone, Debug)]
 pub struct LevelData {
     pub name: String,
     pub hint: String,
+    pub kind: LevelKind,
     pub grid: TileGrid,
     pub entities: Vec<EntityData>,
 }
@@ -41,15 +54,25 @@ impl EntityData {
     }
 
     pub fn int(&self, name: &str, default: i64) -> i64 {
-        self.fields.get(name).and_then(Value::as_i64).unwrap_or(default)
+        self.fields
+            .get(name)
+            .and_then(Value::as_i64)
+            .unwrap_or(default)
     }
 
     pub fn float(&self, name: &str, default: f64) -> f64 {
-        self.fields.get(name).and_then(Value::as_f64).unwrap_or(default)
+        self.fields
+            .get(name)
+            .and_then(Value::as_f64)
+            .unwrap_or(default)
     }
 
     pub fn string(&self, name: &str) -> String {
-        self.fields.get(name).and_then(Value::as_str).unwrap_or_default().to_string()
+        self.fields
+            .get(name)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string()
     }
 }
 
@@ -84,17 +107,26 @@ pub fn load_project() -> Vec<LevelData> {
 }
 
 fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
-    let layers = l
-        .layer_instances
-        .as_ref()
-        .ok_or_else(|| format!("level {} uses external level files, which aren't supported", l.identifier))?;
-    let hint = l
-        .field_instances
-        .iter()
-        .find(|f| f.identifier == "Hint")
-        .and_then(|f| f.value.as_str())
-        .unwrap_or_default()
-        .to_string();
+    let layers = l.layer_instances.as_ref().ok_or_else(|| {
+        format!(
+            "level {} uses external level files, which aren't supported",
+            l.identifier
+        )
+    })?;
+    let level_field = |name: &str| {
+        l.field_instances
+            .iter()
+            .find(|f| f.identifier == name)
+            .and_then(|f| f.value.as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let hint = level_field("Hint");
+    let kind = match level_field("Kind").to_ascii_lowercase().as_str() {
+        "rays" => LevelKind::Rays,
+        "rocket" => LevelKind::Rocket,
+        _ => LevelKind::Land,
+    };
 
     let terrain = layers
         .iter()
@@ -132,11 +164,22 @@ fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
                 .iter()
                 .map(|f| (f.identifier.clone(), f.value.clone()))
                 .collect();
-            entities.push(EntityData { kind: e.identifier.clone(), tile, size, fields });
+            entities.push(EntityData {
+                kind: e.identifier.clone(),
+                tile,
+                size,
+                fields,
+            });
         }
     }
 
-    Ok(LevelData { name: l.identifier.replace('_', " "), hint, grid, entities })
+    Ok(LevelData {
+        name: l.identifier.replace('_', " "),
+        hint,
+        kind,
+        grid,
+        entities,
+    })
 }
 
 #[cfg(test)]
@@ -149,19 +192,49 @@ mod tests {
         let levels = parse_project(EMBEDDED_PROJECT).unwrap();
         assert!(levels.len() >= 5);
         for l in &levels {
-            let start = l.first("Start").unwrap_or_else(|| panic!("{} has no Start", l.name));
-            assert!(l.first("Exit").is_some(), "{} has no Exit", l.name);
+            let start = l
+                .first("Start")
+                .unwrap_or_else(|| panic!("{} has no Start", l.name));
+            // Rocket levels finish by visiting every planet instead.
+            let goal = if l.kind == LevelKind::Rocket {
+                "Planet"
+            } else {
+                "Exit"
+            };
+            assert!(l.first(goal).is_some(), "{} has no {goal}", l.name);
             // Every entity sits inside the level.
             for e in &l.entities {
-                assert!(e.tile.x >= 0 && e.tile.y >= 0, "{} {} out of bounds", l.name, e.kind);
-                assert!(e.tile.x + e.size.x <= l.grid.width, "{} {} too wide", l.name, e.kind);
+                assert!(
+                    e.tile.x >= 0 && e.tile.y >= 0,
+                    "{} {} out of bounds",
+                    l.name,
+                    e.kind
+                );
+                assert!(
+                    e.tile.x + e.size.x <= l.grid.width,
+                    "{} {} too wide",
+                    l.name,
+                    e.kind
+                );
             }
             // The starting piece fits where it spawns.
             let n = start.int("Value", 1) as u32;
             let s = crate::piece::shape::default_shape(n);
-            let r = Aabb::new(start.tile.as_vec2() * TILE, Vec2::new(s.cols as f32, s.rows as f32) * TILE);
+            let r = Aabb::new(
+                start.tile.as_vec2() * TILE,
+                Vec2::new(s.cols as f32, s.rows as f32) * TILE,
+            );
             assert!(fits(&l.grid, r, &[]), "{}: start doesn't fit", l.name);
         }
+    }
+
+    #[test]
+    fn level_kinds_parse() {
+        let levels = parse_project(EMBEDDED_PROJECT).unwrap();
+        let kind = |n: &str| levels.iter().find(|l| l.name == n).unwrap().kind;
+        assert_eq!(kind("Hello One"), LevelKind::Land);
+        assert_eq!(kind("Ride The Rays"), LevelKind::Rays);
+        assert_eq!(kind("Blast Off"), LevelKind::Rocket);
     }
 
     #[test]

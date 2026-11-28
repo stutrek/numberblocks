@@ -1,3 +1,8 @@
+#![allow(
+    clippy::type_complexity,
+    reason = "Bevy queries are naturally complex types"
+)]
+
 //! A side-scrolling puzzle platformer about number blocks: grow by collecting
 //! blocks, reshape to fit through gaps, and split into a team.
 
@@ -9,9 +14,11 @@ mod input;
 mod level;
 mod mechanisms;
 mod physics;
-mod piece;
 mod pickups;
+mod piece;
+mod rays;
 mod render;
+mod rocket;
 mod ui;
 
 use bevy::prelude::*;
@@ -47,9 +54,17 @@ fn main() {
         .insert_resource(dev::script_from_env())
         .add_systems(
             Startup,
-            (render::setup_art, camera::spawn_camera, ui::hud::spawn_hud, ui::touch::spawn_touch_ui),
+            (
+                render::setup_art,
+                camera::spawn_camera,
+                ui::hud::spawn_hud,
+                ui::touch::spawn_touch_ui,
+            ),
         )
-        .add_systems(PreUpdate, input::gather_input.after(bevy::input::InputSystems))
+        .add_systems(
+            PreUpdate,
+            input::gather_input.after(bevy::input::InputSystems),
+        )
         .add_systems(
             Update,
             (
@@ -62,22 +77,33 @@ fn main() {
         .add_systems(
             FixedUpdate,
             (
-                dev::play_script,
-                piece::actions::leader_control,
-                piece::follow::follow_leader,
-                mechanisms::plates_and_gates,
-                piece::move_pieces,
-                piece::follow::record_trail,
-                pickups::pickup_physics,
-                pickups::collect_pickups,
-                hazards::spin_fire_bars,
-                hazards::hazard_damage,
-                mechanisms::checkpoints,
-                mechanisms::reach_exit,
-                mechanisms::fall_out,
-                mechanisms::ensure_leader,
-                input::clear_presses,
-                dev::shots_and_exit,
+                (
+                    dev::play_script,
+                    piece::actions::leader_control,
+                    piece::follow::follow_leader,
+                    rocket::countdown,
+                    rays::ride_rays,
+                    mechanisms::plates_and_gates,
+                    piece::move_pieces,
+                    rocket::rocket_flags,
+                    piece::follow::record_trail,
+                )
+                    .chain(),
+                (
+                    pickups::pickup_physics,
+                    pickups::collect_pickups,
+                    hazards::spin_fire_bars,
+                    rocket::move_asteroids,
+                    hazards::hazard_damage,
+                    rocket::visit_planets,
+                    mechanisms::checkpoints,
+                    mechanisms::reach_exit,
+                    mechanisms::fall_out,
+                    mechanisms::ensure_leader,
+                    input::clear_presses,
+                    dev::shots_and_exit,
+                )
+                    .chain(),
             )
                 .chain(),
         )
@@ -86,6 +112,8 @@ fn main() {
             (
                 render::rebuild_piece_visuals,
                 render::sync_piece_transforms,
+                render::animate_jets,
+                rays::animate_rays,
                 render::animate_lava,
                 pickups::animate_pickups,
                 hazards::place_fireballs,

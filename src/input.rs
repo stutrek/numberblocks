@@ -18,6 +18,8 @@ pub enum Action {
     Merge,
     Switch,
     Wait,
+    /// Hold to fly on your own rays (rays levels).
+    Rays,
     Cancel,
     /// Native only: reload levels from disk (F5).
     Reload,
@@ -71,6 +73,8 @@ const KEYS: &[(KeyCode, Action)] = &[
     (KeyCode::KeyM, Action::Merge),
     (KeyCode::Tab, Action::Switch),
     (KeyCode::KeyW, Action::Wait),
+    (KeyCode::KeyF, Action::Rays),
+    (KeyCode::ShiftLeft, Action::Rays),
     (KeyCode::Escape, Action::Cancel),
     (KeyCode::F5, Action::Reload),
     (KeyCode::KeyN, Action::SkipLevel),
@@ -85,6 +89,7 @@ const PAD: &[(GamepadButton, Action)] = &[
     (GamepadButton::East, Action::Merge),
     (GamepadButton::RightTrigger, Action::Switch),
     (GamepadButton::LeftTrigger, Action::Wait),
+    (GamepadButton::RightTrigger2, Action::Rays),
     (GamepadButton::Select, Action::Cancel),
 ];
 
