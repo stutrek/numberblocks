@@ -222,8 +222,37 @@ def levels():
     l.ent("Planet", 46, 58, 5, 5, Number=20)
     out[l.name] = l
 
+    l = Level("Tall_Order", 64, 16,
+              "6 can be 1x6, 2x3, 3x2 or 6x1. Pick the right SHAPE (R) for each gap!")
+    l.fill(0, 0, 63, 7)                # high ground, top at y=8
+    l.ent("Start", 2, 8, Value=6)
+    l.fill(10, 9, 24, 15)              # low roof: 1-tall tunnel at y=8
+    l.fill(15, 7, 18, 7, "^")          # spikes in the tunnel floor
+    l.fill(30, 10, 31, 15)             # wall with a 2-tall door at y=8..9
+    l.clear(48, 2, 48, 7)              # 1-wide tube down...
+    l.clear(49, 2, 60, 7)              # ...into a 6-tall cave
+    l.ent("Exit", 58, 2, 1, 2)
+    out[l.name] = l
+
+    l = Level("Twelves_Canyon", 60, 30,
+              "12 = 2x6 = 4x3 = 3x4, so Twelve can ride 6-rays, 4-rays and 3-rays!", "Rays")
+    l.fill(0, 0, 59, 1)
+    l.fill(21, 1, 44, 1, "L")
+    l.ent("Start", 1, 2, Value=12)
+    l.ent("Ray", 6, 2, 3, 12, K=6, Dir="Up")
+    l.fill(9, 12, 20, 13)              # first ledge, top at y=14
+    l.ent("Ray", 20, 14, 25, 1, K=4, Dir="Right")
+    l.fill(32, 19, 32, 19)
+    l.ent("FireBar", 32, 19, Length=3, Speed=60.0)
+    l.fill(45, 12, 59, 13)             # far ledge, top at y=14
+    l.ent("Ray", 52, 14, 3, 12, K=3, Dir="Up")
+    l.fill(43, 24, 50, 25)             # top ledge, top at y=26
+    l.ent("Exit", 46, 26, 1, 2)
+    out[l.name] = l
+
     order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
-             "Split_Up", "Ray_Track", "Teamwork", "Planets"]
+             "Tall_Order",
+             "Split_Up", "Ray_Track", "Teamwork", "Twelves_Canyon", "Planets"]
     return [out[n] for n in order]
 
 
