@@ -45,6 +45,10 @@ pub struct Piece {
     pub ray_energy: f32,
     /// Which jets are showing this tick (for drawing).
     pub jets: Jets,
+    /// For a follower far behind: seconds without getting closer, and the
+    /// closest it has got. Only a stuck follower jumps to the leader.
+    pub lost: f32,
+    pub lost_best: f32,
 }
 
 /// Riding a ray track: which ray, the velocity it gives, and its rule.
@@ -90,6 +94,8 @@ impl Piece {
             ray_pass: None,
             ray_energy: RAY_ENERGY,
             jets: Jets::default(),
+            lost: 0.0,
+            lost_best: f32::MAX,
         }
     }
 }
@@ -259,6 +265,12 @@ pub fn move_pieces(
 
         let mut dx;
         if rocket {
+            // Blasting off from a land level ends it: the rocket flies
+            // itself up and away.
+            if game.level.kind != crate::level::LevelKind::Rocket {
+                intent.jump_held = true;
+                intent.dir = 0.0;
+            }
             crate::rocket::fly(&mut body, &intent, dt);
             dx = body.vel.x * dt;
         } else if let Some(Riding {

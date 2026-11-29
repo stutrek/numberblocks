@@ -9,6 +9,39 @@ use crate::physics::{Aabb, Solid};
 #[derive(Resource)]
 pub struct Levels(pub Vec<LevelData>);
 
+impl Levels {
+    /// The worlds that have levels, in order.
+    pub fn worlds(&self) -> Vec<u32> {
+        let mut w: Vec<u32> = self.0.iter().map(|l| l.world).collect();
+        w.dedup();
+        w
+    }
+
+    /// The indices of a world's levels, in order.
+    pub fn in_world(&self, world: u32) -> Vec<usize> {
+        (0..self.0.len())
+            .filter(|&i| self.0[i].world == world)
+            .collect()
+    }
+
+    /// A level's place in its world, counting from 1.
+    pub fn place(&self, index: usize) -> usize {
+        let world = self.0[index].world;
+        self.0[..index].iter().filter(|l| l.world == world).count() + 1
+    }
+}
+
+/// What a world is called on the level menu.
+pub fn world_name(world: u32) -> String {
+    match world {
+        0 => "Training Ground".into(),
+        1 => "Number Meadow".into(),
+        2 => "Times Towers".into(),
+        3 => "Share Shore".into(),
+        n => format!("World {n}"),
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Playing,

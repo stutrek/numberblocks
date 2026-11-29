@@ -65,6 +65,56 @@ impl DoorRule {
     }
 }
 
+/// Why a flag that wants exactly `goal` won't finish the level for `value`.
+pub fn goal_refusal(goal: u32, value: u32) -> String {
+    if value > goal {
+        format!(
+            "This flag wants {goal}. You are {value}: that's {} too many! Try SPLIT.",
+            value - goal
+        )
+    } else {
+        format!(
+            "This flag wants {goal}. You are {value}: find {} more!",
+            goal - value
+        )
+    }
+}
+
+/// Why a staircase step won't take `value`: it needs exactly `step`.
+pub fn step_refusal(step: u32, value: u32) -> String {
+    if value > step {
+        format!(
+            "This step needs {step}. You are {value}: that's {} too many! Try SPLIT.",
+            value - step
+        )
+    } else {
+        format!(
+            "This step needs {step}. You are {value}: find {} more!",
+            step - value
+        )
+    }
+}
+
+/// How many blocks in a staircase of `k` steps: 1 + 2 + ... + k, the
+/// `k`th triangle number.
+pub fn triangle(k: u32) -> u32 {
+    k * (k + 1) / 2
+}
+
+/// The steps of a staircase as a sum, without the answer: "1 + 2 + 3".
+pub fn staircase_terms(k: u32) -> String {
+    let terms: Vec<String> = (1..=k).map(|i| i.to_string()).collect();
+    terms.join(" + ")
+}
+
+/// Balance pans are level when every pan holds the same weight, and
+/// something is on them.
+pub fn balanced(loads: &[u32]) -> bool {
+    loads
+        .first()
+        .is_some_and(|&w| w > 0 && loads.iter().all(|&l| l == w))
+}
+
 /// "4 + 3 = 7"
 pub fn plus(a: u32, b: u32) -> String {
     format!("{a} + {b} = {}", a + b)
@@ -120,6 +170,31 @@ mod tests {
         assert_eq!(DoorRule::parse("Club", 3), DoorRule::Club(3));
         assert_eq!(DoorRule::parse("Equal", 5), DoorRule::Equal(5));
         assert_eq!(DoorRule::parse("", 0), DoorRule::Equal(1));
+    }
+
+    #[test]
+    fn goal_flags_explain() {
+        assert!(goal_refusal(5, 7).contains("2 too many"));
+        assert!(goal_refusal(10, 6).contains("find 4 more"));
+    }
+
+    #[test]
+    fn staircases_add_up() {
+        assert_eq!(staircase_terms(1), "1");
+        assert_eq!(staircase_terms(3), "1 + 2 + 3");
+        assert_eq!(triangle(6), 21);
+        assert_eq!(triangle(10), 55);
+        assert!(step_refusal(4, 3).contains("find 1 more"));
+        assert!(step_refusal(4, 6).contains("2 too many"));
+    }
+
+    #[test]
+    fn balance_needs_equal_weights() {
+        assert!(balanced(&[3, 3]));
+        assert!(balanced(&[4, 4, 4]));
+        assert!(!balanced(&[3, 4]));
+        assert!(!balanced(&[0, 0]));
+        assert!(!balanced(&[]));
     }
 
     #[test]

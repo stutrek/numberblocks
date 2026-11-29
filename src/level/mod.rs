@@ -33,6 +33,12 @@ pub struct LevelData {
     pub name: String,
     pub hint: String,
     pub kind: LevelKind,
+    /// Which world it belongs to on the level menu (0 = Training Ground).
+    pub world: u32,
+    /// The number this level is aiming for, shown on the HUD (0 = none).
+    pub goal: u32,
+    /// The camera shows the whole level and doesn't scroll ("Camera": "Fixed").
+    pub fixed_camera: bool,
     pub grid: TileGrid,
     pub entities: Vec<EntityData>,
 }
@@ -121,6 +127,14 @@ fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
             .unwrap_or_default()
             .to_string()
     };
+    let level_int = |name: &str| {
+        l.field_instances
+            .iter()
+            .find(|f| f.identifier == name)
+            .and_then(|f| f.value.as_i64())
+            .unwrap_or(0)
+            .max(0) as u32
+    };
     let hint = level_field("Hint");
     let kind = match level_field("Kind").to_ascii_lowercase().as_str() {
         "rays" => LevelKind::Rays,
@@ -177,6 +191,9 @@ fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
         name: l.identifier.replace('_', " "),
         hint,
         kind,
+        world: level_int("World"),
+        goal: level_int("Goal"),
+        fixed_camera: level_field("Camera").eq_ignore_ascii_case("fixed"),
         grid,
         entities,
     })
@@ -195,13 +212,21 @@ mod tests {
             let start = l
                 .first("Start")
                 .unwrap_or_else(|| panic!("{} has no Start", l.name));
-            // Rocket levels finish by visiting every planet instead.
+            // Rocket levels finish by visiting every planet instead, and
+            // land levels can finish by blasting off from a launch pad.
             let goal = if l.kind == LevelKind::Rocket {
                 "Planet"
+            } else if l.first("Stairs").is_some() {
+                "Stairs"
+            } else if l.first("LaunchPad").is_some() {
+                "LaunchPad"
             } else {
                 "Exit"
             };
             assert!(l.first(goal).is_some(), "{} has no {goal}", l.name);
+            if goal == "LaunchPad" {
+                assert!(l.goal >= 10, "{}: a launch needs a goal of 10+", l.name);
+            }
             // Every entity sits inside the level.
             for e in &l.entities {
                 assert!(
@@ -235,6 +260,23 @@ mod tests {
         assert_eq!(kind("Hello One"), LevelKind::Land);
         assert_eq!(kind("Ride The Rays"), LevelKind::Rays);
         assert_eq!(kind("Blast Off"), LevelKind::Rocket);
+    }
+
+    #[test]
+    fn worlds_run_in_order() {
+        // The menu shows worlds in level order, so a world's levels must sit
+        // together and worlds must not go backwards.
+        let levels = parse_project(EMBEDDED_PROJECT).unwrap();
+        for pair in levels.windows(2) {
+            assert!(
+                pair[1].world >= pair[0].world,
+                "{} (world {}) comes after {} (world {})",
+                pair[1].name,
+                pair[1].world,
+                pair[0].name,
+                pair[0].world
+            );
+        }
     }
 
     #[test]

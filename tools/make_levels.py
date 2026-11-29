@@ -13,11 +13,14 @@ Project schema the game reads (keep these names if you edit in LDtk):
   IntGrid layer "Terrain": 1 Solid, 2 Lava, 3 Spikes, 4 Platform (one-way)
   Entities layer "Entities":
     Start      Value:Int (starting number)
-    Block      Value:Int (pickup worth this many blocks)
+    Block      Value:Int (pickup worth this many blocks); Op:String ("Double": a x2
+               pickup that doubles whoever takes it; Value is ignored)
     Checkpoint
-    Exit       (2 tiles tall)
+    Exit       (2 tiles tall); Number:Int (finish only as exactly this number; 0 = any)
     FireBar    Length:Int (fireballs), Speed:Float (degrees/second, - = anticlockwise)
-    Plate      resizable width; Weight:Int, Target:String (gate id)
+    Plate      resizable width; Weight:Int, Target:String (gate id), Group:String
+               (balance pans: plates sharing a Group press together when they all
+               hold the same weight, and Weight is ignored)
     Gate       resizable; Id:String
     Ray        resizable track; K:Int (number of rays), Dir:String (Up/Down/Left/Right)
                A k-ray is k strands, one block apart: a vertical k-ray carries pieces
@@ -28,10 +31,22 @@ Project schema the game reads (keep these names if you edit in LDtk):
     NumberDoor resizable; Number:Int, Rule:String (Equal: only exactly Number gets
                through; Club: any multiple of Number, "the 2s club"). Solid to the rest,
                so make it reach the ceiling.
+    Stairs     resizable; where a staircase level's steps go. Step 1 is at its
+               bottom-left and they climb to the right; its width is the number of
+               steps. Walk into the next step as exactly its number to become it.
+    Scenery    resizable; Round:Int, Tile:String (Solid, Platform, Lava, Spikes,
+               Empty): tiles that are only there in that round of a staircase
+               level (round k is for building step k). Blocks with a Round field
+               likewise only appear in that round, and come back if you lose.
     Octonaughty 2x4; Range:Float (tiles: how near you come before he splits),
                Interval:Float (seconds between Terrible Twos)
   Level fields: "Hint" (String) shown at the top of the screen;
-                "Kind" (String) Land, Rays or Rocket.
+                "Kind" (String) Land, Rays or Rocket;
+                "World" (Int) which world tab it's on (0 = Training Ground);
+                "Goal" (Int) the number shown in the HUD's goal panel (0 = none);
+                "Camera" (String) "Fixed" shows the whole level without scrolling.
+                A land level with a LaunchPad finishes when you blast off, and
+                needs a Goal of 10 or more.
 """
 import json
 import sys
@@ -45,8 +60,9 @@ TERRAIN = {"#": 1, "L": 2, "^": 3, "=": 4}
 
 
 class Level:
-    def __init__(self, name, w, h, hint, kind="Land"):
+    def __init__(self, name, w, h, hint, kind="Land", world=0, goal=0, camera=""):
         self.name, self.w, self.h, self.hint, self.kind = name, w, h, hint, kind
+        self.world, self.goal, self.camera = world, goal, camera
         self.cells = [["." for _ in range(w)] for _ in range(h)]  # [y][x], y-up
         self.ents = []  # (kind, x, y, w, h, fields) in y-up tiles, (x, y) = bottom-left
 
@@ -62,14 +78,28 @@ class Level:
     def ent(self, kind, x, y, w=1, h=1, **fields):
         self.ents.append((kind, x, y, w, h, fields))
 
-    def ascii(self):
+    def scenery(self, rnd, x0, y0, x1, y1, ch="#"):
+        """Tiles only there in round `rnd` of a staircase level (inclusive corners)."""
+        tile = {"#": "Solid", "=": "Platform", "L": "Lava", "^": "Spikes", ".": "Empty"}[ch]
+        self.ent("Scenery", min(x0, x1), min(y0, y1), abs(x1 - x0) + 1, abs(y1 - y0) + 1,
+                 Round=rnd, Tile=tile)
+
+    def ascii(self, rnd=0):
         grid = [row[:] for row in self.cells]
+        chars = {"Solid": "#", "Platform": "=", "Lava": "L", "Spikes": "^", "Empty": "."}
+        for kind, x, y, w, h, f in self.ents:
+            if kind == "Scenery" and f["Round"] == rnd:
+                for yy in range(y, y + h):
+                    for xx in range(x, x + w):
+                        grid[yy][xx] = chars[f["Tile"]]
         marks = {"Start": "S", "Block": None, "Checkpoint": "C", "Exit": "E",
                  "FireBar": "F", "Plate": "p", "Gate": "g", "Ray": "|",
                  "LaunchPad": "_", "Planet": "O", "Asteroid": "@",
-                 "NumberDoor": "D", "Octonaughty": "8"}
+                 "NumberDoor": "D", "Octonaughty": "8", "Stairs": "s", "Scenery": None}
         for kind, x, y, w, h, f in self.ents:
-            m = marks[kind] or str(f.get("Value", 1))[-1]
+            if kind == "Scenery" or f.get("Round", rnd) != rnd:
+                continue
+            m = marks[kind] or ("x" if f.get("Op") == "Double" else str(f.get("Value", 1))[-1])
             if kind == "Ray":
                 m = str(f.get("K", 2))[-1]
             for yy in range(y, y + h):
@@ -356,10 +386,211 @@ def levels():
     l.ent("Exit", 58, 2, 1, 2)
     out[l.name] = l
 
+    # ------------------------------------------------ World 1: Number Meadow
+    # Make the Number: count up, take away, and make 10. Each level is four
+    # beats (teach, twist, combine, payoff) with a checkpoint between them,
+    # and a goal number shown in the HUD.
+
+    l = Level("Count_To_Five", 100, 14,
+              "Count up to 5! Each block adds 1. Doors and flags want EXACTLY their number.",
+              world=1, goal=5)
+    l.fill(0, 0, 99, 1)                # ground, top at y=2
+    l.ent("Start", 2, 2, Value=1)
+    # Teach: 1 + 1 + 1 = 3 for the = 3 door.
+    l.ent("Block", 7, 2, Value=1)
+    l.fill(10, 2, 12, 2)               # a little hill
+    l.ent("Block", 14, 2, Value=1)
+    l.ent("NumberDoor", 17, 2, 1, 12, Number=3)
+    l.ent("Checkpoint", 20, 2)
+    # Twist: two blocks before an = 4 door. JUMP over one, or SPLIT it off.
+    l.ent("Block", 24, 2, Value=1)
+    l.ent("Block", 29, 2, Value=1)
+    l.ent("NumberDoor", 34, 2, 1, 12, Number=4)
+    l.ent("Checkpoint", 37, 2)
+    # Combine: jump the spikes, climb for a block, mind the fire.
+    l.fill(42, 1, 44, 1, "^")
+    l.clear(42, 2, 44, 2)
+    l.fill(49, 2, 51, 3)               # steps, top at y=4...
+    l.fill(52, 2, 55, 5)               # ...and y=6
+    l.ent("Block", 53, 6, Value=1)
+    l.fill(56, 2, 57, 3)
+    l.fill(64, 8, 64, 8)
+    l.ent("FireBar", 64, 8, Length=3, Speed=60.0)
+    l.ent("Checkpoint", 72, 2)
+    # Payoff: the = 5 flag. A spare block waits past it, for anyone short.
+    l.fill(78, 2, 80, 2)
+    l.fill(81, 2, 83, 3)
+    l.ent("Exit", 90, 2, 1, 2, Number=5)
+    l.ent("Block", 95, 2, Value=1)
+    out[l.name] = l
+
+    l = Level("Stair_Builder", 34, 18,
+              "Build a staircase to 10! Walk into the next step as its number. Then find blocks for the next one.",
+              world=1, goal=1, camera="Fixed")
+    l.fill(0, 0, 33, 1)                # ground, top at y=2
+    l.fill(0, 2, 0, 17)                # walls
+    l.fill(33, 2, 33, 17)
+    l.ent("Stairs", 1, 2, 10, 10)      # steps 1-10 at x=1..10, climbing right
+    l.ent("Start", 13, 2, Value=1)
+    # Round 1: you are 1 already. Walk left into the first step.
+    # Round 2: over a hill for a +1.
+    l.scenery(2, 18, 2, 19, 2)
+    l.ent("Block", 23, 2, Value=1, Round=2)
+    # Round 3: one +1 up on a ledge, one on the ground.
+    l.scenery(3, 17, 3, 21, 3, "=")
+    l.ent("Block", 19, 4, Value=1, Round=3)
+    l.ent("Block", 26, 2, Value=1, Round=3)
+    # Round 4: a hill of steps, up and down, a +1 on the way up, at the
+    # top and on the way down. (Every step is 2 tall, so there's no pit.)
+    l.scenery(4, 16, 2, 17, 3)
+    l.scenery(4, 18, 2, 19, 5)
+    l.scenery(4, 20, 2, 21, 7)
+    l.scenery(4, 22, 2, 23, 5)
+    l.scenery(4, 24, 2, 25, 3)
+    l.ent("Block", 16, 4, Value=1, Round=4)
+    l.ent("Block", 20, 8, Value=1, Round=4)
+    l.ent("Block", 25, 4, Value=1, Round=4)
+    # Round 5: +2s now. A lava pit with a ledge over it.
+    l.scenery(5, 18, 1, 23, 1, "L")
+    l.scenery(5, 19, 3, 22, 3, "=")
+    l.ent("Block", 20, 4, Value=2, Round=5)
+    l.ent("Block", 27, 2, Value=2, Round=5)
+    # Round 6: 1 + 2 + 2 + 1. Spiky dips, a hill and a high ledge.
+    l.scenery(6, 16, 1, 17, 1, "^")
+    l.scenery(6, 24, 1, 25, 1, "^")
+    l.scenery(6, 19, 2, 20, 3)
+    l.scenery(6, 21, 5, 24, 5, "=")
+    l.ent("Block", 14, 2, Value=1, Round=6)
+    l.ent("Block", 23, 6, Value=2, Round=6)
+    l.ent("Block", 28, 2, Value=2, Round=6)
+    # Round 7: 1 + 2 + 2 + 2. Ledges climbing up to the right.
+    l.scenery(7, 16, 3, 19, 3, "=")
+    l.scenery(7, 22, 5, 25, 5, "=")
+    l.scenery(7, 28, 7, 31, 7, "=")
+    l.ent("Block", 19, 4, Value=2, Round=7)
+    l.ent("Block", 25, 6, Value=2, Round=7)
+    l.ent("Block", 31, 8, Value=2, Round=7)
+    # Round 8: +3s now: 1 + 3 + 1 + 3. Stepping stones over a spiky floor.
+    l.scenery(8, 17, 1, 30, 1, "^")
+    l.scenery(8, 18, 2, 20, 2)
+    l.scenery(8, 23, 2, 25, 2)
+    l.scenery(8, 28, 2, 30, 2)
+    l.ent("Block", 20, 3, Value=3, Round=8)
+    l.ent("Block", 25, 3, Value=1, Round=8)
+    l.ent("Block", 30, 3, Value=3, Round=8)
+    # Round 9: 1 + 3 + 3 + 2. A slab: one block on top, one in the crawl
+    # tunnel under it (go flat with SHAPE), one beyond.
+    l.scenery(9, 18, 4, 27, 6)
+    l.scenery(9, 13, 3, 14, 3, "=")
+    l.scenery(9, 15, 5, 16, 5, "=")
+    l.ent("Block", 22, 7, Value=3, Round=9)
+    l.ent("Block", 22, 2, Value=3, Round=9)
+    l.ent("Block", 30, 2, Value=2, Round=9)
+    # Round 10: 1 + 3 + 3 + 3. Across a lava lake on ledges.
+    l.scenery(10, 17, 1, 30, 1, "L")
+    l.scenery(10, 17, 3, 19, 3, "=")
+    l.scenery(10, 21, 5, 23, 5, "=")
+    l.scenery(10, 25, 3, 27, 3, "=")
+    l.ent("Block", 18, 4, Value=3, Round=10)
+    l.ent("Block", 22, 6, Value=3, Round=10)
+    l.ent("Block", 26, 4, Value=3, Round=10)
+    out[l.name] = l
+
+    l = Level("Take_Away_Tunnel", 112, 16,
+              "You are 10, but the flag wants 6. SPLIT to leave blocks behind: 10 - 4 = 6.",
+              world=1, goal=6)
+    l.fill(0, 0, 111, 1)               # ground, top at y=2
+    l.ent("Start", 2, 2, Value=10)
+    # Teach: 10 = 8 + 2. Leave the 2 at the = 8 door.
+    l.ent("NumberDoor", 14, 2, 1, 14, Number=8)
+    l.ent("Checkpoint", 18, 2)
+    # Twist: a wall too high to jump. SPLIT off 2 by the wall: it falls
+    # asleep on the "2" pad and makes a step. 8 - 2 = 6.
+    l.ent("Plate", 27, 2, 2, 1, Weight=2, Target="Step")
+    l.fill(30, 2, 34, 6)               # wall, top at y=7
+    l.ent("Checkpoint", 40, 2)
+    # Combine: hop the lava. It takes a block if you fall in.
+    l.fill(46, 1, 48, 1, "L")
+    l.fill(52, 1, 54, 1, "L")
+    l.fill(58, 1, 60, 1, "L")
+    l.fill(56, 9, 56, 9)
+    l.ent("FireBar", 56, 9, Length=3, Speed=55.0)
+    l.ent("Checkpoint", 72, 2)
+    # Payoff: Octonaughty's Twos grab blocks. JUMP them, then the = 6 flag.
+    l.ent("Octonaughty", 88, 2, 2, 4, Range=12.0, Interval=3.0)
+    l.ent("Exit", 104, 2, 1, 2, Number=6)
+    l.ent("Block", 108, 2, Value=1)
+    l.ent("Block", 109, 2, Value=1)
+    out[l.name] = l
+
+    l = Level("Step_And_Crawl", 60, 16,
+              "9 = 6 + 3. One of you is a STEP, then crawls under the = 3 door. Pads are places to wait!",
+              world=1, goal=9)
+    l.fill(0, 0, 59, 1)                # ground, top at y=2
+    l.ent("Start", 2, 2, Value=6)
+    l.ent("Block", 8, 2, Value=3)      # 6 + 3 = 9
+    # A wall too high to jump, with a 1-tall crawl tunnel under it that only
+    # 3 may use. Split 9 = 6 + 3: the 3 waits on the pad as a step, the 6
+    # climbs over and rests on the pad on top, then the 3 crawls under.
+    # (Make the 6 the step instead, and it can't get through the = 3 door.)
+    l.ent("Plate", 21, 2, 2, 1, Weight=3, Target="Pad")
+    l.fill(24, 3, 32, 7)               # wall, top at y=8, over a tunnel at y=2
+    l.ent("NumberDoor", 28, 2, 1, 1, Number=3)
+    l.ent("Plate", 29, 8, 2, 1, Weight=1, Target="Rest")
+    l.ent("Checkpoint", 40, 2)
+    l.ent("Exit", 52, 2, 1, 2, Number=9)
+    out[l.name] = l
+
+    l = Level("Over_And_Under", 64, 16,
+              "Under needs 4 or more to cross the spikes. Over needs 3 for its plate. 7 = 4 + 3!",
+              world=1, goal=7)
+    l.fill(0, 0, 63, 1)                # ground, top at y=2
+    l.ent("Start", 2, 2, Value=4)
+    l.ent("Block", 6, 2, Value=3)      # 4 + 3 = 7
+    l.fill(6, 3, 9, 3, "=")            # ledges up to the top: y=4...
+    l.fill(11, 5, 14, 5, "=")          # ...and y=6
+    l.fill(16, 3, 44, 7)               # the barrier, top at y=8...
+    l.fill(20, 1, 22, 1, "^")          # ...over a 1-tall tunnel with a spiky dip
+    # Each route's plate opens the other route's gate. The 4 (flat, 4x1)
+    # crosses the dip and holds plate A, opening the top gate. The 3 goes
+    # over and holds plate B, opening the tunnel gate for the 4.
+    l.ent("Plate", 26, 2, 4, 1, Weight=4, Target="Top")
+    l.ent("Gate", 34, 2, 1, 1, Id="Low")
+    l.ent("Gate", 24, 8, 1, 6, Id="Top")
+    l.ent("Plate", 38, 8, 2, 1, Weight=3, Target="Low")
+    l.ent("Exit", 58, 2, 1, 2, Number=7)
+    out[l.name] = l
+
+    l = Level("Ten_Friends", 116, 22,
+              "Make 10 to fly! 3 + 7 = 10 and 4 + 6 = 10. Then JUMP on the launch pad!",
+              world=1, goal=10)
+    l.fill(0, 0, 115, 1)               # ground, top at y=2
+    l.ent("Start", 2, 2, Value=3)
+    # Teach: 3 + 7 = 10 for the = 10 door.
+    l.ent("Block", 8, 2, Value=7)
+    l.ent("NumberDoor", 16, 2, 1, 20, Number=10)
+    l.ent("Checkpoint", 19, 2)
+    # Twist: an = 4 door, so 10 = 4 + 6. Then find 6 again for the next = 10.
+    l.ent("NumberDoor", 26, 2, 1, 20, Number=4)
+    l.ent("Block", 31, 2, Value=2)
+    l.fill(35, 2, 38, 4)               # a shelf, top at y=5
+    l.ent("Block", 36, 5, Value=4)
+    l.ent("Block", 42, 2, Value=1)
+    l.ent("NumberDoor", 47, 2, 1, 20, Number=10)
+    l.ent("Checkpoint", 50, 2)
+    # Combine: a low tunnel. 10 = 5 x 2, so go flat with SHAPE.
+    l.fill(58, 4, 78, 21)              # roof: a 2-tall tunnel at y=2..3
+    l.ent("Checkpoint", 84, 2)
+    # Payoff: blast off as 10.
+    l.ent("LaunchPad", 100, 2, 2, 1)
+    out[l.name] = l
+
     order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
              "Tall_Order", "Seven_Bridge",
              "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Round_Trip", "Twelves_Canyon", "Planets",
-             "Twos_Club", "Magic_Doors", "Octonaughty"]
+             "Twos_Club", "Magic_Doors", "Octonaughty",
+             "Count_To_Five", "Stair_Builder", "Take_Away_Tunnel", "Step_And_Crawl", "Over_And_Under",
+             "Ten_Friends"]
     return [out[n] for n in order]
 
 
@@ -447,12 +678,17 @@ def build():
     entities_layer = layer_def("Entities", "Entities")
     edefs = {d["identifier"]: d for d in [
         entity_def("Start", "#E8262B", fields=[("Value", "Int", 1)]),
-        entity_def("Block", "#FFD21F", fields=[("Value", "Int", 1)]),
+        entity_def("Block", "#FFD21F",
+                   fields=[("Value", "Int", 1), ("Op", "String", ""), ("Round", "Int", 0)]),
+        entity_def("Stairs", "#E8262B", w=6, h=6, resizable=True),
+        entity_def("Scenery", "#7A5230", resizable=True,
+                   fields=[("Round", "Int", 1), ("Tile", "String", "Solid")]),
         entity_def("Checkpoint", "#3DB54A"),
-        entity_def("Exit", "#FFFFFF", h=2),
+        entity_def("Exit", "#FFFFFF", h=2, fields=[("Number", "Int", 0)]),
         entity_def("FireBar", "#FF8C00", fields=[("Length", "Int", 4), ("Speed", "Float", 90.0)]),
         entity_def("Plate", "#2EB7E8", resizable=True,
-                   fields=[("Weight", "Int", 2), ("Target", "String", "A")]),
+                   fields=[("Weight", "Int", 2), ("Target", "String", "A"),
+                           ("Group", "String", "")]),
         entity_def("Gate", "#6A4BA3", resizable=True, fields=[("Id", "String", "A")]),
         entity_def("Ray", "#F7931E", w=2, h=6, resizable=True,
                    fields=[("K", "Int", 2), ("Dir", "String", "Up")]),
@@ -467,6 +703,9 @@ def build():
     ]}
     hint_def = field_def("Hint", "String", "")
     kind_def = field_def("Kind", "String", "Land")
+    world_def = field_def("World", "Int", 0)
+    goal_def = field_def("Goal", "Int", 0)
+    camera_def = field_def("Camera", "String", "")
 
     lvls = []
     world_x = 0
@@ -512,7 +751,9 @@ def build():
             "__bgColor": {"Land": "#9FD8F5", "Rays": "#FFD6AA", "Rocket": "#0E1028"}[lv.kind], "bgColor": None, "useAutoIdentifier": False,
             "bgRelPath": None, "bgPos": None, "bgPivotX": 0.5, "bgPivotY": 0.5,
             "__smartColor": "#ADADB5", "__bgPos": None, "externalRelPath": None,
-            "fieldInstances": [field_inst(hint_def, lv.hint), field_inst(kind_def, lv.kind)],
+            "fieldInstances": [field_inst(hint_def, lv.hint), field_inst(kind_def, lv.kind),
+                               field_inst(world_def, lv.world), field_inst(goal_def, lv.goal),
+                               field_inst(camera_def, lv.camera)],
             "layerInstances": [
                 layer_inst(entities_layer, entityInstances=insts),
                 layer_inst(terrain, intGridCsv=csv),
@@ -541,7 +782,7 @@ def build():
         "flags": [],
         "defs": {
             "layers": [entities_layer, terrain], "entities": list(edefs.values()),
-            "tilesets": [], "enums": [], "externalEnums": [], "levelFields": [hint_def, kind_def],
+            "tilesets": [], "enums": [], "externalEnums": [], "levelFields": [hint_def, kind_def, world_def, goal_def, camera_def],
         },
         "levels": lvls, "worlds": [], "dummyWorldIid": iid(),
     }
@@ -551,6 +792,8 @@ if __name__ == "__main__":
     if "--print" in sys.argv:
         for lv in levels():
             print(f"== {lv.name}\n{lv.ascii()}\n")
+            for r in sorted({f["Round"] for k, *_, f in lv.ents if f.get("Round", 0) > 0}):
+                print(f"-- {lv.name}, round {r}\n{lv.ascii(r)}\n")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(build(), indent=1))
     print(f"wrote {OUT}")

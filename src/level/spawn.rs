@@ -9,7 +9,7 @@ use crate::mechanisms::{CheckpointFlag, ExitFlag, Gate, Plate};
 use crate::physics::TILE;
 use crate::pickups::Pickup;
 use crate::piece::{first_fit, shape, spawn_piece};
-use crate::render::{Art, INK, spawn_tiles};
+use crate::render::{Art, spawn_tiles};
 
 /// Everything that belongs to the current level; despawned on reload.
 #[derive(Component)]
@@ -54,18 +54,36 @@ pub fn load_pending_level(
     game.hidden = level
         .entities
         .iter()
-        .filter(|e| e.kind == "Block")
+        // Doublers and staircase blocks (which come back every round) don't count.
+        .filter(|e| {
+            e.kind == "Block"
+                && !e.string("Op").eq_ignore_ascii_case("double")
+                && e.int("Round", 0) == 0
+        })
         .map(|e| e.int("Value", 1).max(1) as u32)
         .sum();
     clear.0 = crate::render::sky_for(level.kind);
 
     commands
-        .spawn((LevelEntity, Transform::default(), Visibility::default()))
+        .spawn((
+            LevelEntity,
+            crate::stairs::TileLayer,
+            Transform::default(),
+            Visibility::default(),
+        ))
         .with_children(|c| spawn_tiles(c, &level.grid, &art, level.kind));
 
     for e in &level.entities {
         let rect = e.rect();
         match e.kind.as_str() {
+            // Staircase rounds put these out themselves (see `stairs`).
+            "Block" | "Scenery" if e.int("Round", 0) > 0 => {}
+            "Stairs" => {
+                crate::stairs::spawn_staircase(&mut commands, &level, rect, e.size.x.max(1) as u32)
+            }
+            "Block" if e.string("Op").eq_ignore_ascii_case("double") => {
+                Pickup::spawn_double(&mut commands, rect.min);
+            }
             "Block" => {
                 let value = e.int("Value", 1).max(1) as u32;
                 Pickup::spawn(&mut commands, value, rect.min, None);
@@ -104,29 +122,13 @@ pub fn load_pending_level(
                     ));
                 }
             }
-            "Plate" => {
-                let weight = e.int("Weight", 2).max(1) as u32;
-                let w = rect.size().x;
-                commands.spawn((
-                    LevelEntity,
-                    Plate {
-                        rect,
-                        weight,
-                        target: e.string("Target"),
-                        pressed: false,
-                    },
-                    Sprite::from_color(Plate::COLOR, Vec2::new(w, Plate::HEIGHT)),
-                    Transform::from_translation(
-                        Vec2::new(rect.center().x, rect.min.y + Plate::HEIGHT / 2.0).extend(1.0),
-                    ),
-                    children![(
-                        Text2d::new(weight.to_string()),
-                        TextFont::from_font_size(16.0),
-                        TextColor(INK),
-                        Transform::from_xyz(0.0, 14.0, 0.1),
-                    )],
-                ));
-            }
+            "Plate" => Plate::spawn(
+                &mut commands,
+                rect,
+                e.int("Weight", 2).max(1) as u32,
+                e.string("Target"),
+                e.string("Group"),
+            ),
             "Gate" => {
                 commands.spawn((
                     LevelEntity,
@@ -177,7 +179,7 @@ pub fn load_pending_level(
                 e.float("Interval", 1.8) as f32,
             ),
             "Checkpoint" => CheckpointFlag::spawn(&mut commands, rect),
-            "Exit" => ExitFlag::spawn(&mut commands, rect),
+            "Exit" => ExitFlag::spawn(&mut commands, rect, e.int("Number", 0).max(0) as u32),
             _ => {}
         }
     }

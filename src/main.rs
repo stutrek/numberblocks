@@ -25,6 +25,7 @@ mod rays;
 mod render;
 mod rocket;
 mod sound;
+mod stairs;
 mod ui;
 mod util;
 
@@ -71,6 +72,7 @@ fn main() {
         .init_resource::<fx::Fx>()
         .insert_resource(script)
         .insert_resource(menu)
+        .init_resource::<ui::menu::MenuPage>()
         .add_systems(
             Startup,
             (
@@ -95,8 +97,11 @@ fn main() {
             Update,
             (
                 ui::menu::menu_input,
+                ui::scroll::settle_scroll,
                 progress::record_completion,
+                ui::menu::build_level_tiles,
                 ui::menu::show_progress,
+                ui::menu::show_menu_page,
                 level::spawn::dev_keys,
                 ui::hud::complete_screen,
                 level::spawn::load_pending_level,
@@ -145,6 +150,7 @@ fn main() {
                     rocket::visit_planets,
                     mechanisms::checkpoints,
                     mechanisms::reach_exit,
+                    stairs::build_stairs,
                     mechanisms::fall_out,
                     mechanisms::ensure_leader,
                     input::clear_presses,
@@ -168,6 +174,8 @@ fn main() {
                     render::animate_lava,
                     pickups::animate_pickups,
                     hazards::place_fireballs,
+                    mechanisms::show_plates,
+                    stairs::show_stair_total,
                 ),
                 (
                     camera::follow_camera,
@@ -180,6 +188,7 @@ fn main() {
                     ui::touch::update_touch_ui,
                     ui::controls::update_controls,
                     ui::tip::update_tip,
+                    ui::hud::update_goal,
                 ),
             )
                 .before(TransformSystems::Propagate),

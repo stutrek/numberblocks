@@ -2,6 +2,8 @@ pub mod actions_menu;
 pub mod controls;
 pub mod hud;
 pub mod menu;
+pub mod preview;
+pub mod scroll;
 pub mod split;
 pub mod tip;
 pub mod touch;

@@ -15,13 +15,62 @@ pub struct Plate {
     pub rect: Aabb,
     pub weight: u32,
     pub target: String,
+    /// Balance pans: every plate with the same group is pressed together,
+    /// when they all hold the same weight. Empty for an ordinary plate.
+    pub group: String,
+    /// The weight on it right now.
+    pub load: u32,
     pub pressed: bool,
 }
 
 impl Plate {
     pub const HEIGHT: f32 = 8.0;
     pub const COLOR: Color = Color::srgb(0.18, 0.72, 0.91);
+    pub const PAN_COLOR: Color = Color::srgb(0.95, 0.62, 0.2);
+    pub const LEVEL_COLOR: Color = Color::srgb(0.24, 0.71, 0.29);
+
+    pub fn spawn(commands: &mut Commands, rect: Aabb, weight: u32, target: String, group: String) {
+        let w = rect.size().x;
+        let pan = !group.is_empty();
+        // Any follower landing on a pan falls asleep there (see
+        // `sleep_on_plates`), whatever it weighs.
+        let weight = if pan { 1 } else { weight };
+        let (color, label) = if pan {
+            (Self::PAN_COLOR, "0".to_string())
+        } else {
+            (Self::COLOR, weight.to_string())
+        };
+        commands.spawn((
+            LevelEntity,
+            Plate {
+                rect,
+                weight,
+                target,
+                group,
+                load: 0,
+                pressed: false,
+            },
+            Sprite::from_color(color, Vec2::new(w, Self::HEIGHT)),
+            Transform::from_translation(
+                Vec2::new(rect.center().x, rect.min.y + Self::HEIGHT / 2.0).extend(1.0),
+            ),
+            // A pan's number goes below it, on the ground, where the piece
+            // standing on it can't hide it.
+            children![(
+                PlateLabel,
+                Text2d::new(label),
+                TextFont::from_font_size(if pan { 22.0 } else { 16.0 }),
+                TextColor(if pan { Color::WHITE } else { INK }),
+                Transform::from_xyz(0.0, if pan { -18.0 } else { 14.0 }, 0.1),
+            )],
+        ));
+    }
 }
+
+/// The number over a plate: the weight it needs, or on a balance pan, the
+/// weight it holds.
+#[derive(Component)]
+pub struct PlateLabel;
 
 #[derive(Component)]
 pub struct Gate {
@@ -138,19 +187,23 @@ impl CheckpointFlag {
 }
 
 #[derive(Component)]
-pub struct ExitFlag(Aabb);
+pub struct ExitFlag {
+    rect: Aabb,
+    /// Finish only as exactly this number (0: any number).
+    number: u32,
+}
 
 impl ExitFlag {
-    pub fn spawn(commands: &mut Commands, rect: Aabb) {
+    pub fn spawn(commands: &mut Commands, rect: Aabb, number: u32) {
         let base = Vec2::new(rect.center().x, rect.min.y);
         let h = rect.size().y.max(TILE * 2.0);
-        commands.spawn((
+        let mut flag = commands.spawn((
             LevelEntity,
             // The trigger reaches above the flag, so jumping over it still counts.
-            ExitFlag(Aabb::new(
-                rect.min,
-                Vec2::new(rect.size().x, h + TILE * 3.0),
-            )),
+            ExitFlag {
+                rect: Aabb::new(rect.min, Vec2::new(rect.size().x, h + TILE * 3.0)),
+                number,
+            },
             Transform::from_translation(base.extend(1.0)),
             Visibility::default(),
             children![
@@ -168,12 +221,55 @@ impl ExitFlag {
                 ),
             ],
         ));
+        if number > 0 {
+            flag.with_children(|c| goal_sign(c, number, h + 6.0));
+        }
     }
 }
 
+/// A sign showing a number as a numeral and as a little stack of its blocks,
+/// in its colours, with its bottom at `y` above the parent.
+pub fn goal_sign(c: &mut ChildSpawnerCommands, n: u32, y: f32) {
+    let s = crate::piece::shape::default_shape(n);
+    const B: f32 = 9.0;
+    let stack = Vec2::new(s.cols as f32, s.rows as f32) * B;
+    let plaque = Vec2::new(stack.x.max(30.0) + 40.0, stack.y + 16.0);
+    c.spawn((
+        Sprite::from_color(Color::WHITE.with_alpha(0.9), plaque),
+        Transform::from_xyz(0.0, y + plaque.y / 2.0, 0.2),
+    ))
+    .with_children(|p| {
+        p.spawn((
+            Text2d::new(n.to_string()),
+            TextFont::from_font_size(22.0),
+            TextColor(INK),
+            Transform::from_xyz(-plaque.x / 2.0 + 18.0, 0.0, 0.01),
+        ));
+        let left = plaque.x / 2.0 - 8.0 - stack.x;
+        for row in 0..s.rows {
+            for col in 0..s.cols {
+                let (fill, border) = crate::render::block_style(n, row * s.cols + col);
+                let at = Vec2::new(
+                    left + (col as f32 + 0.5) * B,
+                    -stack.y / 2.0 + (row as f32 + 0.5) * B,
+                );
+                p.spawn((
+                    Sprite::from_color(border, Vec2::splat(B)),
+                    Transform::from_translation(at.extend(0.01)),
+                    children![(
+                        Sprite::from_color(fill, Vec2::splat(B - 3.0)),
+                        Transform::from_xyz(0.0, 0.0, 0.01),
+                    )],
+                ));
+            }
+        }
+    });
+}
+
 /// Plates are pressed by the total value standing on them, including pieces
-/// stacked on top of pieces. Gates are open while any plate targeting them is
-/// pressed, and won't close on a piece.
+/// stacked on top of pieces. Balance pans (plates sharing a group) are
+/// pressed together while they all hold the same weight. Gates are open
+/// while any plate targeting them is pressed, and won't close on a piece.
 pub fn plates_and_gates(
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
@@ -186,7 +282,7 @@ pub fn plates_and_gates(
     const NEAR: f32 = 3.0;
     let x_overlap = |a: &Aabb, b: &Aabb| a.min.x < b.max.x - 1.0 && a.max.x > b.min.x + 1.0;
 
-    for (mut plate, mut sprite, mut tf) in &mut plates {
+    for (mut plate, ..) in &mut plates {
         let mut on: Vec<usize> = bodies
             .iter()
             .enumerate()
@@ -207,17 +303,53 @@ pub fn plates_and_gates(
             }
             i += 1;
         }
-        let total: u32 = on.iter().map(|&i| bodies[i].0).sum();
-        let pressed = total >= plate.weight;
+        plate.load = on.iter().map(|&i| bodies[i].0).sum();
+    }
+
+    // Each balance group's loads, and the heaviest.
+    let mut groups: std::collections::HashMap<String, Vec<u32>> = Default::default();
+    for (plate, ..) in &plates {
+        if !plate.group.is_empty() {
+            groups
+                .entry(plate.group.clone())
+                .or_default()
+                .push(plate.load);
+        }
+    }
+    for (mut plate, mut sprite, mut tf) in &mut plates {
+        let (pressed, h) = match groups.get(&plate.group) {
+            Some(loads) => {
+                let level = crate::numbers::balanced(loads);
+                let heaviest = loads.iter().copied().max().unwrap_or(0);
+                // Tip toward the heavier side, so you can see which it is.
+                let h = if level {
+                    Plate::HEIGHT / 2.0
+                } else if plate.load == heaviest && heaviest > 0 {
+                    1.0
+                } else {
+                    Plate::HEIGHT
+                };
+                sprite.color = if level {
+                    Plate::LEVEL_COLOR
+                } else {
+                    Plate::PAN_COLOR
+                };
+                (level, h)
+            }
+            None => {
+                let pressed = plate.load >= plate.weight;
+                let h = if pressed {
+                    Plate::HEIGHT / 2.0
+                } else {
+                    Plate::HEIGHT
+                };
+                (pressed, h)
+            }
+        };
         if pressed && !plate.pressed {
             sfx.play(crate::sound::Sound::Plate);
         }
         plate.pressed = pressed;
-        let h = if plate.pressed {
-            Plate::HEIGHT / 2.0
-        } else {
-            Plate::HEIGHT
-        };
         sprite.custom_size = Some(Vec2::new(plate.rect.size().x, h));
         tf.translation.y = plate.rect.min.y + h / 2.0;
     }
@@ -330,24 +462,62 @@ pub fn checkpoints(
     }
 }
 
+/// Balance pans show the weight on them; ordinary plates the weight they need.
+pub fn show_plates(
+    plates: Query<(&Plate, &Children)>,
+    mut labels: Query<(&mut Text2d, &mut TextColor), With<PlateLabel>>,
+) {
+    for (plate, children) in &plates {
+        if plate.group.is_empty() {
+            continue;
+        }
+        for c in children.iter() {
+            if let Ok((mut text, mut color)) = labels.get_mut(c) {
+                let new = plate.load.to_string();
+                if text.0 != new {
+                    text.0 = new;
+                }
+                color.0 = if plate.pressed {
+                    Color::srgb(0.65, 1.0, 0.6)
+                } else {
+                    Color::WHITE
+                };
+            }
+        }
+    }
+}
+
 pub fn reach_exit(
+    time: Res<Time>,
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     exits: Query<&ExitFlag>,
-    leader: Query<&Body, With<Leader>>,
+    mut leader: Query<(&mut Piece, &Body), With<Leader>>,
+    mut cooldown: Local<f32>,
 ) {
+    *cooldown -= time.delta_secs();
     if game.phase != Phase::Playing {
         return;
     }
-    for body in &leader {
-        if exits.iter().any(|x| x.0.overlaps(&body.rect)) {
-            game.phase = Phase::Complete;
-            sfx.play(crate::sound::Sound::Complete);
-            fx.add(crate::fx::Burst::confetti(body.rect.center()));
-            game.split_select = None;
-            game.action_menu = None;
+    for (mut piece, body) in &mut leader {
+        let Some(exit) = exits.iter().find(|x| x.rect.overlaps(&body.rect)) else {
+            continue;
+        };
+        if exit.number > 0 && piece.value != exit.number {
+            if *cooldown <= 0.0 {
+                game.toast(crate::numbers::goal_refusal(exit.number, piece.value));
+                piece.wobble = 0.3;
+                sfx.play(crate::sound::Sound::Nope);
+                *cooldown = 2.5;
+            }
+            continue;
         }
+        game.phase = Phase::Complete;
+        sfx.play(crate::sound::Sound::Complete);
+        fx.add(crate::fx::Burst::confetti(body.rect.center()));
+        game.split_select = None;
+        game.action_menu = None;
     }
 }
 
@@ -368,7 +538,9 @@ pub fn ensure_leader(
     leaders: Query<(), With<Leader>>,
     mut pieces: Query<(Entity, &mut Piece)>,
 ) {
-    if !leaders.is_empty() || game.pending_load.is_some() {
+    // Nobody comes back once the level is done (a staircase's last step
+    // uses up the player).
+    if !leaders.is_empty() || game.pending_load.is_some() || game.phase == Phase::Complete {
         return;
     }
     let next = pieces.iter_mut().min_by_key(|(_, p)| (p.parked, p.order));

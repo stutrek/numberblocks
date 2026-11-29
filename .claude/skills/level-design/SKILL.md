@@ -26,6 +26,20 @@ Entities and their fields are listed in the script's docstring: Start, Block, Ch
 
 Then add the name to the `order = [...]` list at the bottom of `levels()`. That list is the in-game order and numbering.
 
+### Worlds, goals and beats
+
+`Level(..., world=1, goal=5)` puts a level on a world's tab and shows its goal number in the HUD. A world's levels must sit together in `order`, and worlds must not go backwards (a test checks this). Training levels are world 0.
+
+A world level is built from **beats**: 3-5 rooms of about 30-45 seconds each, with a `Checkpoint` between them. They go teach, then twist (the obvious move is wrong), then combine (add an older idea), then payoff. The goal number ties them together. Useful pieces:
+
+- `l.ent("Exit", x, y, 1, 2, Number=5)`: a flag that finishes only as exactly 5. Put a spare block or two **past** the flag, so a player who is short can walk on, collect them and come back. Too many is always fixable with SPLIT.
+- `l.ent("LaunchPad", x, y, 2, 1)` on a land level ends it by blasting off. It needs `goal` 10 or more and open sky above.
+- `l.ent("Plate", x, y, 2, 1, Weight=2, Target="Step")` at the foot of a wall: split off 2 next to it, and the new piece falls asleep there as a step. No WAIT or SWAP needed. The target can be a gate id that doesn't exist.
+- `Block` with `Op="Double"` is a x2 pickup. Plates sharing a `Group` are balance pans.
+- **Staircase levels** (see `Stair_Builder`): `Level(..., camera="Fixed")` shows one screen with no scrolling. `l.ent("Stairs", x, y, n, n)` puts n steps at the bottom-left, climbing right, with a wall just left of step 1 and open floor to the right of the last step. `l.scenery(round, x0, y0, x1, y1, ch)` and `Block`s with `Round=k` exist only while step k is being built. `--print` draws each round. Keep the Start and the step area clear in every round, and never leave a pit deeper than 3 tiles, because the player has to get back out of it.
+- **Over and under** puzzles: one piece goes over a barrier and the other crawls under it (a 1-tall tunnel takes any number lying flat). To make the split matter, give each route its own number rule: a door in the tunnel, a spike dip only wide pieces cross, or a plate. Plates on each route that open the *other* route's gate force a real team. Put a weight-1 pad wherever a piece should wait: when you SWAP away, it falls asleep there instead of walking back to follow you. JOIN works within half a tile, so a follower right behind you counts.
+- A piece left behind a number door stays there, and followers can't teleport through doors. That's how "leave blocks behind" (take away) works. Checkpoints count every piece, left-behind ones included.
+
 The display name drops underscores (`Seven_Bridge` shows as "Seven Bridge"). Saved progress is keyed by that name, so **don't rename shipped levels** casually.
 
 ## Numbers to design with

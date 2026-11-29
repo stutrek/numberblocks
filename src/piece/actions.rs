@@ -11,7 +11,7 @@ use super::{
 };
 use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
-use crate::physics::{Aabb, Solid, fits, move_and_collide};
+use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
 use crate::sound::{Sfx, Sound};
 use crate::util::XorShift;
@@ -454,7 +454,8 @@ fn merge(
     let lrect = lbody.rect;
     let other = pieces
         .iter()
-        .filter(|(e, _, b, _)| *e != leader && b.rect.near(&lrect, 4.0))
+        // Half a tile, so a follower walking right behind you counts.
+        .filter(|(e, _, b, _)| *e != leader && b.rect.near(&lrect, TILE * 0.5))
         .min_by(|a, b| {
             let da = a.2.rect.center().distance(lrect.center());
             let db = b.2.rect.center().distance(lrect.center());

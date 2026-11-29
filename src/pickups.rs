@@ -20,6 +20,8 @@ pub struct Pickup {
     /// Placed in the level (counts toward "found them all"), rather than
     /// knocked off a piece.
     pub placed: bool,
+    /// A "x2" pickup: doubles the piece instead of adding `value`.
+    pub double: bool,
 }
 
 const PICKUP_SIZE: f32 = TILE * 0.8;
@@ -34,15 +36,48 @@ impl Pickup {
     /// Spawn a pickup with its tile's bottom-left at `pos`. With `vel`, it's
     /// a popped block that flies out and falls.
     pub fn spawn(commands: &mut Commands, value: u32, pos: Vec2, vel: Option<Vec2>) {
+        Self::spawn_kind(commands, value, false, vel.is_none(), pos, vel);
+    }
+
+    /// Spawn a block that doesn't count toward "found them all" (one that
+    /// comes back every round of a staircase level).
+    pub fn spawn_uncounted(commands: &mut Commands, value: u32, double: bool, pos: Vec2) {
+        Self::spawn_kind(commands, value, double, false, pos, None);
+    }
+
+    /// Spawn a "x2" pickup placed in the level: it doubles whoever takes it.
+    pub fn spawn_double(commands: &mut Commands, pos: Vec2) {
+        Self::spawn_kind(commands, 2, true, false, pos, None);
+    }
+
+    fn spawn_kind(
+        commands: &mut Commands,
+        value: u32,
+        double: bool,
+        placed: bool,
+        pos: Vec2,
+        vel: Option<Vec2>,
+    ) {
         let rect = Self::rect_at(pos);
-        let (fill, border) = block_style(value, 0);
+        // A doubler is gold, so it doesn't look like a block of some number.
+        let (fill, border) = if double {
+            (Color::srgb(1.0, 0.84, 0.2), Color::srgb(0.75, 0.5, 0.05))
+        } else {
+            block_style(value, 0)
+        };
+        let label = if double {
+            "x2".to_string()
+        } else {
+            format!("+{value}")
+        };
         let mut e = commands.spawn((
             LevelEntity,
             Pickup {
                 value,
                 delay: if vel.is_some() { 0.8 } else { 0.0 },
                 pos: rect.min,
-                placed: vel.is_none(),
+                placed,
+                double,
             },
             Transform::from_translation(rect.center().extend(5.0)),
             Visibility::default(),
@@ -53,11 +88,7 @@ impl Pickup {
                     Transform::from_xyz(0.0, 0.0, 0.01)
                 ),
                 (
-                    Text2d::new(if value > 1 {
-                        format!("+{value}")
-                    } else {
-                        "+1".into()
-                    }),
+                    Text2d::new(label),
                     TextFont::from_font_size(14.0),
                     TextColor(INK),
                     Transform::from_xyz(0.0, 0.0, 0.02),
@@ -143,7 +174,11 @@ pub fn collect_pickups(
             if !body.rect.overlaps(&prect) {
                 continue;
             }
-            let new_value = piece.value + pickup.value;
+            let new_value = if pickup.double {
+                piece.value * 2
+            } else {
+                piece.value + pickup.value
+            };
             // Rockets carry extra blocks as boosters. Riders keep their ray's
             // rows (or columns), so they only take blocks that keep the number
             // a multiple of them. Everyone else needs a shape that fits.
@@ -164,10 +199,12 @@ pub fn collect_pickups(
             let Some((s, rect)) = new_shape else {
                 continue;
             };
-            fx.say(
-                top_center(&rect),
-                crate::numbers::plus(piece.value, pickup.value),
-            );
+            let sum = if pickup.double {
+                crate::numbers::times(piece.value, 2)
+            } else {
+                crate::numbers::plus(piece.value, pickup.value)
+            };
+            fx.say(top_center(&rect), sum);
             piece.value = new_value;
             piece.shape = s;
             body.rect = rect;

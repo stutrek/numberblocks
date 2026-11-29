@@ -6,6 +6,14 @@ You start as **1**. Collect blocks to grow, change shape to fit through gaps, sp
 
 ## Levels
 
+Levels are grouped into **worlds**, each a tab on the level menu (← → or the d-pad switch worlds). The **Training Ground** teaches one idea per level. The worlds after it repeat one theme and get harder, and a world ends at a launch pad. The world after the first two opens when you finish the last level of the world before it.
+
+- **Number Meadow:** make the number. Count up, build a staircase of numbers (walk into each step as its number, 1 then 2 then 3, and the room changes each round), leave blocks behind, split to send one piece over a wall and the other under it, and make 10 to blast off.
+
+A level can have a **goal number**, shown in the top-right corner as a numeral and a stack of its blocks. The corner box turns green while you are that number. A goal flag ("5" on a sign over it) only finishes the level if you arrive as exactly that number. A land level with a launch pad finishes when you blast off from it.
+
+Two pieces are built but not yet used in a world: **x2 blocks** double whoever takes them ("4 x 2 = 8"), and **balance pans** (orange plates that share a gate) open it only while every pan holds the same weight. Each pan shows its weight below it, and the heavier side dips.
+
 There are three kinds of level:
 
 - **Land:** walk, jump, collect blocks, **reshape** (6 can be 1×6, 2×3, 3×2 or 6×1), **split** into pieces that follow you, and use weight plates and gates. **Number doors** only let in one number ("= 5") or a times table ("2s club": 2, 4, 6…). **Octonaughty** (a magenta 8) blocks the way until you come near, then splits into four Terrible Twos that run at you: jump over them, or one grabs 2 blocks.
@@ -14,7 +22,7 @@ Every time your number changes, the sum floats up: "4 + 3 = 7" when you collect,
 - **Rays:** a *k*-ray is *k* strands side by side, one block apart. A vertical *k*-ray carries pieces with *k* columns, and a horizontal *k*-ray carries pieces with *k* rows, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Only the piece you control gets on rays by itself: followers that fit the ray it took come along, and the ones that don't wait where they are. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
 - **Rocket:** make 10, stand on the launch pad and jump to count down and blast off. Fly to each planet as exactly its number. Extra blocks ride along as boosters; drop one with Split.
 
-Finishing a level marks it **Done!** on the level menu, and **All blocks!** if you collected every block placed in it. Progress is saved in `~/.numberblocks-progress` on desktop and in browser storage on the web.
+Each level on the level menu shows a little picture of the level. Finishing a level gives it a gold frame and a green tick, and a gold star too if you collected every block placed in it. Progress is saved in `~/.numberblocks-progress` on desktop and in browser storage on the web.
 
 ## Controls
 
@@ -81,6 +89,7 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/rays.rs` | Ray tracks and riding them |
 | `src/rocket.rs` | Launch pad, countdown, rocket flight, planets, asteroids |
 | `src/hazards.rs` | Lava, spikes, fire bars, damage |
+| `src/stairs.rs` | Staircase levels: steps, rounds, changing scenery |
 | `src/mechanisms.rs` | Plates, gates, number doors, checkpoints, exit, respawn |
 | `src/naughty.rs` | Octonaughty and the Terrible Twos |
 | `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |

@@ -14,6 +14,9 @@ const POINT_SPACING: f32 = 4.0;
 const MAX_POINTS: usize = 1500;
 const GAP: f32 = TILE * 0.4;
 const TELEPORT_DISTANCE: f32 = TILE * 14.0;
+/// How long a far-off follower must fail to get closer before it jumps to
+/// the leader. A follower that is just far away (say, after SWAP) walks.
+const STUCK_TIME: f32 = 1.5;
 /// How far behind its spot a standing follower lets itself fall before it
 /// sets off again. More than the half-tile idle grid snap.
 const START_DISTANCE: f32 = TILE * 0.75;
@@ -61,17 +64,18 @@ pub fn record_trail(mut trail: ResMut<Trail>, leader: Query<&Body, With<Leader>>
 }
 
 pub fn follow_leader(
+    time: Res<Time>,
     game: Res<Game>,
     trail: Res<Trail>,
     leader: Query<&Body, With<Leader>>,
-    mut followers: Query<(&Piece, &mut Body, &mut Intent), Without<Leader>>,
+    mut followers: Query<(&mut Piece, &mut Body, &mut Intent), Without<Leader>>,
 ) {
     let Ok(lbody) = leader.single() else { return };
     let mut chain: Vec<_> = followers.iter_mut().collect();
     chain.sort_by_key(|(p, ..)| p.order);
 
     let mut dist = lbody.rect.size().x / 2.0;
-    for (piece, body, intent) in chain {
+    for (mut piece, body, intent) in chain {
         let intent = intent.into_inner();
         if piece.parked {
             *intent = Intent::default();
@@ -87,8 +91,20 @@ pub fn follow_leader(
         let here = bottom_center(&body.rect);
         let body = body.into_inner();
 
-        // Too far behind (stuck or fell): catch up if there's room.
-        if here.distance(target) > TELEPORT_DISTANCE
+        // Too far behind and not getting closer (stuck or fell): catch up
+        // if there's room.
+        let far = here.distance(target);
+        if far <= TELEPORT_DISTANCE {
+            piece.lost = 0.0;
+            piece.lost_best = f32::MAX;
+        } else if far < piece.lost_best - TILE {
+            piece.lost_best = far;
+            piece.lost = 0.0;
+        } else {
+            piece.lost += time.delta_secs();
+        }
+        if far > TELEPORT_DISTANCE
+            && piece.lost > STUCK_TIME
             && game
                 .door_between(piece.value, here.x, target.x, here.y)
                 .is_none()
@@ -97,6 +113,8 @@ pub fn follow_leader(
             body.rect = rect;
             body.vel = Vec2::ZERO;
             *intent = Intent::default();
+            piece.lost = 0.0;
+            piece.lost_best = f32::MAX;
             continue;
         }
 
@@ -124,9 +142,16 @@ pub fn follow_leader(
         }
         // A number door that won't have them: wait at it instead of
         // jumping at it forever.
+        // Probe from the front edge: from the middle, a wide piece's probe
+        // can end exactly at the door and miss it.
         if intent.dir != 0.0
             && game
-                .door_between(piece.value, here.x, here.x + intent.dir * TILE, here.y)
+                .door_between(
+                    piece.value,
+                    here.x,
+                    here.x + intent.dir * (half + TILE * 0.5),
+                    here.y,
+                )
                 .is_some()
         {
             *intent = Intent::default();

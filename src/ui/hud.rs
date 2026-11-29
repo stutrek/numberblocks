@@ -162,7 +162,7 @@ pub fn update_hud(
             color.0 = ink;
         }
         let new = match slot {
-            HudText::Title => format!("{}. {}", game.index + 1, game.level.name),
+            HudText::Title => format!("{}. {}", levels.place(game.index), game.level.name),
             HudText::Hint => game.level.hint.clone(),
             HudText::Pieces => pieces_line.clone(),
             HudText::Banner => msg.clone(),
@@ -189,4 +189,103 @@ pub fn complete_screen(mut actions: ResMut<Actions>, mut game: ResMut<Game>, lev
     {
         game.pending_load = Some((game.index + 1) % levels.0.len());
     }
+}
+
+/// The level's goal number in the top-right corner, as a numeral and a
+/// stack of its blocks. Its border goes green while the leader is that number.
+#[derive(Component)]
+pub struct GoalPanel;
+
+pub fn update_goal(
+    mut commands: Commands,
+    game: Res<Game>,
+    leader: Query<&Piece, With<Leader>>,
+    mut panel: Query<(Entity, &mut Node, &mut BorderColor), With<GoalPanel>>,
+    mut shown: Local<Option<u32>>,
+) {
+    let goal = game.level.goal;
+    let Ok((e, mut node, mut border)) = panel.single_mut() else {
+        // First run: make the (empty) panel.
+        commands.spawn((
+            GoalPanel,
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(56),
+                right: px(12),
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(4),
+                padding: UiRect::all(px(10)),
+                border: UiRect::all(px(4)),
+                border_radius: BorderRadius::all(px(14)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.85)),
+            BorderColor::all(Color::WHITE),
+            GlobalZIndex(10),
+        ));
+        return;
+    };
+    let at_goal = leader.single().is_ok_and(|p| p.value == goal);
+    *border = BorderColor::all(if at_goal {
+        Color::srgb(0.24, 0.71, 0.29)
+    } else {
+        Color::WHITE
+    });
+    if *shown == Some(goal) {
+        return;
+    }
+    *shown = Some(goal);
+    commands.entity(e).despawn_related::<Children>();
+    node.display = if goal == 0 {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    if goal == 0 {
+        return;
+    }
+    let s = crate::piece::shape::default_shape(goal);
+    commands.entity(e).with_children(|c| {
+        c.spawn((
+            Text::new("Goal"),
+            TextFont::from_font_size(15.0),
+            TextColor(INK),
+        ));
+        c.spawn((
+            Text::new(goal.to_string()),
+            TextFont::from_font_size(34.0),
+            TextColor(INK),
+        ));
+        // Rows from the top down, so block 0 ends up bottom-left as on a piece.
+        c.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            ..default()
+        })
+        .with_children(|stack| {
+            for row in (0..s.rows).rev() {
+                stack
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Row,
+                        ..default()
+                    })
+                    .with_children(|r| {
+                        for col in 0..s.cols {
+                            let (fill, edge) = crate::render::block_style(goal, row * s.cols + col);
+                            r.spawn((
+                                Node {
+                                    width: px(14),
+                                    height: px(14),
+                                    border: UiRect::all(px(2)),
+                                    ..default()
+                                },
+                                BackgroundColor(fill),
+                                BorderColor::all(edge),
+                            ));
+                        }
+                    });
+            }
+        });
+    });
 }

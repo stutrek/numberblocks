@@ -385,9 +385,30 @@ impl Canvas {
     }
 
     pub(crate) fn fill(&mut self, color: Color, sdf: impl Fn(Vec2) -> f32) {
+        self.fill_within(
+            color,
+            Vec2::ZERO,
+            Vec2::new(self.w as f32, self.h as f32),
+            sdf,
+        );
+    }
+
+    /// `fill`, only looking at pixels between `min` and `max` (for small
+    /// shapes on a big canvas).
+    pub(crate) fn fill_within(
+        &mut self,
+        color: Color,
+        min: Vec2,
+        max: Vec2,
+        sdf: impl Fn(Vec2) -> f32,
+    ) {
         let c = color.to_srgba();
-        for y in 0..self.h {
-            for x in 0..self.w {
+        let x0 = (min.x.floor().max(0.0) as usize).min(self.w);
+        let y0 = (min.y.floor().max(0.0) as usize).min(self.h);
+        let x1 = (max.x.ceil().max(0.0) as usize).min(self.w);
+        let y1 = (max.y.ceil().max(0.0) as usize).min(self.h);
+        for y in y0..y1 {
+            for x in x0..x1 {
                 let d = sdf(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
                 let a = (0.5 - d).clamp(0.0, 1.0) * c.alpha;
                 if a <= 0.0 {
@@ -473,7 +494,7 @@ pub(crate) fn segment(p: Vec2, a: Vec2, b: Vec2, r: f32) -> f32 {
     p.distance(a + ab * t) - r
 }
 
-fn triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> f32 {
+pub(crate) fn triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> f32 {
     // Distance to the nearest edge, negative inside (either winding).
     let edges = [(a, b), (b, c), (c, a)];
     let dist = edges

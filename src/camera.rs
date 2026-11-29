@@ -1,4 +1,5 @@
-//! A camera that follows the leader and stays inside the level.
+//! A camera that follows the leader and stays inside the level, or on a
+//! single-screen level, shows the whole level without moving.
 
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
@@ -28,12 +29,30 @@ pub fn follow_camera(
     game: Res<Game>,
     window: Single<&Window, With<PrimaryWindow>>,
     leader: Query<&Body, With<Leader>>,
-    mut cam: Single<&mut Transform, With<Camera2d>>,
+    cam: Single<(&mut Transform, &mut Projection), With<Camera2d>>,
 ) {
-    let Ok(body) = leader.single() else { return };
-    let view_h = VIEW_TILES * TILE;
-    let view = Vec2::new(view_h * window.width() / window.height().max(1.0), view_h);
+    let (mut cam, mut projection) = cam.into_inner();
     let level = game.level.size_px();
+    let aspect = window.width() / window.height().max(1.0);
+    // A fixed level is zoomed to fit the window, whatever its shape.
+    let view_h = if game.level.fixed_camera {
+        level.y.max(level.x / aspect)
+    } else {
+        VIEW_TILES * TILE
+    };
+    if let Projection::Orthographic(o) = projection.as_mut()
+        && !matches!(o.scaling_mode, ScalingMode::FixedVertical { viewport_height } if viewport_height == view_h)
+    {
+        o.scaling_mode = ScalingMode::FixedVertical {
+            viewport_height: view_h,
+        };
+    }
+    if game.level.fixed_camera {
+        cam.translation = (level / 2.0).extend(cam.translation.z);
+        return;
+    }
+    let Ok(body) = leader.single() else { return };
+    let view = Vec2::new(view_h * aspect, view_h);
     let mut target = body.rect.center() + Vec2::new(0.0, TILE * 1.5);
     for axis in 0..2 {
         target[axis] = if level[axis] <= view[axis] {

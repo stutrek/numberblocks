@@ -19,6 +19,8 @@ use crate::util::XorShift;
 #[derive(Component)]
 pub struct Rocket {
     pub thrusting: bool,
+    /// Seconds since blast-off.
+    pub flown: f32,
 }
 
 /// Counting down to blast off: `n` is the number being shown.
@@ -219,10 +221,29 @@ pub fn countdown(
     time: Res<Time>,
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
-    mut q: Query<(Entity, &mut Countdown, &mut Body)>,
+    game: Res<Game>,
+    mut q: Query<(Entity, &mut Countdown, &mut Body, &mut Piece)>,
 ) {
-    for (e, mut c, mut body) in &mut q {
+    for (e, mut c, mut body, mut piece) in &mut q {
         body.vel = Vec2::ZERO;
+        // Stand up like a rocket (10 is 2 x 5) for the countdown.
+        let upright = crate::piece::shape::default_shape(piece.value);
+        if piece.shape != upright
+            && let Some(rect) = crate::piece::place_near(
+                &game.level.grid,
+                bottom_center(&body.rect),
+                upright,
+                &game.gate_solids,
+            )
+        {
+            piece.shape = upright;
+            body.rect = rect;
+            sfx.play(Sound::Reshape);
+            fx.say(
+                crate::piece::top_center(&rect),
+                crate::numbers::times(upright.cols, upright.rows),
+            );
+        }
         c.t -= time.delta_secs();
         if c.t > 0.0 {
             continue;
@@ -242,10 +263,10 @@ pub fn countdown(
             ROCKET_SIZE,
         );
         body.vel = Vec2::new(0.0, 360.0);
-        commands
-            .entity(e)
-            .remove::<Countdown>()
-            .insert(Rocket { thrusting: true });
+        commands.entity(e).remove::<Countdown>().insert(Rocket {
+            thrusting: true,
+            flown: 0.0,
+        });
     }
 }
 
@@ -260,21 +281,30 @@ pub fn move_asteroids(time: Res<Time>, mut q: Query<(&mut Asteroid, &mut Transfo
 }
 
 /// Visit planets by arriving with exactly their number. Visiting every
-/// planet finishes a rocket level.
+/// planet finishes a rocket level. A level with no planets (a land level
+/// ending at a launch pad) finishes a moment after blast-off.
 pub fn visit_planets(
     mut game: ResMut<Game>,
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
     mut planets: Query<(&mut Planet, &Children)>,
     mut labels: Query<&mut Text2d, With<PlanetLabel>>,
-    mut rockets: Query<(&Piece, &mut Body), (With<Rocket>, With<Leader>)>,
+    mut rockets: Query<(&Piece, &mut Body, &Rocket), With<Leader>>,
 ) {
     if game.phase != Phase::Playing {
         return;
     }
-    let Ok((piece, mut body)) = rockets.single_mut() else {
+    let Ok((piece, mut body, rocket)) = rockets.single_mut() else {
         return;
     };
+    if planets.is_empty() {
+        if rocket.flown > 1.6 {
+            game.phase = Phase::Complete;
+            sfx.play(Sound::Complete);
+            fx.add(Burst::confetti(body.rect.center()));
+        }
+        return;
+    }
     for (mut planet, children) in &mut planets {
         if planet.visited || !body.rect.overlaps_circle(planet.center, planet.radius) {
             continue;
@@ -356,8 +386,9 @@ pub fn pop_booster(commands: &mut Commands, game: &Game, rng: &mut XorShift, bod
     Pickup::spawn(commands, 1, pos, Some(Vec2::new(first * 80.0, 220.0)));
 }
 
-pub fn rocket_flags(mut q: Query<(&mut Rocket, &Intent)>) {
+pub fn rocket_flags(time: Res<Time>, mut q: Query<(&mut Rocket, &Intent)>) {
     for (mut r, intent) in &mut q {
+        r.flown += time.delta_secs();
         r.thrusting = intent.jump_held;
     }
 }
