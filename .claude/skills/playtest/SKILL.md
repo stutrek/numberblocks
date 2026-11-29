@@ -29,7 +29,7 @@ NB_SAVE=$TMPDIR/nb-progress NB_LEVEL=7 NB_SCRIPT="10*,60*R,1*r,10*,420*R" \
 Each step is `N*keys`: keys are held, or pressed, for N ticks. An empty `N*` waits.
 
 - Held keys (down for the whole step): `L` left, `R` right, `J` jump, `F` rays (fly).
-- One-shot presses (on the step's first tick): `j` jump, `<` `>` left/right (the split chooser uses these), `r` reshape, `s` split, `m` merge, `t` switch piece, `z` sleep (park), `e` actions menu, `c` cancel.
+- One-shot presses (on the step's first tick): `j` jump, `<` `>` left/right (the split and shape choosers use these), `r` reshape (opens the shape chooser on the next shape that fits; a second `r` or `j` takes it, so `1*r,1*r` reshapes once), `s` split, `m` merge, `t` switch piece, `z` sleep (park), `e` actions menu, `c` cancel.
 - `N*@x:y`: autopilot steers the leader toward tile (x, y) for N ticks. Use it for rockets and free flight.
 
 Patterns that work:

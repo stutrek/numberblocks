@@ -39,9 +39,9 @@ The **actions menu** shows a card for each thing the piece you control can do: *
 
 The piece you control has a glowing outline. Followers that land on a weight plate they're heavy enough to press fall asleep on it, holding the gate open; switch to one to wake it.
 
-A toolbar runs down the right edge, shaped like a hockey stick. The strip holds MENU, the level's name and hint, the goal, the block count, and buttons for what you can do right now (the actions menu, Switch, Rays). The ray power meter is a ring round the Rays button. At the bottom a foot sticks out to the left with the big Left, Right and Jump buttons. Every button works by touch or mouse, and lights up while its key is held; until the first touch, each wears a small badge with its key or gamepad button (whichever you used last). The camera frames the open area left of the toolbar, so it never covers the player.
+A toolbar runs across the bottom of the screen. Jump is on the left for the left thumb, and Left and Right on the right for the right thumb. Between them are the buttons for what you can do right now (the actions menu, Switch, Rays), the level's name, hint and block count, and the goal. An X in the top-right corner, away from the bar so it isn't hit by accident, closes the level and goes back to the menu. The ray power meter is a ring round the Rays button. Every button works by touch or mouse, and lights up while its key is held; until the first touch, each wears a small badge with its key or gamepad button (whichever you used last). The camera frames the open area above the toolbar, so it never covers the player.
 
-Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Jump, or tap it.
+Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Jump, or tap it. Changing shape opens one too, showing every shape your number can make. Shapes with no room, or that would land you on something that hurts, are faded and can't be picked. Changing shape keeps your bottom-left block where it is when it can, and otherwise budges you sideways to a safe spot, so changing shape never hurts.
 
 Touches are hit-tested by hand so several fingers work at once (run and jump together). The first touch hides the key badges; F1 toggles them.
 
@@ -73,7 +73,7 @@ NB_LEVEL=3 cargo run                                   # start on level 3
 NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 cargo run
 ```
 
-`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `<` `>` left/right, `e` actions menu, `r` reshape, `s` split, `m` merge, `t` switch, `z` sleep, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
+`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `<` `>` left/right, `e` actions menu, `r` reshape (the first opens the shape chooser on the next shape that fits, the second takes it, so `1*r,1*r` reshapes once), `s` split, `m` merge, `t` switch, `z` sleep, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
 
 ## Working on the code
 

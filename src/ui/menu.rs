@@ -1,7 +1,7 @@
 //! The level picker: a tab for each world, and big buttons for the levels in
 //! the world being shown, each with a picture of the level, framed in its
 //! kind's colour and ticked once it's done. Open at the start, and
-//! again with Escape or the MENU button on the toolbar.
+//! again with Escape or the X in the top-right corner.
 //!
 //! Worlds after the first two open once the world before is finished (its
 //! last level is done).
@@ -281,9 +281,7 @@ pub fn menu_input(
         {
             menu.0 = false;
         }
-    } else if (keys.just_pressed(KeyCode::Escape)
-        && game.split_select.is_none()
-        && game.action_menu.is_none())
+    } else if (keys.just_pressed(KeyCode::Escape) && !game.choosing())
         || gamepads
             .iter()
             .any(|g| g.just_pressed(GamepadButton::Start))

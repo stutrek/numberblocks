@@ -37,7 +37,7 @@ If the feature has a rule (which shapes fit, how fast, what's allowed), write it
 
 In `src/input.rs`:
 - Add the `Action` variant.
-- Map it to a key, a gamepad button and a toolbar button. The toolbar is in `src/ui/toolbar.rs`: add the button in `spawn_toolbar` (the strip holds the contextual actions; the foot holds Left, Right and Jump), say when it shows in `update_toolbar`, give it a picture in `ControlIcons::for_touch` (`src/ui/controls.rs`), and give it a key and gamepad badge in `keyboard_badge` and `gamepad_badge`. Buttons are big for small fingers.
+- Map it to a key, a gamepad button and a toolbar button. The toolbar is in `src/ui/toolbar.rs`: add the button in `spawn_toolbar` (a bar across the bottom: Jump on the left, Left and Right on the right, and the contextual actions after Jump), say when it shows in `update_toolbar`, give it a picture in `ControlIcons::for_touch` (`src/ui/controls.rs`), and give it a key and gamepad badge in `keyboard_badge` and `gamepad_badge`. Buttons are big for small fingers.
 
 Then add the key to the README's controls table and a letter to the script parser in `src/dev.rs`.
 

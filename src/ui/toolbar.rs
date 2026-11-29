@@ -1,8 +1,10 @@
-//! The toolbar down the right edge of the screen, shaped like a hockey stick:
-//! a strip with the MENU button, the level's name, hint and goal, the block
-//! count and the buttons for what you can do right now, and at the bottom a
-//! foot that sticks out to the left with the big Left, Right and Jump
-//! buttons.
+//! The toolbar: a bar right across the bottom of the screen. Jump is on the
+//! left for the left thumb, and Left and Right on the right for the right
+//! thumb. Between them are the buttons for what you can do right now, the
+//! level's name, hint, block count and goal, and the moving tip.
+//!
+//! The X that closes the level and goes back to the menu is apart from the
+//! bar, in the top-right corner, so it isn't pressed by accident.
 //!
 //! The buttons work from touch and the mouse, and light up when their key or
 //! gamepad button is held. Touches are hit-tested by hand against the laid-out
@@ -12,8 +14,8 @@
 //! right now. Unless the player is using touch, each button also wears a
 //! little badge with its key or gamepad button.
 //!
-//! The camera keeps the level in the open area to the left of the strip
-//! (see `camera::follow_camera`), so the toolbar never covers the player.
+//! The camera keeps the level in the open area above the bar (see
+//! `camera::follow_camera`), so the toolbar never covers the player.
 
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
@@ -28,16 +30,16 @@ use crate::ui::controls::{Canvas, ControlIcons, INK, TouchMode, v};
 use crate::ui::hud::{GoalPanel, HudColumn, HudText};
 use crate::ui::menu::MenuOpen;
 
-/// Width of the strip, in logical px. The camera and the centred pop-ups
-/// leave this much room on the right.
-pub const TOOLBAR_W: f32 = 196.0;
-/// The big buttons in the foot.
+/// Height of the bar, in logical px; the camera leaves this much room at
+/// the bottom.
+pub const TOOLBAR_H: f32 = BIG + 2.0 * PAD;
+/// Jump, Left and Right.
 const BIG: f32 = 104.0;
-/// The buttons in the strip, two to a row.
+/// The other action buttons.
 const SMALL: f32 = 78.0;
-const PAD: f32 = 12.0;
-/// Radius of the curve where the strip meets the foot.
-const HEEL: f32 = 34.0;
+const PAD: f32 = 14.0;
+/// The X in the top-right corner.
+const CLOSE: f32 = 56.0;
 const PANEL: Color = Color::srgb(0.99, 0.97, 0.92);
 /// Badge keycaps.
 const CAP: f32 = 26.0;
@@ -102,144 +104,38 @@ pub fn hit(buttons: &ButtonLayout, p: Vec2) -> Option<Action> {
 }
 
 pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let heel = images.add(paint_heel().into_image());
     let ring_steps: Vec<_> = (0..=RING_STEPS)
         .map(|i| images.add(paint_ring(i as f32 / RING_STEPS as f32).into_image()))
         .collect();
-    let root = commands
+    let bar = commands
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
+                left: px(0),
                 right: px(0),
-                top: px(0),
                 bottom: px(0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::FlexEnd,
+                height: px(TOOLBAR_H),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(14),
+                padding: UiRect::horizontal(px(PAD)),
                 ..default()
             },
+            BackgroundColor(PANEL),
             GlobalZIndex(10),
         ))
         .id();
 
-    // The strip.
-    let strip = commands
-        .spawn((
-            Node {
-                width: px(TOOLBAR_W),
-                flex_grow: 1.0,
-                min_height: px(0),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(8),
-                padding: UiRect::all(px(PAD)),
-                border_radius: BorderRadius::top_left(px(HEEL)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BackgroundColor(PANEL),
-        ))
-        .id();
-    commands.entity(root).add_child(strip);
-
-    let menu_button = commands
-        .spawn((
-            Node {
-                align_self: AlignSelf::FlexStart,
-                flex_shrink: 0.0,
-                padding: UiRect::axes(px(14), px(8)),
-                border_radius: BorderRadius::all(px(10)),
-                border: UiRect::all(px(2)),
-                ..default()
-            },
-            BackgroundColor(Color::WHITE),
-            BorderColor::all(INK.with_alpha(0.35)),
-            children![(
-                Text::new("MENU"),
-                TextFont::from_font_size(18.0),
-                TextColor(INK)
-            )],
-        ))
-        .observe(|_: On<PointerClick>, mut menu: ResMut<MenuOpen>| menu.0 = true)
-        .id();
-
-    // Name, hint, and (added by `spawn_tip`) the moving tip. It gives way
-    // first when the strip runs out of room.
-    let column = commands
-        .spawn((
-            HudColumn,
-            Node {
-                flex_direction: FlexDirection::Column,
-                flex_shrink: 1.0,
-                min_height: px(0),
-                row_gap: px(6),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            children![
-                (
-                    HudText::Title,
-                    Text::new(""),
-                    TextFont::from_font_size(21.0),
-                    TextColor(INK)
-                ),
-                (
-                    HudText::Hint,
-                    Text::new(""),
-                    TextFont::from_font_size(16.0),
-                    TextColor(INK)
-                ),
-            ],
-        ))
-        .id();
-    let spacer = commands
-        .spawn(Node {
-            flex_grow: 1.0,
-            ..default()
-        })
-        .id();
-    let goal = commands
-        .spawn((
-            GoalPanel,
-            Node {
-                flex_shrink: 0.0,
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::SpaceEvenly,
-                padding: UiRect::all(px(8)),
-                border: UiRect::all(px(4)),
-                border_radius: BorderRadius::all(px(14)),
-                display: Display::None,
-                ..default()
-            },
-            BackgroundColor(Color::WHITE),
-            BorderColor::all(Color::WHITE),
-        ))
-        .id();
-    let pieces = commands
-        .spawn((
-            HudText::Pieces,
-            Text::new(""),
-            TextFont::from_font_size(17.0),
-            TextColor(INK),
-            Node {
-                flex_shrink: 0.0,
-                ..default()
-            },
-        ))
-        .id();
+    let jump = spawn_button(&mut commands, Action::Jump, BIG);
     let actions = commands
         .spawn(Node {
             flex_shrink: 0.0,
             flex_direction: FlexDirection::Row,
-            flex_wrap: FlexWrap::Wrap,
+            align_items: AlignItems::Center,
             column_gap: px(12),
-            row_gap: px(10),
-            justify_content: JustifyContent::Center,
             ..default()
         })
         .id();
-    commands
-        .entity(strip)
-        .add_children(&[menu_button, column, spacer, goal, pieces, actions]);
     for a in [Action::Menu, Action::Switch, Action::Rays] {
         let b = spawn_button(&mut commands, a, SMALL);
         commands.entity(actions).add_child(b);
@@ -264,40 +160,110 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
         }
     }
 
-    // The foot, with the curve joining it to the strip.
-    let foot = commands
+    // The middle: name, hint and block count, then the goal, then (added by
+    // `spawn_tip`) the moving tip. It gives way when the bar runs out of room.
+    let info = commands
         .spawn((
+            HudColumn,
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px(0),
+                height: percent(100),
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::Center,
+                column_gap: px(14),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+        ))
+        .id();
+    let text = commands
+        .spawn((
+            Node {
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: px(0),
+                max_height: percent(100),
+                flex_direction: FlexDirection::Column,
+                justify_content: JustifyContent::Center,
+                row_gap: px(4),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            children![
+                (
+                    HudText::Title,
+                    Text::new(""),
+                    TextFont::from_font_size(20.0),
+                    TextColor(INK)
+                ),
+                (
+                    HudText::Hint,
+                    Text::new(""),
+                    TextFont::from_font_size(15.0),
+                    TextColor(INK)
+                ),
+                (
+                    HudText::Pieces,
+                    Text::new(""),
+                    TextFont::from_font_size(16.0),
+                    TextColor(INK)
+                ),
+            ],
+        ))
+        .id();
+    let goal = commands
+        .spawn((
+            GoalPanel,
             Node {
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 column_gap: px(10),
-                padding: UiRect::all(px(PAD + 2.0)),
-                border_radius: BorderRadius::top_left(px(BIG / 2.0 + PAD)),
+                padding: UiRect::all(px(6)),
+                border: UiRect::all(px(4)),
+                border_radius: BorderRadius::all(px(14)),
+                display: Display::None,
+                ..default()
+            },
+            BackgroundColor(Color::WHITE),
+            BorderColor::all(Color::WHITE),
+        ))
+        .id();
+    commands.entity(info).add_children(&[text, goal]);
+
+    // The X: close the level, back to the menu.
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(12),
+                right: px(12),
+                width: px(CLOSE),
+                height: px(CLOSE),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(px(CLOSE / 2.0)),
+                border: UiRect::all(px(3)),
                 ..default()
             },
             BackgroundColor(PANEL),
+            BorderColor::all(INK.with_alpha(0.35)),
+            GlobalZIndex(10),
+            children![(
+                Text::new("X"),
+                TextFont::from_font_size(28.0),
+                TextColor(INK)
+            )],
         ))
-        .id();
-    commands.entity(root).add_child(foot);
-    commands.entity(foot).with_child((
-        ImageNode::new(heel).with_color(PANEL),
-        Node {
-            position_type: PositionType::Absolute,
-            right: px(TOOLBAR_W),
-            top: px(-HEEL),
-            width: px(HEEL),
-            height: px(HEEL),
-            ..default()
-        },
-    ));
+        .observe(|_: On<PointerClick>, mut menu: ResMut<MenuOpen>| menu.0 = true);
+
     let left = spawn_button(&mut commands, Action::Left, BIG);
     let right = spawn_button(&mut commands, Action::Right, BIG);
-    let jump = spawn_button(&mut commands, Action::Jump, BIG);
-    commands.entity(jump).entry::<Node>().and_modify(|mut n| {
-        n.margin = UiRect::left(px(14));
-    });
-    commands.entity(foot).add_children(&[left, right, jump]);
+    commands
+        .entity(bar)
+        .add_children(&[jump, actions, info, left, right]);
 }
 
 fn spawn_button(commands: &mut Commands, action: Action, size: f32) -> Entity {
@@ -382,7 +348,7 @@ pub fn update_toolbar(
     let count = pieces.iter().count();
     let mode = if game.phase == Phase::Complete {
         TouchMode::Complete
-    } else if game.split_select.is_some() || game.action_menu.is_some() {
+    } else if game.choosing() {
         TouchMode::Choosing
     } else if leader.is_some_and(|(_, _, rocket)| rocket) {
         TouchMode::Rocket
@@ -548,14 +514,5 @@ fn paint_ring(full: f32) -> Canvas {
             p.distance(at(0.0)).min(p.distance(at(end))) - w
         }
     });
-    cv
-}
-
-/// The inside curve where the strip meets the foot: a square with a quarter
-/// circle bitten out of its top-left corner. Painted white, tinted to match.
-fn paint_heel() -> Canvas {
-    let s = 64.0;
-    let mut cv = Canvas::new(s as usize, s as usize);
-    cv.fill(Color::WHITE, |p| s - p.distance(v(0.0, 0.0)));
     cv
 }

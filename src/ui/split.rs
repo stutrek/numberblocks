@@ -77,7 +77,7 @@ pub fn spawn_split_modal(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
-            right: px(crate::ui::toolbar::TOOLBAR_W),
+            right: px(0),
             top: px(92),
             justify_content: JustifyContent::Center,
             display: Display::None,
@@ -237,7 +237,13 @@ fn spawn_card(row: &mut ChildSpawnerCommands, c: &Choice, block: f32) {
 
 /// A small drawing of a piece: its blocks in their colours, its number on
 /// top, and a diamond over it if it's the one you'll control.
-fn mini_piece(c: &mut ChildSpawnerCommands, value: u32, s: Shape, block: f32, you: bool) {
+pub(crate) fn mini_piece(
+    c: &mut ChildSpawnerCommands,
+    value: u32,
+    s: Shape,
+    block: f32,
+    you: bool,
+) {
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
         align_items: AlignItems::Center,

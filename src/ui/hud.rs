@@ -7,7 +7,6 @@ use crate::game::{Game, Levels, Phase};
 use crate::input::{Action, Actions};
 use crate::piece::{Leader, Piece};
 use crate::rocket::Countdown;
-use crate::ui::toolbar::TOOLBAR_W;
 
 /// Which line of HUD text this is.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -20,8 +19,8 @@ pub enum HudText {
 
 const INK: Color = Color::srgb(0.12, 0.12, 0.2);
 
-/// The column with the level's name and hint, in the toolbar (see
-/// `ui::toolbar`); the moving tip goes at its end.
+/// The level's name, hint and goal in the toolbar (see `ui::toolbar`); the
+/// moving tip goes at its end.
 #[derive(Component)]
 pub struct HudColumn;
 
@@ -31,7 +30,7 @@ pub fn spawn_hud(mut commands: Commands) {
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
-            right: px(TOOLBAR_W),
+            right: px(0),
             top: percent(38),
             justify_content: JustifyContent::Center,
             ..default()
@@ -82,7 +81,7 @@ pub fn update_hud(
                 s
             })
             .collect();
-        format!("Blocks: {total}\nPieces: {}", parts.join(", "))
+        format!("Blocks: {total}   Pieces: {}", parts.join(", "))
     } else {
         format!("Blocks: {total}")
     };
@@ -93,13 +92,15 @@ pub fn update_hud(
     } else {
         format!("You found {} of {} blocks.\n", game.found, game.hidden)
     };
-    let msg = match (game.phase, game.split_select) {
+    let picking = game.split_select.is_some() || game.shape_select.is_some();
+    let msg = match (game.phase, picking) {
         (Phase::Complete, _) if game.is_last_level(&levels) => {
             format!("You finished every level!\n{found}Press Jump to play again")
         }
         (Phase::Complete, _) => format!("Level complete!\n{found}Press Jump for the next one"),
-        // The split chooser shows itself (see `ui::split`).
-        (_, Some(_)) => String::new(),
+        // The split and shape choosers show themselves (see `ui::split`
+        // and `ui::shape_chooser`).
+        (_, true) => String::new(),
         _ => match (countdown.iter().next(), &game.toast) {
             (Some(c), _) => format!("{}...", c.n),
             (None, Some((toast, _))) => toast.clone(),

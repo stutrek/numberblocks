@@ -314,8 +314,7 @@ pub fn build_stairs(
     for (e, ..) in &pieces {
         commands.entity(e).despawn();
     }
-    game.split_select = None;
-    game.action_menu = None;
+    game.close_choosers();
     if k == s.steps {
         game.phase = Phase::Complete;
         sfx.play(Sound::Complete);

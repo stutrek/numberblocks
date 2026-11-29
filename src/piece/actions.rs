@@ -6,10 +6,11 @@ use bevy::prelude::*;
 use super::follow::Trail;
 use super::shape::{self, Shape};
 use super::{
-    Body, Intent, Leader, Piece, bottom_center, first_fit, place_near, rect_at, shape_size,
+    Body, Intent, Leader, Piece, bottom_center, first_fit, rect_at, shape_size,
     spawn_piece,
 };
 use crate::game::{Game, Phase};
+use crate::hazards::{FireBar, fireballs};
 use crate::input::{Action, Actions};
 use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
@@ -26,8 +27,10 @@ pub fn leader_control(
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     mut pieces: PieceQuery,
+    bars: Query<&FireBar>,
     mut rng: Local<XorShift>,
 ) {
+    let danger = fireballs(&bars);
     let Ok((leader, is_rocket, counting)) = leader_q.single() else {
         return;
     };
@@ -55,8 +58,7 @@ pub fn leader_control(
         let Ok((_, _, _, mut intent)) = pieces.get_mut(leader) else {
             return;
         };
-        let free =
-            playing && game.split_select.is_none() && game.action_menu.is_none() && !counting;
+        let free = playing && !game.choosing() && !counting;
         intent.dir = if free { actions.dir() } else { 0.0 };
         intent.jump_held = free && actions.held(Action::Jump);
         intent.jump_pressed = free && actions.take(Action::Jump);
@@ -68,7 +70,7 @@ pub fn leader_control(
 
     // A rocket can only steer, thrust and drop boosters.
     if is_rocket {
-        game.action_menu = None;
+        game.close_choosers();
         if (actions.take(Action::Menu) | actions.take(Action::Split))
             && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
         {
@@ -124,6 +126,48 @@ pub fn leader_control(
             }
         } else {
             game.split_select = Some(k);
+        }
+        return;
+    }
+
+    // Choosing a shape: < > to pick, Shape or Jump to take it.
+    if let Some(sel) = game.shape_select {
+        let all = shape::shapes_for(value);
+        let mut i = all.iter().position(|s| *s == sel).unwrap_or(0);
+        if actions.take(Action::Left) {
+            i = i.saturating_sub(1);
+        }
+        if actions.take(Action::Right) {
+            i = (i + 1).min(all.len().saturating_sub(1));
+        }
+        if all.len() < 2
+            || actions.take(Action::Cancel)
+                | actions.take(Action::Menu)
+                | actions.take(Action::Switch)
+                | actions.take(Action::Sleep)
+        {
+            game.shape_select = None;
+        } else if actions.take(Action::Reshape) || actions.take(Action::Jump) {
+            game.shape_select = None;
+            let want = all[i];
+            if before.is_some_and(|b| b.1 == want) {
+                // Already that shape.
+            } else if set_shape(&game, leader, &mut pieces, want, &danger) {
+                sfx.play(Sound::Reshape);
+                fx.say(top(&pieces), crate::numbers::times(want.cols, want.rows));
+            } else {
+                refuse(
+                    &mut game,
+                    leader,
+                    &mut pieces,
+                    &format!(
+                        "There's no safe room here to be {} x {}.",
+                        want.cols, want.rows
+                    ),
+                );
+            }
+        } else {
+            game.shape_select = Some(all[i]);
         }
         return;
     }
@@ -193,15 +237,10 @@ pub fn leader_control(
                 &mut pieces,
                 "1 is one block: it only has one shape.",
             );
-        } else {
-            reshape(&game, leader, &mut pieces);
-            let changed = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.1 != b.1);
-            sfx.play(if changed { Sound::Reshape } else { Sound::Nope });
-            if let (true, Some((_, s, _))) = (changed, after(&pieces)) {
-                fx.say(top(&pieces), crate::numbers::times(s.cols, s.rows));
-            } else {
-                game.toast("There's no room here to change shape.");
-            }
+        } else if let Ok((_, p, body, _)) = pieces.get(leader) {
+            // Open the shape chooser on the next shape that fits here.
+            game.shape_select = next_fitting_shape(&game, p.shape, body.rect, &danger);
+            sfx.play(Sound::Beep);
         }
     }
     if actions.take(Action::Split) {
@@ -314,25 +353,78 @@ type PieceQuery<'w, 's> = Query<
     ),
 >;
 
-/// Cycle to the next shape that fits here.
-fn reshape(game: &Game, leader: Entity, pieces: &mut PieceQuery) {
-    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
-        return;
-    };
-    let anchor = bottom_center(&body.rect);
-    let mut s = piece.shape;
+/// Where a piece at `rect` can become `s`, or `None` if there's no room.
+/// It stays put if it can: first its bottom-left block stays where it is
+/// (so it grows or shrinks to the right), then its right edge. Otherwise it
+/// budges sideways a little. It never lands anywhere that would hurt it:
+/// lava, spikes, or near a fireball in `danger` (centre, radius).
+pub fn reshape_rect(game: &Game, rect: Aabb, s: Shape, danger: &[(Vec2, f32)]) -> Option<Aabb> {
+    const BUDGES: [f32; 9] = [0.0, -0.5, 0.5, -1.0, 1.0, -1.5, 1.5, -2.0, 2.0];
+    let size = shape_size(s);
+    let keep_left = Aabb::new(rect.min, size);
+    let keep_right = Aabb::new(Vec2::new(rect.max.x - size.x, rect.min.y), size);
+    let centre = bottom_center(&rect);
+    [keep_left, keep_right]
+        .into_iter()
+        .chain(
+            BUDGES
+                .iter()
+                .map(|n| rect_at(centre + Vec2::new(n * TILE, 0.0), s)),
+        )
+        .find(|r| fits(&game.level.grid, *r, &game.gate_solids) && safe(game, *r, danger))
+}
+
+/// Nothing here would hurt a piece at `r` (with the same slack as
+/// `hazards::hazard_damage`, plus half a tile round fireballs, which move).
+fn safe(game: &Game, r: Aabb, danger: &[(Vec2, f32)]) -> bool {
+    let hit = r.shrunk(3.0);
+    !game.level.grid.tiles_in(hit).any(|(_, _, t)| t.is_hazard())
+        && !danger
+            .iter()
+            .any(|&(c, radius)| hit.overlaps_circle(c, radius + TILE / 2.0))
+}
+
+/// The next shape after `current` in the reshape cycle that has room here,
+/// or just the next one if none does.
+fn next_fitting_shape(
+    game: &Game,
+    current: Shape,
+    rect: Aabb,
+    danger: &[(Vec2, f32)],
+) -> Option<Shape> {
+    let mut s = current;
     while let Some(next) = shape::next_shape(s) {
-        if next == piece.shape {
+        if next == current {
             break;
         }
-        if let Some(rect) = place_near(&game.level.grid, anchor, next, &game.gate_solids) {
-            piece.shape = next;
-            body.rect = rect;
-            return;
+        if reshape_rect(game, rect, next, danger).is_some() {
+            return Some(next);
         }
         s = next;
     }
-    piece.wobble = 0.3;
+    shape::next_shape(current)
+}
+
+/// Make the leader `want`, if there's a safe place for it. Returns whether
+/// it changed.
+fn set_shape(
+    game: &Game,
+    leader: Entity,
+    pieces: &mut PieceQuery,
+    want: Shape,
+    danger: &[(Vec2, f32)],
+) -> bool {
+    let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
+        return false;
+    };
+    match reshape_rect(game, body.rect, want, danger) {
+        Some(rect) => {
+            piece.shape = want;
+            body.rect = rect;
+            true
+        }
+        None => false,
+    }
 }
 
 /// Peel `k` blocks off the leader into a new piece beside it.

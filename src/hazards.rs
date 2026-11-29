@@ -39,6 +39,13 @@ impl FireBar {
     }
 }
 
+/// Where every fireball is now, as (centre, radius).
+pub fn fireballs(bars: &Query<&FireBar>) -> Vec<(Vec2, f32)> {
+    bars.iter()
+        .flat_map(|bar| (1..=bar.length).map(move |i| (bar.ball_pos(i), Fireball::RADIUS)))
+        .collect()
+}
+
 pub fn spin_fire_bars(time: Res<Time>, mut bars: Query<&mut FireBar>) {
     for mut bar in &mut bars {
         bar.angle = (bar.angle + bar.speed * time.delta_secs()).rem_euclid(360.0);

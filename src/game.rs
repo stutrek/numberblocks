@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use crate::level::LevelData;
 use crate::numbers::DoorRule;
 use crate::physics::{Aabb, Solid};
+use crate::piece::shape::Shape;
 
 #[derive(Resource)]
 pub struct Levels(pub Vec<LevelData>);
@@ -64,6 +65,8 @@ pub struct Game {
     pub checkpoint: Checkpoint,
     /// While choosing how many blocks to split off: the number chosen.
     pub split_select: Option<u32>,
+    /// While choosing a shape: the shape picked.
+    pub shape_select: Option<Shape>,
     /// While the actions menu is open: the item picked (see `menu_items`).
     pub action_menu: Option<usize>,
     /// Level to (re)load at the start of the next frame.
@@ -82,6 +85,18 @@ pub struct Game {
 }
 
 impl Game {
+    /// Whether a chooser (split, shape or the actions menu) is open.
+    pub fn choosing(&self) -> bool {
+        self.split_select.is_some() || self.shape_select.is_some() || self.action_menu.is_some()
+    }
+
+    /// Close every chooser.
+    pub fn close_choosers(&mut self) {
+        self.split_select = None;
+        self.shape_select = None;
+        self.action_menu = None;
+    }
+
     pub fn new(levels: &Levels) -> Self {
         Self {
             index: 0,
@@ -92,6 +107,7 @@ impl Game {
                 value: 1,
             },
             split_select: None,
+            shape_select: None,
             action_menu: None,
             pending_load: Some(0),
             next_order: 1,

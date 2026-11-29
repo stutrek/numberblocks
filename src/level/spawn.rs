@@ -46,8 +46,7 @@ pub fn load_pending_level(
     game.level = level.clone();
     game.index = index;
     game.phase = Phase::Playing;
-    game.split_select = None;
-    game.action_menu = None;
+    game.close_choosers();
     game.next_order = 1;
     game.toast = None;
     game.found = 0;

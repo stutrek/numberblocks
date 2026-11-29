@@ -516,8 +516,7 @@ pub fn reach_exit(
         game.phase = Phase::Complete;
         sfx.play(crate::sound::Sound::Complete);
         fx.add(crate::fx::Burst::confetti(body.rect.center()));
-        game.split_select = None;
-        game.action_menu = None;
+        game.close_choosers();
     }
 }
 
@@ -550,8 +549,7 @@ pub fn ensure_leader(
             commands.entity(e).insert(Leader);
         }
         None => {
-            game.split_select = None;
-            game.action_menu = None;
+            game.close_choosers();
             spawn_at_checkpoint(&mut commands, &mut game);
         }
     }

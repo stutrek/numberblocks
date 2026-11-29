@@ -1,6 +1,6 @@
 //! A camera that follows the leader and stays inside the level, or on a
 //! single-screen level, shows the whole level without moving. Either way it
-//! frames the open area left of the toolbar, which covers the right edge.
+//! frames the open area above the toolbar, which covers the bottom.
 
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
@@ -9,9 +9,9 @@ use bevy::window::PrimaryWindow;
 use crate::game::Game;
 use crate::physics::TILE;
 use crate::piece::{Body, Leader};
-use crate::ui::toolbar::TOOLBAR_W;
+use crate::ui::toolbar::TOOLBAR_H;
 
-/// How many tiles tall the view is, whatever the screen size.
+/// How many tiles tall the open area is, whatever the screen size.
 const VIEW_TILES: f32 = 14.0;
 
 pub fn spawn_camera(mut commands: Commands) {
@@ -36,23 +36,29 @@ pub fn follow_camera(
     let (mut cam, mut projection) = cam.into_inner();
     let level = game.level.size_px();
     let height = window.height().max(1.0);
-    let open_w = (window.width() - TOOLBAR_W).max(1.0);
-    let aspect = open_w / height;
-    // A fixed level is zoomed to fit the window, whatever its shape.
+    let open_w = window.width().max(1.0);
+    let open_h = (height - TOOLBAR_H).max(1.0);
+    let aspect = open_w / open_h;
+    // How much of the world the open area shows: a fixed level is zoomed to
+    // fit it, whatever its shape.
     let view_h = if game.level.fixed_camera {
         level.y.max(level.x / aspect)
     } else {
         VIEW_TILES * TILE
     };
+    // World units per logical px; the projection covers the whole window.
+    let scale = view_h / open_h;
+    let window_h = height * scale;
     if let Projection::Orthographic(o) = projection.as_mut()
-        && !matches!(o.scaling_mode, ScalingMode::FixedVertical { viewport_height } if viewport_height == view_h)
+        && !matches!(o.scaling_mode, ScalingMode::FixedVertical { viewport_height } if viewport_height == window_h)
     {
         o.scaling_mode = ScalingMode::FixedVertical {
-            viewport_height: view_h,
+            viewport_height: window_h,
         };
     }
-    // The camera sits right of the open area's centre by half the toolbar.
-    let shift = Vec2::new(TOOLBAR_W / 2.0 * view_h / height, 0.0);
+    // The open area's centre is above the window's by half the toolbar, so
+    // the camera sits that much below it.
+    let shift = Vec2::new(0.0, -TOOLBAR_H / 2.0 * scale);
     if game.level.fixed_camera {
         cam.translation = (level / 2.0 + shift).extend(cam.translation.z);
         return;
