@@ -30,16 +30,17 @@ Each level on the level menu shows a little picture of the level. Finishing a le
 |---|---|---|---|
 | Move | ← → / A D | stick / d-pad | `<` `>` |
 | Jump (rockets: thrust) | Space / ↑ | A | JUMP |
-| Actions menu (rockets: drop a block) | E / Enter | X | the big button by the arrows |
+| Change shape / Split / Join / Sleep | R / S / M / Z | X, then pick from the actions menu | their own toolbar buttons |
+| Actions menu (rockets: drop a block) | E / Enter | X | (rockets: the drop button) |
 | Switch piece | Tab | Y / RB | SWAP |
 | Fly on your own rays | F / Shift | RT | RAYS |
 | Close a menu | Esc | B / Back | |
 
-The **actions menu** shows a card for each thing the piece you control can do: **Shape** (change shape), **Split**, **Join** (with a piece touching you) and **Sleep** (stay put while you switch to the next piece). Pick one with the arrows and Jump, or tap it. Cards for things that won't work right now are faded, and picking one says why. On a keyboard, R, S, M and Z do these straight away.
+The **actions menu** shows a card for each thing the piece you control can do: **Shape** (change shape), **Split**, **Join** (with a piece touching you) and **Sleep** (stay put while you switch to the next piece). Pick one with the arrows and Jump, or tap it. Cards for things that won't work right now are faded, and picking one says why. The toolbar buttons fade the same way. On a keyboard, R, S, M and Z do these straight away, and on touch and mouse each has its own toolbar button. The menu is mainly for gamepads, which have no buttons to spare.
 
 The piece you control has a glowing outline. Followers that land on a weight plate they're heavy enough to press fall asleep on it, holding the gate open; switch to one to wake it.
 
-A toolbar runs across the bottom of the screen. Jump is on the left for the left thumb, and Left and Right on the right for the right thumb. Between them are the buttons for what you can do right now (the actions menu, Switch, Rays), the level's name, hint and block count, and the goal. An X in the top-right corner, away from the bar so it isn't hit by accident, closes the level and goes back to the menu. The ray power meter is a ring round the Rays button. Every button works by touch or mouse, and lights up while its key is held; until the first touch, each wears a small badge with its key or gamepad button (whichever you used last). The camera frames the open area above the toolbar, so it never covers the player.
+A toolbar runs across the bottom of the screen. Jump is on the left for the left thumb, and Left and Right on the right for the right thumb. Between them are the buttons for what you can do right now (Shape, Split, Join, Sleep, Switch, Rays; after using a gamepad, the actions menu button stands in for the first four), the level's name, hint and block count, and the goal. An X in the top-right corner, away from the bar so it isn't hit by accident, closes the level and goes back to the menu. The ray power meter is a ring round the Rays button. Every button works by touch or mouse, and lights up while its key is held; until the first touch, each wears a small badge with its key or gamepad button (whichever you used last). The camera frames the open area above the toolbar, so it never covers the player.
 
 Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Jump, or tap it. Changing shape opens one too, showing every shape your number can make. Shapes with no room, or that would land you on something that hurts, are faded and can't be picked. Changing shape keeps your bottom-left block where it is when it can, and otherwise budges you sideways to a safe spot, so changing shape never hurts.
 

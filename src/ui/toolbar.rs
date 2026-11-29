@@ -1,7 +1,10 @@
 //! The toolbar: a bar right across the bottom of the screen. Jump is on the
 //! left for the left thumb, and Left and Right on the right for the right
-//! thumb. Between them are the buttons for what you can do right now, the
-//! level's name, hint, block count and goal, and the moving tip.
+//! thumb. Between them are the buttons for what you can do right now (Shape,
+//! Split, Join, Sleep, Switch, Rays), the level's name, hint, block count and
+//! goal, and the moving tip. A gamepad has no buttons for Shape, Split, Join
+//! and Sleep, so when one was used last the bar shows the actions menu button
+//! in their place.
 //!
 //! The X that closes the level and goes back to the menu is apart from the
 //! bar, in the top-right corner, so it isn't pressed by accident.
@@ -23,8 +26,8 @@ use bevy::prelude::*;
 use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
 use crate::level::LevelKind;
-use crate::piece::actions::menu_items;
-use crate::piece::{Leader, Piece, RAY_ENERGY};
+use crate::piece::actions::{MenuItem, menu_items};
+use crate::piece::{Body, Leader, Piece, RAY_ENERGY};
 use crate::rocket::Rocket;
 use crate::ui::controls::{Canvas, ControlIcons, INK, TouchMode, v};
 use crate::ui::hud::{GoalPanel, HudColumn, HudText};
@@ -136,7 +139,15 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
             ..default()
         })
         .id();
-    for a in [Action::Menu, Action::Switch, Action::Rays] {
+    for a in [
+        Action::Reshape,
+        Action::Split,
+        Action::Merge,
+        Action::Sleep,
+        Action::Menu,
+        Action::Switch,
+        Action::Rays,
+    ] {
         let b = spawn_button(&mut commands, a, SMALL);
         commands.entity(actions).add_child(b);
         if a == Action::Rays {
@@ -320,7 +331,7 @@ pub fn update_toolbar(
     actions: Res<Actions>,
     game: Res<Game>,
     icons: Option<Res<ControlIcons>>,
-    pieces: Query<(&Piece, Has<Leader>, Has<Rocket>)>,
+    pieces: Query<(Entity, &Piece, &Body, Has<Leader>, Has<Rocket>)>,
     mut buttons: Query<(&mut ToolButton, &mut Node, &mut BackgroundColor)>,
     mut pictures: Query<&mut ImageNode, Without<RayRing>>,
     ring: Single<(&RayRing, &mut ImageNode)>,
@@ -344,21 +355,37 @@ pub fn update_toolbar(
         Badge::Of(*device)
     };
 
-    let leader = pieces.iter().find(|(_, l, _)| *l);
+    let leader = pieces.iter().find(|(_, _, _, l, _)| *l);
     let count = pieces.iter().count();
     let mode = if game.phase == Phase::Complete {
         TouchMode::Complete
     } else if game.choosing() {
         TouchMode::Choosing
-    } else if leader.is_some_and(|(_, _, rocket)| rocket) {
+    } else if leader.is_some_and(|(.., rocket)| rocket) {
         TouchMode::Rocket
     } else {
         TouchMode::Play
     };
-    let has_menu = leader.is_some_and(|(p, ..)| !menu_items(p.value, count).is_empty());
+    let items = leader.map_or(vec![], |(_, p, ..)| menu_items(p.value, count));
+    // A gamepad reaches Shape, Split, Join and Sleep through the menu.
+    let use_menu = badge == Badge::Of(Device::Gamepad);
+    // Whether each of those would work right now; the ones that won't are
+    // faded, and pressing them says why.
+    let riding = leader.is_some_and(|(_, p, ..)| p.riding.is_some());
+    let touching = leader.is_some_and(|(me, _, body, ..)| {
+        pieces
+            .iter()
+            .any(|(e, _, b, ..)| e != me && b.rect.near(&body.rect, 4.0))
+    });
+    let ready = |a: Action| match a {
+        Action::Reshape | Action::Split => !riding,
+        Action::Merge => !riding && touching,
+        _ => true,
+    };
+    let offered = |a: Action| items.iter().any(|m: &MenuItem| m.action() == a);
 
     // How much ray power is left, as a ring that empties anticlockwise.
-    let power = leader.map_or(1.0, |(p, ..)| (p.ray_energy / RAY_ENERGY).clamp(0.0, 1.0));
+    let power = leader.map_or(1.0, |(_, p, ..)| (p.ray_energy / RAY_ENERGY).clamp(0.0, 1.0));
     let (steps, mut ring_img) = ring.into_inner();
     let step = &steps.0[(power * RING_STEPS as f32).round() as usize];
     if ring_img.image != *step {
@@ -369,7 +396,11 @@ pub fn update_toolbar(
         // Only the buttons that do something now are shown in the strip.
         let show = match (b.action, mode) {
             (Action::Left | Action::Right | Action::Jump, _) => true,
-            (Action::Menu, TouchMode::Play) => has_menu,
+            (
+                Action::Reshape | Action::Split | Action::Merge | Action::Sleep,
+                TouchMode::Play,
+            ) => !use_menu && offered(b.action),
+            (Action::Menu, TouchMode::Play) => use_menu && !items.is_empty(),
             (Action::Menu, TouchMode::Rocket | TouchMode::Choosing) => true,
             (Action::Switch, TouchMode::Play) => count > 1,
             (Action::Rays, TouchMode::Play) => game.level.kind == LevelKind::Rays,
@@ -392,6 +423,10 @@ pub fn update_toolbar(
             if img.image != handle || img.flip_x != flip {
                 img.image = handle;
                 img.flip_x = flip;
+            }
+            let tint = Color::WHITE.with_alpha(if ready(b.action) { 1.0 } else { 0.35 });
+            if img.color != tint {
+                img.color = tint;
             }
         }
         if b.badge_shown != Some(badge) {
@@ -456,6 +491,10 @@ fn keyboard_badge(g: &mut ChildSpawnerCommands, icons: &ControlIcons, a: Action)
         Action::Right => key_image(g, icons.arrow.clone(), CAP, true),
         Action::Jump => key_image(g, icons.space.clone(), 50.0, false),
         Action::Menu => key_letter(g, "E"),
+        Action::Reshape => key_letter(g, "R"),
+        Action::Split => key_letter(g, "S"),
+        Action::Merge => key_letter(g, "M"),
+        Action::Sleep => key_letter(g, "Z"),
         Action::Switch => key_image(g, icons.tab.clone(), 38.0, false),
         Action::Rays => key_letter(g, "F"),
         _ => {}
