@@ -16,8 +16,12 @@ pub enum Action {
     Reshape,
     Split,
     Merge,
+    /// Open the menu of things the piece you control can do.
+    Menu,
+    /// Hand control to the next piece.
     Switch,
-    Wait,
+    /// Make the piece you control fall asleep where it is.
+    Sleep,
     /// Hold to fly on your own rays (rays levels).
     Rays,
     Cancel,
@@ -56,6 +60,11 @@ impl Actions {
         self.pressed = pressed.iter().copied().collect();
     }
 
+    /// Was `a` pressed and not yet taken (without taking it).
+    pub fn is_pressed(&self, a: Action) -> bool {
+        self.pressed.contains(&a)
+    }
+
     /// Press an action from on-screen UI (a tapped or clicked button).
     pub fn press(&mut self, a: Action) {
         self.pressed.insert(a);
@@ -73,11 +82,14 @@ const KEYS: &[(KeyCode, Action)] = &[
     (KeyCode::KeyD, Action::Right),
     (KeyCode::Space, Action::Jump),
     (KeyCode::ArrowUp, Action::Jump),
+    (KeyCode::KeyE, Action::Menu),
+    (KeyCode::Enter, Action::Menu),
+    (KeyCode::Tab, Action::Switch),
+    // Shortcuts for what's in the menu.
     (KeyCode::KeyR, Action::Reshape),
     (KeyCode::KeyS, Action::Split),
     (KeyCode::KeyM, Action::Merge),
-    (KeyCode::Tab, Action::Switch),
-    (KeyCode::KeyW, Action::Wait),
+    (KeyCode::KeyZ, Action::Sleep),
     (KeyCode::KeyF, Action::Rays),
     (KeyCode::ShiftLeft, Action::Rays),
     (KeyCode::Escape, Action::Cancel),
@@ -89,11 +101,10 @@ const PAD: &[(GamepadButton, Action)] = &[
     (GamepadButton::DPadLeft, Action::Left),
     (GamepadButton::DPadRight, Action::Right),
     (GamepadButton::South, Action::Jump),
-    (GamepadButton::West, Action::Reshape),
-    (GamepadButton::North, Action::Split),
-    (GamepadButton::East, Action::Merge),
+    (GamepadButton::West, Action::Menu),
+    (GamepadButton::North, Action::Switch),
     (GamepadButton::RightTrigger, Action::Switch),
-    (GamepadButton::LeftTrigger, Action::Wait),
+    (GamepadButton::East, Action::Cancel),
     (GamepadButton::RightTrigger2, Action::Rays),
     (GamepadButton::Select, Action::Cancel),
 ];

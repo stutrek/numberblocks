@@ -19,6 +19,8 @@ struct VisualKey {
     facing_right: bool,
     split_k: Option<u32>,
     marker: bool,
+    /// The piece you control wears an outline.
+    outline: bool,
     rocket: bool,
     preview: Option<SplitPreview>,
 }
@@ -48,6 +50,12 @@ pub struct SplitGhost {
 pub struct Jet {
     down: bool,
 }
+
+/// The glow around the piece you control (it pulses).
+#[derive(Component)]
+pub struct Outline;
+
+const GLOW: Color = Color::srgb(1.0, 0.8, 0.05);
 
 /// Rocket exhaust.
 #[derive(Component)]
@@ -90,6 +98,7 @@ pub fn rebuild_piece_visuals(
             facing_right: p.facing >= 0.0,
             split_k,
             marker: leader && count > 1,
+            outline: leader && !rocket,
             rocket,
             preview,
         };
@@ -129,6 +138,7 @@ fn build_split_preview(c: &mut ChildSpawnerCommands, k: VisualKey, pv: SplitPrev
             shape,
             split_k: None,
             marker: marker && k.marker,
+            outline: marker && k.outline,
             preview: None,
             ..k
         };
@@ -148,6 +158,19 @@ fn build_split_preview(c: &mut ChildSpawnerCommands, k: VisualKey, pv: SplitPrev
 fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     let (cols, rows) = (k.shape.cols, k.shape.rows);
     let size = Vec2::new(cols as f32, rows as f32) * TILE;
+    // The piece you control: a dark ring and a bright glow around it, so it
+    // stands out from its team against any background.
+    if k.outline {
+        c.spawn((
+            Outline,
+            Sprite::from_color(GLOW, size + Vec2::splat(16.0)),
+            Transform::from_translation((size / 2.0).extend(-0.06)),
+        ));
+        c.spawn((
+            Sprite::from_color(INK, size + Vec2::splat(6.0)),
+            Transform::from_translation((size / 2.0).extend(-0.05)),
+        ));
+    }
     // Ray jets, hidden until used: one per column below, one per row each side.
     let down = ray_color(cols).with_alpha(0.85);
     for col in 0..cols {
@@ -372,6 +395,14 @@ pub fn animate_split_preview(time: Res<Time>, mut ghosts: Query<(&SplitGhost, &m
         let dx = (1.0 - squash) * g.width / 2.0;
         tf.translation = (g.base + Vec2::new(dx, hop)).extend(0.0);
         tf.scale = Vec3::new(squash, 2.0 - squash, 1.0);
+    }
+}
+
+/// The outline glow breathes, so the piece you control catches the eye.
+pub fn animate_outline(time: Res<Time>, mut glows: Query<&mut Sprite, With<Outline>>) {
+    let a = 0.8 + 0.2 * (time.elapsed_secs() * 4.0).sin();
+    for mut s in &mut glows {
+        s.color.set_alpha(a);
     }
 }
 

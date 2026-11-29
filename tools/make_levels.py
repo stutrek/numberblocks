@@ -133,9 +133,9 @@ def levels():
     l.ent("Exit", 66, 2, 1, 2)
     out[l.name] = l
 
-    # 4: split, wait, plates.
+    # 4: split, sleep, plates.
     l = Level("Split_Up", 40, 14,
-              "SPLIT (S) splits you up. WAIT (W) makes a piece stay. Plates open gates!")
+              "SPLIT (S) splits you up. A piece left on a plate falls asleep and holds the gate open!")
     l.fill(0, 0, 39, 1)
     l.ent("Start", 2, 2, Value=4)
     l.ent("Plate", 11, 2, 2, 1, Weight=2, Target="A")
@@ -146,7 +146,7 @@ def levels():
 
     # 5: teamwork. Stand on a parked piece to reach a ledge, weigh down the plate.
     l = Level("Teamwork", 44, 14,
-              "Make a piece WAIT by the wall, then jump on its head! SWAP (Tab) switches pieces.")
+              "Make a piece SLEEP (Z) by the wall, then jump on its head! SWAP (Tab) switches pieces.")
     l.fill(0, 0, 43, 1)
     l.ent("Start", 2, 2, Value=2)
     l.ent("Block", 8, 2, Value=4)

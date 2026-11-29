@@ -110,7 +110,7 @@ pub fn update_hud(
                 if *leader {
                     s = format!("[{s}]");
                 } else if p.parked {
-                    s.push_str(" (waiting)");
+                    s.push_str(" (asleep)");
                 }
                 s
             })
@@ -184,7 +184,8 @@ pub fn update_hud(
 
 /// On the level-complete screen, Jump moves on.
 pub fn complete_screen(mut actions: ResMut<Actions>, mut game: ResMut<Game>, levels: Res<Levels>) {
-    if game.phase == Phase::Complete && (actions.take(Action::Jump) || actions.take(Action::Split))
+    if game.phase == Phase::Complete
+        && (actions.take(Action::Jump) || actions.take(Action::Split) || actions.take(Action::Menu))
     {
         game.pending_load = Some((game.index + 1) % levels.0.len());
     }

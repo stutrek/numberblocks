@@ -5,9 +5,9 @@ use bevy::prelude::*;
 
 use crate::game::{Checkpoint, Game, Phase};
 use crate::level::spawn::{LevelEntity, spawn_at_checkpoint};
+use crate::numbers::DoorRule;
 use crate::physics::{Aabb, Solid, TILE};
 use crate::piece::{Body, Leader, Piece, bottom_center};
-use crate::numbers::DoorRule;
 use crate::render::INK;
 
 #[derive(Component)]
@@ -79,7 +79,10 @@ impl NumberDoor {
                 // A solid frame down each side, so it shows against any sky.
                 for side in [-1.0, 1.0] {
                     c.spawn((
-                        Sprite::from_color(crate::render::darker(color, 0.55), Vec2::new(5.0, size.y)),
+                        Sprite::from_color(
+                            crate::render::darker(color, 0.55),
+                            Vec2::new(5.0, size.y),
+                        ),
                         Transform::from_xyz(side * (size.x / 2.0 - 2.5), 0.0, 0.015),
                     ));
                 }
@@ -343,6 +346,7 @@ pub fn reach_exit(
             sfx.play(crate::sound::Sound::Complete);
             fx.add(crate::fx::Burst::confetti(body.rect.center()));
             game.split_select = None;
+            game.action_menu = None;
         }
     }
 }
@@ -375,6 +379,7 @@ pub fn ensure_leader(
         }
         None => {
             game.split_select = None;
+            game.action_menu = None;
             spawn_at_checkpoint(&mut commands, &mut game);
         }
     }

@@ -188,7 +188,9 @@ pub fn menu_input(
         if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::Space) || pad_go {
             menu.0 = false;
         }
-    } else if (keys.just_pressed(KeyCode::Escape) && game.split_select.is_none())
+    } else if (keys.just_pressed(KeyCode::Escape)
+        && game.split_select.is_none()
+        && game.action_menu.is_none())
         || gamepads
             .iter()
             .any(|g| g.just_pressed(GamepadButton::Start))

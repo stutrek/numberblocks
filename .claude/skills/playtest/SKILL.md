@@ -29,14 +29,15 @@ NB_SAVE=$TMPDIR/nb-progress NB_LEVEL=7 NB_SCRIPT="10*,60*R,1*r,10*,420*R" \
 Each step is `N*keys`: keys are held, or pressed, for N ticks. An empty `N*` waits.
 
 - Held keys (down for the whole step): `L` left, `R` right, `J` jump, `F` rays (fly).
-- One-shot presses (on the step's first tick): `j` jump, `<` `>` left/right (the split chooser uses these), `r` reshape, `s` split, `m` merge, `t` switch piece, `w` wait/park, `c` cancel.
+- One-shot presses (on the step's first tick): `j` jump, `<` `>` left/right (the split chooser uses these), `r` reshape, `s` split, `m` merge, `t` switch piece, `z` sleep (park), `e` actions menu, `c` cancel.
 - `N*@x:y`: autopilot steers the leader toward tile (x, y) for N ticks. Use it for rockets and free flight.
 
 Patterns that work:
 
 - **Start every script with `10*`** so the level finishes loading.
 - **Jump:** `1*RJj,40*RJ`. You need both the press `j` and the held `J`; letting go of `J` early gives a short hop.
-- **Split off pieces:** `1*s` opens the chooser, `1*<` and `1*>` change the number, and `1*s` (or `j`) confirms. Then `1*t` switches pieces and `1*w` parks one.
+- **Split off pieces:** `1*s` opens the chooser, `1*<` and `1*>` change the number, and `1*s` (or `j`) confirms. Then `1*t` switches pieces and `1*z` puts one to sleep. A follower that lands on a plate it can press falls asleep there by itself.
+- **Use the actions menu:** `1*e` opens it on the first card, `1*>` moves along, `1*j` picks (the cards are Shape, Split, Join, Sleep, minus the ones that don't apply).
 - **Board a ray:** walk into it, e.g. `60*R`. Getting on reshapes automatically. Then wait with `N*` while it carries you.
 
 ## Reading the log
@@ -47,7 +48,7 @@ tick 560: level 7 Playing found 3/3 pieces: *7 1x7 at (61.2,1.0)
 
 - The phase is `Playing` or `Complete`.
 - `found a/b` is placed blocks collected out of the total.
-- Each piece shows: `*` if it's the leader, its value, `cols x rows`, its **bottom-left corner** in tiles (y-up, not its centre), and `parked` if it's waiting.
+- Each piece shows: `*` if it's the leader, its value, `cols x rows`, its **bottom-left corner** in tiles (y-up, not its centre), and `parked` if it's asleep.
 - Rocket levels also show `planets v/n`.
 
 To find a solution, take shots every 20–50 ticks, see where the piece stops, and adjust one step at a time. A run takes a few seconds.

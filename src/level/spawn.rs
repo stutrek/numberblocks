@@ -47,6 +47,7 @@ pub fn load_pending_level(
     game.index = index;
     game.phase = Phase::Playing;
     game.split_select = None;
+    game.action_menu = None;
     game.next_order = 1;
     game.toast = None;
     game.found = 0;

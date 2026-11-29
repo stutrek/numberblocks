@@ -82,6 +82,7 @@ fn main() {
                 ui::controls::spawn_controls,
                 ui::menu::spawn_menu,
                 ui::split::spawn_split_modal,
+                ui::actions_menu::spawn_actions_menu,
                 dev::set_speed,
                 fx::spawn_saying,
             ),
@@ -102,6 +103,19 @@ fn main() {
             )
                 .chain(),
         )
+        // Systems that spawn or despawn sprites run here, not in PostUpdate:
+        // Bevy gives each new sprite a mesh by a command in PostUpdate, which
+        // panics if the sprite was despawned in the same frame.
+        .add_systems(
+            Update,
+            (
+                render::rebuild_piece_visuals,
+                naughty::draw_naughty,
+                fx::spawn_bursts,
+                fx::update_particles,
+            )
+                .after(level::spawn::load_pending_level),
+        )
         .add_systems(
             FixedUpdate,
             (
@@ -115,6 +129,7 @@ fn main() {
                     mechanisms::plates_and_gates,
                     naughty::octonaughty,
                     piece::move_pieces,
+                    piece::follow::sleep_on_plates,
                     mechanisms::door_refusals,
                     rocket::rocket_flags,
                     piece::follow::record_trail,
@@ -143,26 +158,29 @@ fn main() {
         .add_systems(
             PostUpdate,
             (
-                render::rebuild_piece_visuals,
-                render::sync_piece_transforms,
-                render::animate_jets,
-                render::animate_split_preview,
-                rays::animate_rays,
-                render::animate_lava,
-                pickups::animate_pickups,
-                hazards::place_fireballs,
-                camera::follow_camera,
-                ui::hud::update_hud,
-                ui::split::update_split_modal,
-                sound::play_sounds,
-                fx::spawn_bursts,
-                fx::update_particles,
-                fx::show_says,
-                mechanisms::show_doors,
-                naughty::draw_naughty,
-                ui::touch::update_touch_ui,
-                ui::controls::update_controls,
-                ui::tip::update_tip,
+                // A tuple holds at most 20 systems: the world, then the camera and UI.
+                (
+                    render::sync_piece_transforms,
+                    render::animate_jets,
+                    render::animate_split_preview,
+                    render::animate_outline,
+                    rays::animate_rays,
+                    render::animate_lava,
+                    pickups::animate_pickups,
+                    hazards::place_fireballs,
+                ),
+                (
+                    camera::follow_camera,
+                    ui::hud::update_hud,
+                    ui::split::update_split_modal,
+                    ui::actions_menu::update_actions_menu,
+                    sound::play_sounds,
+                    fx::show_says,
+                    mechanisms::show_doors,
+                    ui::touch::update_touch_ui,
+                    ui::controls::update_controls,
+                    ui::tip::update_tip,
+                ),
             )
                 .before(TransformSystems::Propagate),
         )

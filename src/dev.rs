@@ -6,7 +6,7 @@
 //!   item, as `ticks*keys`. Held keys: `L` left, `R` right, `J` jump,
 //!   `F` rays.
 //!   One-shot presses: `j` jump, `<` `>` left/right, `r` reshape, `s` split, `m` merge,
-//!   `t` switch, `w` wait, `c` cancel. Real input is ignored while it runs.
+//!   `e` actions menu, `t` switch, `z` sleep, `c` cancel. Real input is ignored while it runs.
 //!   `N*@x:y` steers toward tile (x, y) for N ticks (rockets).
 //! - `NB_SHOTS="60,200"` saves screenshots at those ticks into `NB_SHOT_DIR`
 //!   (default: current directory) and logs the pieces.
@@ -98,8 +98,9 @@ pub fn script_from_env() -> DevScript {
                     'r' => press.push(Action::Reshape),
                     's' => press.push(Action::Split),
                     'm' => press.push(Action::Merge),
+                    'e' => press.push(Action::Menu),
                     't' => press.push(Action::Switch),
-                    'w' => press.push(Action::Wait),
+                    'z' => press.push(Action::Sleep),
                     'c' => press.push(Action::Cancel),
                     _ => {}
                 }

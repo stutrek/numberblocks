@@ -29,7 +29,8 @@ pub struct TouchButtons(Vec<TouchButton>);
 
 impl Default for TouchButtons {
     /// Everything sits in the bottom-right, in reach of one hand: the arrows
-    /// in the corner with Jump above them, and the other actions beside.
+    /// in the corner with Jump above them, and beside them the big actions
+    /// button, with Switch and Rays above it.
     fn default() -> Self {
         use Action::*;
         let b = |action, x, y, size| TouchButton {
@@ -41,12 +42,9 @@ impl Default for TouchButtons {
             b(Right, 20.0, 20.0, 120.0),
             b(Left, 160.0, 20.0, 120.0),
             b(Jump, 85.0, 160.0, 130.0),
-            b(Reshape, 300.0, 20.0, 95.0),
-            b(Merge, 410.0, 20.0, 95.0),
-            b(Split, 300.0, 135.0, 95.0),
-            b(Switch, 410.0, 135.0, 95.0),
-            b(Wait, 300.0, 250.0, 95.0),
-            b(Rays, 410.0, 250.0, 95.0),
+            b(Menu, 300.0, 20.0, 125.0),
+            b(Switch, 315.0, 165.0, 95.0),
+            b(Rays, 315.0, 280.0, 95.0),
         ])
     }
 }
@@ -148,7 +146,7 @@ pub fn update_touch_ui(
     let Some(icons) = icons else { return };
     let mode = if game.phase == Phase::Complete {
         TouchMode::Complete
-    } else if game.split_select.is_some() {
+    } else if game.split_select.is_some() || game.action_menu.is_some() {
         TouchMode::Choosing
     } else if pieces.iter().any(|rocket| rocket) {
         TouchMode::Rocket

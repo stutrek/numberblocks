@@ -22,18 +22,20 @@ Finishing a level marks it **Done!** on the level menu, and **All blocks!** if y
 |---|---|---|---|
 | Move | ← → / A D | stick / d-pad | `<` `>` |
 | Jump (rockets: thrust) | Space / ↑ | A | JUMP |
-| Change shape | R | X | SHAPE |
-| Split (rockets: drop a block) | S | Y | SPLIT |
-| Join a touching piece | M | B | JOIN |
-| Switch piece | Tab | RT | SWAP |
-| Make a piece wait | W | LT | WAIT |
-| Fly on your own rays | F / Shift | RT2 | RAYS |
+| Actions menu (rockets: drop a block) | E / Enter | X | the big button by the arrows |
+| Switch piece | Tab | Y / RB | SWAP |
+| Fly on your own rays | F / Shift | RT | RAYS |
+| Close a menu | Esc | B / Back | |
+
+The **actions menu** shows a card for each thing the piece you control can do: **Shape** (change shape), **Split**, **Join** (with a piece touching you) and **Sleep** (stay put while you switch to the next piece). Pick one with the arrows and Jump, or tap it. Cards for things that won't work right now are faded, and picking one says why. On a keyboard, R, S, M and Z do these straight away.
+
+The piece you control has a glowing outline. Followers that land on a weight plate they're heavy enough to press fall asleep on it, holding the gate open; switch to one to wake it.
 
 A picture guide in the bottom-left corner shows the controls you can use right now, as keys or gamepad buttons (whichever you used last) next to a picture of each action. It hides while the touch buttons are showing.
 
-Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Split or Jump, or tap it.
+Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Jump, or tap it.
 
-The touch buttons appear on the first touch. They are all on the right: the arrows in the corner, Jump above them, and the other actions beside them. Press F1 to toggle them on desktop, where the mouse then acts as a finger.
+The touch buttons appear on the first touch. They are all on the right: the arrows in the corner, Jump above them, and beside them the big actions button, with Switch and Rays above it. Press F1 to toggle them on desktop, where the mouse then acts as a finger.
 
 ## Run it
 
@@ -63,7 +65,7 @@ NB_LEVEL=3 cargo run                                   # start on level 3
 NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 cargo run
 ```
 
-`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `r` reshape, `s` split, `m` merge, `t` switch, `w` wait, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
+`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `<` `>` left/right, `e` actions menu, `r` reshape, `s` split, `m` merge, `t` switch, `z` sleep, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
 
 ## Working on the code
 

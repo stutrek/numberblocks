@@ -1,5 +1,5 @@
 //! Followers: pieces that aren't the leader walk along the leader's trail,
-//! keeping a gap, and jump when they need to.
+//! keeping a gap, and jump when they need to. Asleep ones stay put.
 
 use std::collections::VecDeque;
 
@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use super::{Body, Intent, Leader, Piece, bottom_center, place_near};
 use crate::game::Game;
+use crate::mechanisms::Plate;
 use crate::physics::{Aabb, TILE, Tile, TileGrid};
 
 const POINT_SPACING: f32 = 4.0;
@@ -135,6 +136,40 @@ pub fn follow_leader(
         let stuck = body.blocked_x && intent.dir != 0.0;
         intent.jump_pressed = body.grounded && (needs_up || stuck);
         intent.jump_held = body.vel.y > 0.0 || intent.jump_pressed;
+    }
+}
+
+/// A follower that lands on a weight plate it can hold down by itself (with
+/// any other followers already there) falls asleep on it, to keep its gate
+/// open. One too light to press the plate keeps following.
+pub fn sleep_on_plates(
+    mut fx: ResMut<crate::fx::Fx>,
+    plates: Query<&Plate>,
+    mut pieces: Query<(&mut Piece, &Body, Has<Leader>)>,
+) {
+    const NEAR: f32 = 3.0;
+    let on = |plate: &Plate, r: &Aabb| {
+        (r.min.y - plate.rect.min.y).abs() < NEAR
+            && r.center().x > plate.rect.min.x
+            && r.center().x < plate.rect.max.x
+    };
+    for plate in &plates {
+        let mut here: Vec<_> = pieces
+            .iter_mut()
+            .filter(|(p, b, leader)| {
+                !leader && p.riding.is_none() && b.grounded && on(plate, &b.rect)
+            })
+            .collect();
+        let weight: u32 = here.iter().map(|(p, ..)| p.value).sum();
+        if weight < plate.weight {
+            continue;
+        }
+        for (p, body, _) in &mut here {
+            if !p.parked {
+                p.parked = true;
+                fx.say(super::top_center(&body.rect), "Zzz");
+            }
+        }
     }
 }
 

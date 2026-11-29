@@ -31,6 +31,8 @@ pub struct Game {
     pub checkpoint: Checkpoint,
     /// While choosing how many blocks to split off: the number chosen.
     pub split_select: Option<u32>,
+    /// While the actions menu is open: the item picked (see `menu_items`).
+    pub action_menu: Option<usize>,
     /// Level to (re)load at the start of the next frame.
     pub pending_load: Option<usize>,
     pub next_order: u32,
@@ -57,6 +59,7 @@ impl Game {
                 value: 1,
             },
             split_select: None,
+            action_menu: None,
             pending_load: Some(0),
             next_order: 1,
             gate_solids: Vec::new(),

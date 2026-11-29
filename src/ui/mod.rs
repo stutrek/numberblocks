@@ -1,3 +1,4 @@
+pub mod actions_menu;
 pub mod controls;
 pub mod hud;
 pub mod menu;

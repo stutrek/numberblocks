@@ -1,5 +1,5 @@
 //! What the leader can do: move and jump, reshape, split, merge, switch
-//! pieces and make a piece wait.
+//! pieces and put a piece to sleep, from the actions menu or shortcuts.
 
 use bevy::prelude::*;
 
@@ -50,12 +50,13 @@ pub fn leader_control(
     };
     let playing = game.phase == Phase::Playing;
 
-    // Movement intent (none while choosing a split, counting down, or after finishing).
+    // Movement intent (none while a menu is open, counting down, or after finishing).
     {
         let Ok((_, _, _, mut intent)) = pieces.get_mut(leader) else {
             return;
         };
-        let free = playing && game.split_select.is_none() && !counting;
+        let free =
+            playing && game.split_select.is_none() && game.action_menu.is_none() && !counting;
         intent.dir = if free { actions.dir() } else { 0.0 };
         intent.jump_held = free && actions.held(Action::Jump);
         intent.jump_pressed = free && actions.take(Action::Jump);
@@ -67,7 +68,8 @@ pub fn leader_control(
 
     // A rocket can only steer, thrust and drop boosters.
     if is_rocket {
-        if actions.take(Action::Split)
+        game.action_menu = None;
+        if (actions.take(Action::Menu) | actions.take(Action::Split))
             && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
         {
             jettison(&mut commands, &game, &mut fx, &mut rng, &mut p, &body);
@@ -89,9 +91,11 @@ pub fn leader_control(
         return;
     }
 
+    let value = pieces.get(leader).map(|(_, p, ..)| p.value).unwrap_or(1);
+    let count = pieces.iter().count();
+
     // Choosing how many blocks to split off.
     if let Some(k) = game.split_select {
-        let value = pieces.get(leader).map(|(_, p, ..)| p.value).unwrap_or(1);
         let mut k = k.clamp(1, value.saturating_sub(1).max(1));
         if actions.take(Action::Left) {
             k = (k - 1).max(1);
@@ -100,8 +104,9 @@ pub fn leader_control(
             k = (k + 1).min(value - 1);
         }
         if actions.take(Action::Cancel)
-            || actions.take(Action::Switch)
-            || actions.take(Action::Wait)
+            | actions.take(Action::Menu)
+            | actions.take(Action::Switch)
+            | actions.take(Action::Sleep)
         {
             game.split_select = None;
         } else if actions.take(Action::Split) || actions.take(Action::Jump) {
@@ -123,6 +128,45 @@ pub fn leader_control(
         return;
     }
 
+    // The actions menu: < > to pick, Jump to do it, Menu or Cancel to close.
+    // A shortcut key (R, S, M, Z) closes it and does its own thing.
+    if let Some(i) = game.action_menu {
+        let items = menu_items(value, count);
+        let shortcut = MenuItem::ALL.iter().any(|m| actions.is_pressed(m.action()));
+        let mut i = i.min(items.len().saturating_sub(1));
+        if actions.take(Action::Left) {
+            i = i.saturating_sub(1);
+        }
+        if actions.take(Action::Right) {
+            i = (i + 1).min(items.len().saturating_sub(1));
+        }
+        if items.is_empty() || actions.take(Action::Cancel) | actions.take(Action::Menu) {
+            game.action_menu = None;
+            return;
+        }
+        if actions.take(Action::Jump) {
+            game.action_menu = None;
+            actions.press(items[i].action());
+        } else if shortcut || actions.is_pressed(Action::Switch) {
+            game.action_menu = None;
+        } else {
+            game.action_menu = Some(i);
+            return;
+        }
+    } else if actions.take(Action::Menu) {
+        if menu_items(value, count).is_empty() {
+            refuse(
+                &mut game,
+                leader,
+                &mut pieces,
+                "Collect more blocks, then you can change shape and split!",
+            );
+        } else {
+            game.action_menu = Some(0);
+            sfx.play(Sound::Beep);
+        }
+    }
+
     // On a ray your shape is set by the ray.
     let riding = pieces
         .get(leader)
@@ -130,50 +174,133 @@ pub fn leader_control(
         .unwrap_or(false);
     if riding {
         for a in [Action::Reshape, Action::Split, Action::Merge] {
-            if actions.take(a)
-                && let Ok((_, mut p, ..)) = pieces.get_mut(leader)
-            {
-                p.wobble = 0.3;
+            if actions.take(a) {
+                refuse(
+                    &mut game,
+                    leader,
+                    &mut pieces,
+                    "The ray holds your shape. Get off first!",
+                );
             }
         }
     }
 
     if actions.take(Action::Reshape) {
-        reshape(&game, leader, &mut pieces);
-        let changed = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.1 != b.1);
-        sfx.play(if changed { Sound::Reshape } else { Sound::Nope });
-        if let (true, Some((_, s, _))) = (changed, after(&pieces)) {
-            fx.say(top(&pieces), crate::numbers::times(s.cols, s.rows));
+        if value < 2 {
+            refuse(
+                &mut game,
+                leader,
+                &mut pieces,
+                "1 is one block: it only has one shape.",
+            );
+        } else {
+            reshape(&game, leader, &mut pieces);
+            let changed = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.1 != b.1);
+            sfx.play(if changed { Sound::Reshape } else { Sound::Nope });
+            if let (true, Some((_, s, _))) = (changed, after(&pieces)) {
+                fx.say(top(&pieces), crate::numbers::times(s.cols, s.rows));
+            } else {
+                game.toast("There's no room here to change shape.");
+            }
         }
     }
     if actions.take(Action::Split) {
-        let value = pieces.get(leader).map(|(_, p, ..)| p.value).unwrap_or(1);
         if value >= 2 {
             game.split_select = Some(value / 2);
-        } else if let Ok((_, mut p, ..)) = pieces.get_mut(leader) {
-            p.wobble = 0.3;
+        } else {
+            refuse(
+                &mut game,
+                leader,
+                &mut pieces,
+                "1 can't split. Collect more blocks!",
+            );
         }
     }
     if actions.take(Action::Merge) {
-        merge(&mut commands, &game, leader, &mut pieces);
+        let refusal = merge(&mut commands, &game, leader, &mut pieces);
         let grew = matches!((before, after(&pieces)), (Some(b), Some(a)) if a.0 > b.0);
         sfx.play(if grew { Sound::Merge } else { Sound::Nope });
         if let (true, Some(b), Some(a)) = (grew, before, after(&pieces)) {
             fx.say(top(&pieces), crate::numbers::plus(b.0, a.0 - b.0));
         }
+        if let Some(why) = refusal {
+            game.toast(why);
+        }
     }
-    // Anything else refused (split as 1, switch alone, actions on a ray).
+    let alone = "There's only one of you. Split first!";
+    if actions.take(Action::Switch) {
+        if switch_to_next(&mut commands, &mut trail, leader, &mut pieces, false) {
+            sfx.play(Sound::Beep);
+        } else {
+            refuse(&mut game, leader, &mut pieces, alone);
+        }
+    }
+    if actions.take(Action::Sleep) {
+        if switch_to_next(&mut commands, &mut trail, leader, &mut pieces, true) {
+            fx.say(top(&pieces), "Zzz");
+            sfx.play(Sound::Beep);
+        } else {
+            refuse(&mut game, leader, &mut pieces, alone);
+        }
+    }
+    // Anything else refused makes the "can't do that" sound.
     if let (Some(b), Some(a)) = (before, after(&pieces))
         && a.2 > b.2
     {
         sfx.play(Sound::Nope);
     }
-    if actions.take(Action::Switch) {
-        switch_to_next(&mut commands, &mut trail, leader, &mut pieces, false);
+}
+
+/// Say no to the leader: a wobble (which makes the Nope sound) and why.
+fn refuse(game: &mut Game, leader: Entity, pieces: &mut PieceQuery, why: &str) {
+    if let Ok((_, mut p, ..)) = pieces.get_mut(leader) {
+        p.wobble = 0.3;
     }
-    if actions.take(Action::Wait) {
-        switch_to_next(&mut commands, &mut trail, leader, &mut pieces, true);
+    game.toast(why);
+}
+
+/// Something in the actions menu.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MenuItem {
+    Reshape,
+    Split,
+    Join,
+    Sleep,
+}
+
+impl MenuItem {
+    pub const ALL: [MenuItem; 4] = [Self::Reshape, Self::Split, Self::Join, Self::Sleep];
+
+    pub fn action(self) -> Action {
+        match self {
+            Self::Reshape => Action::Reshape,
+            Self::Split => Action::Split,
+            Self::Join => Action::Merge,
+            Self::Sleep => Action::Sleep,
+        }
     }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Reshape => "Shape",
+            Self::Split => "Split",
+            Self::Join => "Join",
+            Self::Sleep => "Sleep",
+        }
+    }
+}
+
+/// What the actions menu offers a leader worth `value`, with `count` pieces
+/// in all: changing shape and splitting need 2 or more, and joining and
+/// sleeping need someone else.
+pub fn menu_items(value: u32, count: usize) -> Vec<MenuItem> {
+    MenuItem::ALL
+        .into_iter()
+        .filter(|m| match m {
+            MenuItem::Reshape | MenuItem::Split => value >= 2,
+            MenuItem::Join | MenuItem::Sleep => count >= 2,
+        })
+        .collect()
 }
 
 type PieceQuery<'w, 's> = Query<
@@ -314,10 +441,15 @@ pub fn plan_split(game: &Game, piece: &Piece, rect: Aabb, k: u32) -> Option<Spli
     })
 }
 
-/// Join the leader with the nearest piece touching it.
-fn merge(commands: &mut Commands, game: &Game, leader: Entity, pieces: &mut PieceQuery) {
+/// Join the leader with the nearest piece touching it, or say why not.
+fn merge(
+    commands: &mut Commands,
+    game: &Game,
+    leader: Entity,
+    pieces: &mut PieceQuery,
+) -> Option<&'static str> {
     let Ok((_, _, lbody, _)) = pieces.get(leader) else {
-        return;
+        return None;
     };
     let lrect = lbody.rect;
     let other = pieces
@@ -330,11 +462,11 @@ fn merge(commands: &mut Commands, game: &Game, leader: Entity, pieces: &mut Piec
         })
         .map(|(e, p, ..)| (e, p.value));
     let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
-        return;
+        return None;
     };
     let Some((other, other_value)) = other else {
         piece.wobble = 0.3;
-        return;
+        return Some("To join, stand right next to another piece.");
     };
     let total = piece.value + other_value;
     let candidates = shape::resize_candidates(piece.shape, total);
@@ -349,33 +481,35 @@ fn merge(commands: &mut Commands, game: &Game, leader: Entity, pieces: &mut Piec
             piece.shape = s;
             body.rect = rect;
             commands.entity(other).despawn();
+            None
         }
-        None => piece.wobble = 0.3,
+        None => {
+            piece.wobble = 0.3;
+            Some("There's no room here to join up.")
+        }
     }
 }
 
 /// Hand control to the next piece in the chain. With `park`, the current
-/// leader stays where it is instead of following.
+/// leader falls asleep where it is instead of following. False if there's
+/// nobody to hand over to.
 fn switch_to_next(
     commands: &mut Commands,
     trail: &mut Trail,
     leader: Entity,
     pieces: &mut PieceQuery,
     park: bool,
-) {
+) -> bool {
     let mut order: Vec<(Entity, u32, bool)> = pieces
         .iter()
         .map(|(e, p, ..)| (e, p.order, p.parked))
         .collect();
     order.sort_by_key(|o| o.1);
     let Some(i) = order.iter().position(|o| o.0 == leader) else {
-        return;
+        return false;
     };
     if order.len() < 2 {
-        if let Ok((_, mut p, ..)) = pieces.get_mut(leader) {
-            p.wobble = 0.3;
-        }
-        return;
+        return false;
     }
     // When parking, prefer a piece that isn't parked itself.
     let rotated = order.iter().cycle().skip(i + 1).take(order.len() - 1);
@@ -387,7 +521,9 @@ fn switch_to_next(
     } else {
         rotated.clone().next()
     };
-    let Some(&(next, ..)) = next else { return };
+    let Some(&(next, ..)) = next else {
+        return false;
+    };
 
     if let Ok((_, mut p, _, mut intent)) = pieces.get_mut(leader) {
         p.parked = park;
@@ -401,4 +537,18 @@ fn switch_to_next(
     }
     commands.entity(leader).remove::<Leader>();
     commands.entity(next).insert(Leader);
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_offers_what_you_can_do() {
+        assert!(menu_items(1, 1).is_empty());
+        assert_eq!(menu_items(3, 1), vec![MenuItem::Reshape, MenuItem::Split]);
+        assert_eq!(menu_items(1, 2), vec![MenuItem::Join, MenuItem::Sleep]);
+        assert_eq!(menu_items(4, 3), MenuItem::ALL.to_vec());
+    }
 }

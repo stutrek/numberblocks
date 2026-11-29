@@ -14,6 +14,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use crate::game::{Game, Phase};
 use crate::input::Action;
 use crate::level::LevelKind;
+use crate::piece::actions::{MenuItem, menu_items};
 use crate::piece::{Leader, Piece};
 use crate::render::block_style;
 use crate::rocket::Rocket;
@@ -32,8 +33,10 @@ enum Do {
     Reshape,
     Split,
     Merge,
+    /// Open the actions menu.
+    Menu,
     Switch,
-    Wait,
+    Sleep,
     Rays,
     Thrust,
     Drop,
@@ -65,9 +68,8 @@ pub struct ControlIcons {
     dpad: Handle<Image>,
     /// Face buttons by position: bottom, right, left, top.
     face: [Handle<Image>; 4],
-    /// Shoulders: left bumper, right bumper, right trigger.
-    shoulder: [Handle<Image>; 3],
-    select: Handle<Image>,
+    /// The right trigger.
+    trigger: Handle<Image>,
 }
 
 impl ControlIcons {
@@ -80,13 +82,25 @@ impl ControlIcons {
     }
 }
 
+impl ControlIcons {
+    /// The picture on a card in the actions menu.
+    pub fn menu_icon(&self, item: MenuItem) -> Handle<Image> {
+        self.action(match item {
+            MenuItem::Reshape => Do::Reshape,
+            MenuItem::Split => Do::Split,
+            MenuItem::Join => Do::Merge,
+            MenuItem::Sleep => Do::Sleep,
+        })
+    }
+}
+
 /// What the touch buttons do right now, which changes their pictures.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum TouchMode {
     #[default]
     Play,
     Rocket,
-    /// Choosing how many to split off.
+    /// Choosing from the actions menu or how many to split off.
     Choosing,
     Complete,
 }
@@ -98,16 +112,18 @@ impl ControlIcons {
         let d = match (a, mode) {
             (Action::Left, _) => return (self.arrow.clone(), false),
             (Action::Right, _) => return (self.arrow.clone(), true),
-            (Action::Jump | Action::Split, Choosing | Complete) => Do::Confirm,
-            (Action::Switch | Action::Wait, Choosing) => Do::Cancel,
+            (Action::Jump | Action::Split | Action::Menu, Complete) => Do::Confirm,
+            (Action::Jump | Action::Split, Choosing) => Do::Confirm,
+            (Action::Menu | Action::Switch | Action::Sleep, Choosing) => Do::Cancel,
             (Action::Jump, Rocket) => Do::Thrust,
-            (Action::Split, Rocket) => Do::Drop,
+            (Action::Menu | Action::Split, Rocket) => Do::Drop,
             (Action::Jump, _) => Do::Jump,
+            (Action::Menu, _) => Do::Menu,
             (Action::Split, _) => Do::Split,
             (Action::Reshape, _) => Do::Reshape,
             (Action::Merge, _) => Do::Merge,
             (Action::Switch, _) => Do::Switch,
-            (Action::Wait, _) => Do::Wait,
+            (Action::Sleep, _) => Do::Sleep,
             (Action::Rays, _) => Do::Rays,
             (Action::Cancel, _) => Do::Cancel,
             (Action::Reload | Action::SkipLevel, _) => Do::Confirm,
@@ -130,8 +146,9 @@ pub fn spawn_controls(mut commands: Commands, mut images: ResMut<Assets<Image>>)
         Do::Reshape,
         Do::Split,
         Do::Merge,
+        Do::Menu,
         Do::Switch,
-        Do::Wait,
+        Do::Sleep,
         Do::Rays,
         Do::Thrust,
         Do::Drop,
@@ -147,8 +164,7 @@ pub fn spawn_controls(mut commands: Commands, mut images: ResMut<Assets<Image>>)
         tab: add(paint_tab_key()),
         dpad: add(paint_dpad()),
         face: [0, 1, 2, 3].map(|i| add(paint_face(i))),
-        shoulder: [0, 1, 2].map(|i| add(paint_shoulder(i))),
-        select: add(paint_select()),
+        trigger: add(paint_shoulder(2)),
     };
     commands.insert_resource(icons);
     commands.spawn((
@@ -247,19 +263,20 @@ fn rows_for(game: &Game, pieces: &Query<(&Piece, Has<Leader>, Has<Rocket>)>) -> 
     if game.phase == Phase::Complete {
         return vec![Do::Confirm];
     }
-    if game.split_select.is_some() {
+    if game.split_select.is_some() || game.action_menu.is_some() {
         return vec![Do::Choose, Do::Confirm, Do::Cancel];
     }
     let leader = pieces.iter().find(|(_, l, _)| *l);
     if leader.is_some_and(|(_, _, rocket)| rocket) {
         return vec![Do::Move, Do::Thrust, Do::Drop];
     }
+    let count = pieces.iter().count();
     let mut rows = vec![Do::Move, Do::Jump];
-    if leader.is_some_and(|(p, ..)| p.value > 1) {
-        rows.extend([Do::Reshape, Do::Split]);
+    if leader.is_some_and(|(p, ..)| !menu_items(p.value, count).is_empty()) {
+        rows.push(Do::Menu);
     }
-    if pieces.iter().count() > 1 {
-        rows.extend([Do::Merge, Do::Switch, Do::Wait]);
+    if count > 1 {
+        rows.push(Do::Switch);
     }
     if game.level.kind == LevelKind::Rays {
         rows.push(Do::Rays);
@@ -315,11 +332,12 @@ fn keyboard_glyph(g: &mut ChildSpawnerCommands, icons: &ControlIcons, d: Do) {
             key_image(g, icons.arrow.clone(), CAP, true);
         }
         Do::Jump | Do::Thrust | Do::Confirm => key_image(g, icons.space.clone(), 58.0, false),
+        Do::Menu | Do::Drop => key_letter(g, "E"),
         Do::Reshape => key_letter(g, "R"),
-        Do::Split | Do::Drop => key_letter(g, "S"),
+        Do::Split => key_letter(g, "S"),
         Do::Merge => key_letter(g, "M"),
         Do::Switch => key_image(g, icons.tab.clone(), 40.0, false),
-        Do::Wait => key_letter(g, "W"),
+        Do::Sleep => key_letter(g, "Z"),
         Do::Rays => key_letter(g, "F"),
         Do::Cancel => key_letter(g, "Esc"),
     }
@@ -329,13 +347,13 @@ fn gamepad_glyph(g: &mut ChildSpawnerCommands, icons: &ControlIcons, d: Do) {
     let img = match d {
         Do::Move | Do::Choose => icons.dpad.clone(),
         Do::Jump | Do::Thrust | Do::Confirm => icons.face[0].clone(),
-        Do::Merge => icons.face[1].clone(),
-        Do::Reshape => icons.face[2].clone(),
-        Do::Split | Do::Drop => icons.face[3].clone(),
-        Do::Wait => icons.shoulder[0].clone(),
-        Do::Switch => icons.shoulder[1].clone(),
-        Do::Rays => icons.shoulder[2].clone(),
-        Do::Cancel => icons.select.clone(),
+        // Shape, split, join and sleep are in the menu on a gamepad.
+        Do::Menu | Do::Drop | Do::Reshape | Do::Split | Do::Merge | Do::Sleep => {
+            icons.face[2].clone()
+        }
+        Do::Cancel => icons.face[1].clone(),
+        Do::Switch => icons.face[3].clone(),
+        Do::Rays => icons.trigger.clone(),
     };
     g.spawn((
         ImageNode::new(img),
@@ -529,10 +547,34 @@ fn paint_action(d: Do) -> Canvas {
             cv.piece(v(42.0, 40.0), 1, 1, 18.0, 2);
             cv.arc_arrow(INK, v(32.0, 42.0), 20.0, -2.75, -0.75, 3.0, 11.0);
         }
-        Do::Wait => {
-            cv.piece(v(4.0, 34.0), 1, 1, 22.0, 1);
-            cv.fill(INK, |p| rbox(p, v(42.0, 41.0), v(3.5, 15.0), 3.0));
-            cv.fill(INK, |p| rbox(p, v(55.0, 41.0), v(3.5, 15.0), 3.0));
+        Do::Menu => {
+            // A block thinking "what shall I do?": a bubble with three dots.
+            cv.piece(v(4.0, 38.0), 1, 1, 22.0, 1);
+            cv.fill(INK, |p| rbox(p, v(40.0, 18.0), v(21.0, 13.0), 8.0));
+            cv.fill(INK, |p| {
+                triangle(p, v(24.0, 26.0), v(34.0, 29.0), v(22.0, 38.0))
+            });
+            for x in [29.0, 40.0, 51.0] {
+                cv.fill(Color::WHITE, |p| circle(p, v(x, 18.0), 3.5));
+            }
+        }
+        Do::Sleep => {
+            // A block with its eyes shut, and Zs floating up.
+            cv.piece(v(4.0, 34.0), 1, 1, 26.0, 1);
+            for x in [11.0, 23.0] {
+                cv.fill(INK, |p| segment(p, v(x - 3.0, 44.0), v(x + 3.0, 44.0), 1.5));
+            }
+            let zed = |cv: &mut Canvas, at: Vec2, s: f32, w: f32| {
+                let (a, b) = (at, at + v(s, 0.0));
+                let (c, d) = (at + v(0.0, s), at + v(s, s));
+                cv.fill(INK, |p| {
+                    segment(p, a, b, w)
+                        .min(segment(p, b, c, w))
+                        .min(segment(p, c, d, w))
+                });
+            };
+            zed(&mut cv, v(36.0, 22.0), 12.0, 2.5);
+            zed(&mut cv, v(48.0, 5.0), 9.0, 2.0);
         }
         Do::Rays => {
             cv.piece(v(20.0, 6.0), 1, 1, 24.0, 1);
@@ -675,16 +717,6 @@ fn paint_shoulder(which: usize) -> Canvas {
     cv
 }
 
-/// The two small middle buttons, with the left (back / select) lit.
-fn paint_select() -> Canvas {
-    let mut cv = Canvas::new(64, 64);
-    cv.fill(INK, |p| rbox(p, v(20.0, 32.0), v(10.0, 6.0), 6.0));
-    cv.fill(FAINT, |p| {
-        rbox(p, v(44.0, 32.0), v(10.0, 6.0), 6.0).abs() - 1.5
-    });
-    cv
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -701,7 +733,14 @@ mod tests {
 
     #[test]
     fn every_action_has_a_picture() {
-        for d in [Do::Move, Do::Split, Do::Rays, Do::Confirm] {
+        for d in [
+            Do::Move,
+            Do::Split,
+            Do::Menu,
+            Do::Sleep,
+            Do::Rays,
+            Do::Confirm,
+        ] {
             let cv = paint_action(d);
             assert!(cv.px.iter().any(|p| p[3] > 0.9), "{d:?} is blank");
         }
