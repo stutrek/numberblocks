@@ -38,7 +38,8 @@ pub fn spawn_actions_menu(mut commands: Commands) {
         ActionsModal,
         Node {
             position_type: PositionType::Absolute,
-            width: percent(100),
+            left: px(0),
+            right: px(crate::ui::toolbar::TOOLBAR_W),
             top: px(92),
             justify_content: JustifyContent::Center,
             display: Display::None,

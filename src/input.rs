@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::ui::touch::{TouchButtons, TouchUi};
+use crate::ui::toolbar::{self, ButtonLayout, TouchUi};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -116,7 +116,7 @@ pub fn gather_input(
     mouse: Res<ButtonInput<MouseButton>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut touch_ui: ResMut<TouchUi>,
-    buttons: Res<TouchButtons>,
+    buttons: ButtonLayout,
     menu: Res<crate::ui::menu::MenuOpen>,
     mut actions: ResMut<Actions>,
 ) {
@@ -155,31 +155,28 @@ pub fn gather_input(
         }
     }
 
-    // Touch: the first touch turns the on-screen buttons on. With them on,
-    // the mouse acts as a finger too, which helps when testing on desktop.
+    // Touches and the mouse press the toolbar buttons. The first touch
+    // hides the key badges on them.
     if touches.iter().next().is_some() {
         touch_ui.enabled = true;
     }
     if keys.just_pressed(KeyCode::F1) {
         touch_ui.enabled = !touch_ui.enabled;
     }
-    if touch_ui.enabled {
-        let size = Vec2::new(window.width(), window.height());
-        let mut points: Vec<(Vec2, bool)> = touches
-            .iter()
-            .map(|t| (t.position(), touches.just_pressed(t.id())))
-            .collect();
-        if mouse.pressed(MouseButton::Left)
-            && let Some(p) = window.cursor_position()
-        {
-            points.push((p, mouse.just_pressed(MouseButton::Left)));
-        }
-        for (p, just) in points {
-            if let Some(a) = buttons.hit(p, size) {
-                held.insert(a);
-                if just {
-                    pressed.insert(a);
-                }
+    let mut points: Vec<(Vec2, bool)> = touches
+        .iter()
+        .map(|t| (t.position(), touches.just_pressed(t.id())))
+        .collect();
+    if mouse.pressed(MouseButton::Left)
+        && let Some(p) = window.cursor_position()
+    {
+        points.push((p, mouse.just_pressed(MouseButton::Left)));
+    }
+    for (p, just) in points {
+        if let Some(a) = toolbar::hit(&buttons, p) {
+            held.insert(a);
+            if just {
+                pressed.insert(a);
             }
         }
     }

@@ -63,10 +63,9 @@ fn main() {
         .insert_resource(game)
         .insert_resource(progress::Progress::load())
         .init_resource::<input::Actions>()
-        .insert_resource(ui::touch::TouchUi {
+        .insert_resource(ui::toolbar::TouchUi {
             enabled: std::env::var("NB_TOUCH").is_ok(),
         })
-        .init_resource::<ui::touch::TouchButtons>()
         .init_resource::<piece::follow::Trail>()
         .init_resource::<sound::Sfx>()
         .init_resource::<fx::Fx>()
@@ -79,9 +78,13 @@ fn main() {
                 render::setup_art,
                 sound::setup_sounds,
                 camera::spawn_camera,
-                (ui::hud::spawn_hud, ui::tip::spawn_tip).chain(),
-                ui::touch::spawn_touch_ui,
-                ui::controls::spawn_controls,
+                (
+                    ui::toolbar::spawn_toolbar,
+                    ui::hud::spawn_hud,
+                    ui::tip::spawn_tip,
+                )
+                    .chain(),
+                ui::controls::paint_control_icons,
                 ui::menu::spawn_menu,
                 ui::split::spawn_split_modal,
                 ui::actions_menu::spawn_actions_menu,
@@ -185,8 +188,7 @@ fn main() {
                     sound::play_sounds,
                     fx::show_says,
                     mechanisms::show_doors,
-                    ui::touch::update_touch_ui,
-                    ui::controls::update_controls,
+                    ui::toolbar::update_toolbar,
                     ui::tip::update_tip,
                     ui::hud::update_goal,
                 ),

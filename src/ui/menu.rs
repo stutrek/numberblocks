@@ -1,7 +1,7 @@
 //! The level picker: a tab for each world, and big buttons for the levels in
 //! the world being shown, each with a picture of the level, framed in its
 //! kind's colour and ticked once it's done. Open at the start, and
-//! again with Escape or the MENU button.
+//! again with Escape or the MENU button on the toolbar.
 //!
 //! Worlds after the first two open once the world before is finished (its
 //! last level is done).
@@ -207,27 +207,6 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
         .observe(scroll::on_drag)
         .observe(scroll::on_drag_end);
     });
-
-    // A small MENU button in the top-right corner, always available.
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(10),
-                right: px(10),
-                padding: UiRect::axes(px(14), px(8)),
-                border_radius: BorderRadius::all(px(10)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.6)),
-            GlobalZIndex(15),
-            children![(
-                Text::new("MENU"),
-                TextFont::from_font_size(18.0),
-                TextColor(INK)
-            )],
-        ))
-        .observe(|_: On<PointerClick>, mut menu: ResMut<MenuOpen>| menu.0 = true);
 }
 
 /// How far Up and Down scroll the level grid.

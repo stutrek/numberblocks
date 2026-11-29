@@ -76,7 +76,8 @@ pub fn spawn_split_modal(mut commands: Commands) {
         SplitModal,
         Node {
             position_type: PositionType::Absolute,
-            width: percent(100),
+            left: px(0),
+            right: px(crate::ui::toolbar::TOOLBAR_W),
             top: px(92),
             justify_content: JustifyContent::Center,
             display: Display::None,

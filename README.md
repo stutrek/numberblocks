@@ -10,7 +10,7 @@ Levels are grouped into **worlds**, each a tab on the level menu (← → or the
 
 - **Number Meadow:** make the number. Count up, build a staircase of numbers (walk into each step as its number, 1 then 2 then 3, and the room changes each round), leave blocks behind, split to send one piece over a wall and the other under it, and make 10 to blast off.
 
-A level can have a **goal number**, shown in the top-right corner as a numeral and a stack of its blocks. The corner box turns green while you are that number. A goal flag ("5" on a sign over it) only finishes the level if you arrive as exactly that number. A land level with a launch pad finishes when you blast off from it.
+A level can have a **goal number**, shown in the toolbar as a numeral and a stack of its blocks. The goal box turns green while you are that number. A goal flag ("5" on a sign over it) only finishes the level if you arrive as exactly that number. A land level with a launch pad finishes when you blast off from it.
 
 Two pieces are built but not yet used in a world: **x2 blocks** double whoever takes them ("4 x 2 = 8"), and **balance pans** (orange plates that share a gate) open it only while every pan holds the same weight. Each pan shows its weight below it, and the heavier side dips.
 
@@ -39,11 +39,11 @@ The **actions menu** shows a card for each thing the piece you control can do: *
 
 The piece you control has a glowing outline. Followers that land on a weight plate they're heavy enough to press fall asleep on it, holding the gate open; switch to one to wake it.
 
-A picture guide in the bottom-left corner shows the controls you can use right now, as keys or gamepad buttons (whichever you used last) next to a picture of each action. It hides while the touch buttons are showing.
+A toolbar runs down the right edge, shaped like a hockey stick. The strip holds MENU, the level's name and hint, the goal, the block count, and buttons for what you can do right now (the actions menu, Switch, Rays). The ray power meter is a ring round the Rays button. At the bottom a foot sticks out to the left with the big Left, Right and Jump buttons. Every button works by touch or mouse, and lights up while its key is held; until the first touch, each wears a small badge with its key or gamepad button (whichever you used last). The camera frames the open area left of the toolbar, so it never covers the player.
 
 Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Jump, or tap it.
 
-The touch buttons appear on the first touch. They are all on the right: the arrows in the corner, Jump above them, and beside them the big actions button, with Switch and Rays above it. Press F1 to toggle them on desktop, where the mouse then acts as a finger.
+Touches are hit-tested by hand so several fingers work at once (run and jump together). The first touch hides the key badges; F1 toggles them.
 
 ## Run it
 
@@ -95,6 +95,6 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |
 | `src/level/` | LDtk loading and spawning |
 | `src/render/` | Number colours, piece and rocket drawing, level art |
-| `src/ui/` | HUD, touch buttons, level menu, split chooser |
+| `src/ui/` | HUD, toolbar and its buttons, level menu, split chooser |
 | `src/sound.rs`, `src/fx.rs` | Synthesised sound effects, particle bursts |
 | `src/progress.rs` | Saving which levels are done |

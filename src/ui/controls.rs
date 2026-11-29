@@ -1,34 +1,21 @@
-//! A small picture guide to the controls, in the bottom-left corner: for
-//! each thing you can do right now, the key or gamepad button and a little
-//! picture of the action. No words, so it works before kids can read.
-//!
-//! The pictures are painted into images at startup (the game ships no image
-//! files), and the guide follows whichever device was used last. It hides
-//! while the touch buttons are showing, since those are the guide then; the
-//! touch buttons wear the same pictures (see `ControlIcons::for_touch`).
+//! The pictures for the controls, painted into images at startup (the game
+//! ships no image files): a little picture of each action, and the keys and
+//! gamepad buttons. No words, so they work before kids can read. The toolbar
+//! (see `ui::toolbar`) wears them on its buttons.
 
 use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-use crate::game::{Game, Phase};
 use crate::input::Action;
-use crate::level::LevelKind;
-use crate::piece::actions::{MenuItem, menu_items};
-use crate::piece::{Leader, Piece};
+use crate::piece::actions::MenuItem;
 use crate::render::block_style;
-use crate::rocket::Rocket;
-use crate::ui::menu::MenuOpen;
-use crate::ui::touch::TouchUi;
 
 pub(crate) const INK: Color = Color::srgb(0.12, 0.12, 0.2);
-const ICON: f32 = 30.0;
-const CAP: f32 = 28.0;
 
-/// Something the guide can show a picture of.
+/// Something there is a picture of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Do {
-    Move,
     Jump,
     Reshape,
     Split,
@@ -40,36 +27,21 @@ enum Do {
     Rays,
     Thrust,
     Drop,
-    Choose,
     Confirm,
     Cancel,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-enum Device {
-    #[default]
-    Keyboard,
-    Gamepad,
-}
-
-/// What the guide currently shows; it is rebuilt when this changes.
-#[derive(Clone, PartialEq, Debug, Default)]
-struct Shown {
-    device: Device,
-    rows: Vec<Do>,
 }
 
 #[derive(Resource)]
 pub struct ControlIcons {
     actions: Vec<(Do, Handle<Image>)>,
-    arrow: Handle<Image>,
-    space: Handle<Image>,
-    tab: Handle<Image>,
-    dpad: Handle<Image>,
+    pub arrow: Handle<Image>,
+    pub space: Handle<Image>,
+    pub tab: Handle<Image>,
+    pub dpad: Handle<Image>,
     /// Face buttons by position: bottom, right, left, top.
-    face: [Handle<Image>; 4],
+    pub face: [Handle<Image>; 4],
     /// The right trigger.
-    trigger: Handle<Image>,
+    pub trigger: Handle<Image>,
 }
 
 impl ControlIcons {
@@ -94,7 +66,7 @@ impl ControlIcons {
     }
 }
 
-/// What the touch buttons do right now, which changes their pictures.
+/// What the toolbar buttons do right now, which changes their pictures.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum TouchMode {
     #[default]
@@ -106,7 +78,7 @@ pub enum TouchMode {
 }
 
 impl ControlIcons {
-    /// The picture for a touch button, and whether to mirror it.
+    /// The picture for a toolbar button, and whether to mirror it.
     pub fn for_touch(&self, a: Action, mode: TouchMode) -> (Handle<Image>, bool) {
         use TouchMode::*;
         let d = match (a, mode) {
@@ -132,16 +104,9 @@ impl ControlIcons {
     }
 }
 
-#[derive(Component, Default)]
-pub struct ControlsRoot {
-    shown: Option<Shown>,
-    device: Device,
-}
-
-pub fn spawn_controls(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
+pub fn paint_control_icons(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
     let mut add = |c: Canvas| images.add(c.into_image());
     let all = [
-        Do::Move,
         Do::Jump,
         Do::Reshape,
         Do::Split,
@@ -152,7 +117,6 @@ pub fn spawn_controls(mut commands: Commands, mut images: ResMut<Assets<Image>>)
         Do::Rays,
         Do::Thrust,
         Do::Drop,
-        Do::Choose,
         Do::Confirm,
         Do::Cancel,
     ];
@@ -167,202 +131,6 @@ pub fn spawn_controls(mut commands: Commands, mut images: ResMut<Assets<Image>>)
         trigger: add(paint_shoulder(2)),
     };
     commands.insert_resource(icons);
-    commands.spawn((
-        ControlsRoot::default(),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(12),
-            bottom: px(12),
-            flex_direction: FlexDirection::Column,
-            row_gap: px(4),
-            padding: UiRect::all(px(6)),
-            border_radius: BorderRadius::all(px(10)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.55)),
-        Visibility::Hidden,
-        GlobalZIndex(5),
-    ));
-}
-
-pub fn update_controls(
-    mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
-    gamepads: Query<&Gamepad>,
-    game: Res<Game>,
-    menu: Res<MenuOpen>,
-    touch: Res<TouchUi>,
-    icons: Res<ControlIcons>,
-    pieces: Query<(&Piece, Has<Leader>, Has<Rocket>)>,
-    root: Single<(Entity, &mut ControlsRoot, &mut Visibility)>,
-) {
-    let (root_e, mut root, mut vis) = root.into_inner();
-
-    // Follow the device that was used last.
-    if keys.get_just_pressed().next().is_some() {
-        root.device = Device::Keyboard;
-    }
-    if gamepads
-        .iter()
-        .any(|p| p.get_just_pressed().next().is_some() || p.left_stick().x.abs() > 0.4)
-    {
-        root.device = Device::Gamepad;
-    }
-
-    let visible = !menu.0 && !touch.enabled;
-    let want = if visible {
-        *vis = Visibility::Inherited;
-        Shown {
-            device: root.device,
-            rows: rows_for(&game, &pieces),
-        }
-    } else {
-        *vis = Visibility::Hidden;
-        return;
-    };
-    if root.shown.as_ref() == Some(&want) {
-        return;
-    }
-    commands.entity(root_e).despawn_children();
-    commands.entity(root_e).with_children(|c| {
-        for &d in &want.rows {
-            c.spawn(Node {
-                flex_direction: FlexDirection::Row,
-                align_items: AlignItems::Center,
-                column_gap: px(6),
-                ..default()
-            })
-            .with_children(|row| {
-                row.spawn(Node {
-                    width: px(62),
-                    flex_direction: FlexDirection::Row,
-                    justify_content: JustifyContent::FlexEnd,
-                    column_gap: px(3),
-                    ..default()
-                })
-                .with_children(|g| match want.device {
-                    Device::Keyboard => keyboard_glyph(g, &icons, d),
-                    Device::Gamepad => gamepad_glyph(g, &icons, d),
-                });
-                row.spawn((
-                    ImageNode::new(icons.action(d)),
-                    Node {
-                        width: px(ICON),
-                        height: px(ICON),
-                        ..default()
-                    },
-                ));
-            });
-        }
-    });
-    root.shown = Some(want);
-}
-
-/// The things you can do right now.
-fn rows_for(game: &Game, pieces: &Query<(&Piece, Has<Leader>, Has<Rocket>)>) -> Vec<Do> {
-    if game.phase == Phase::Complete {
-        return vec![Do::Confirm];
-    }
-    if game.split_select.is_some() || game.action_menu.is_some() {
-        return vec![Do::Choose, Do::Confirm, Do::Cancel];
-    }
-    let leader = pieces.iter().find(|(_, l, _)| *l);
-    if leader.is_some_and(|(_, _, rocket)| rocket) {
-        return vec![Do::Move, Do::Thrust, Do::Drop];
-    }
-    let count = pieces.iter().count();
-    let mut rows = vec![Do::Move, Do::Jump];
-    if leader.is_some_and(|(p, ..)| !menu_items(p.value, count).is_empty()) {
-        rows.push(Do::Menu);
-    }
-    if count > 1 {
-        rows.push(Do::Switch);
-    }
-    if game.level.kind == LevelKind::Rays {
-        rows.push(Do::Rays);
-    }
-    rows
-}
-
-fn keycap(g: &mut ChildSpawnerCommands, width: f32) -> Entity {
-    g.spawn((
-        Node {
-            min_width: px(width),
-            height: px(CAP),
-            padding: UiRect::horizontal(px(4)),
-            justify_content: JustifyContent::Center,
-            align_items: AlignItems::Center,
-            border: UiRect::all(px(2)),
-            border_radius: BorderRadius::all(px(6)),
-            ..default()
-        },
-        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.9)),
-        BorderColor::all(INK),
-    ))
-    .id()
-}
-
-fn key_letter(g: &mut ChildSpawnerCommands, s: &'static str) {
-    let cap = keycap(g, CAP);
-    g.commands().entity(cap).with_child((
-        Text::new(s),
-        TextFont::from_font_size(17.0),
-        TextColor(INK),
-    ));
-}
-
-fn key_image(g: &mut ChildSpawnerCommands, img: Handle<Image>, w: f32, flip: bool) {
-    let cap = keycap(g, w);
-    let mut node = ImageNode::new(img);
-    node.flip_x = flip;
-    g.commands().entity(cap).with_child((
-        node,
-        Node {
-            width: px(w - 8.0),
-            height: px(CAP - 8.0),
-            ..default()
-        },
-    ));
-}
-
-fn keyboard_glyph(g: &mut ChildSpawnerCommands, icons: &ControlIcons, d: Do) {
-    match d {
-        Do::Move | Do::Choose => {
-            key_image(g, icons.arrow.clone(), CAP, false);
-            key_image(g, icons.arrow.clone(), CAP, true);
-        }
-        Do::Jump | Do::Thrust | Do::Confirm => key_image(g, icons.space.clone(), 58.0, false),
-        Do::Menu | Do::Drop => key_letter(g, "E"),
-        Do::Reshape => key_letter(g, "R"),
-        Do::Split => key_letter(g, "S"),
-        Do::Merge => key_letter(g, "M"),
-        Do::Switch => key_image(g, icons.tab.clone(), 40.0, false),
-        Do::Sleep => key_letter(g, "Z"),
-        Do::Rays => key_letter(g, "F"),
-        Do::Cancel => key_letter(g, "Esc"),
-    }
-}
-
-fn gamepad_glyph(g: &mut ChildSpawnerCommands, icons: &ControlIcons, d: Do) {
-    let img = match d {
-        Do::Move | Do::Choose => icons.dpad.clone(),
-        Do::Jump | Do::Thrust | Do::Confirm => icons.face[0].clone(),
-        // Shape, split, join and sleep are in the menu on a gamepad.
-        Do::Menu | Do::Drop | Do::Reshape | Do::Split | Do::Merge | Do::Sleep => {
-            icons.face[2].clone()
-        }
-        Do::Cancel => icons.face[1].clone(),
-        Do::Switch => icons.face[3].clone(),
-        Do::Rays => icons.trigger.clone(),
-    };
-    g.spawn((
-        ImageNode::new(img),
-        Node {
-            width: px(CAP + 2.0),
-            height: px(CAP + 2.0),
-            ..default()
-        },
-    ));
 }
 
 // ---------------------------------------------------------------------------
@@ -533,15 +301,6 @@ pub(crate) const FAINT: Color = Color::srgba(0.12, 0.12, 0.2, 0.3);
 fn paint_action(d: Do) -> Canvas {
     let mut cv = Canvas::new(64, 64);
     match d {
-        Do::Move => {
-            cv.piece(v(21.0, 21.0), 1, 1, 22.0, 1);
-            cv.fill(INK, |p| {
-                triangle(p, v(3.0, 32.0), v(15.0, 22.0), v(15.0, 42.0))
-            });
-            cv.fill(INK, |p| {
-                triangle(p, v(61.0, 32.0), v(49.0, 22.0), v(49.0, 42.0))
-            });
-        }
         Do::Jump => {
             cv.piece(v(22.0, 38.0), 1, 1, 20.0, 1);
             cv.arrow(INK, v(32.0, 33.0), v(32.0, 3.0), 6.0, 13.0);
@@ -620,16 +379,6 @@ fn paint_action(d: Do) -> Canvas {
         Do::Drop => {
             cv.piece(v(22.0, 3.0), 1, 1, 20.0, 1);
             cv.arrow(INK, v(32.0, 29.0), v(32.0, 61.0), 6.0, 13.0);
-        }
-        Do::Choose => {
-            cv.piece(v(17.0, 23.0), 1, 1, 14.0, 1);
-            cv.piece(v(33.0, 23.0), 1, 1, 14.0, 2);
-            cv.fill(INK, |p| {
-                triangle(p, v(2.0, 30.0), v(13.0, 21.0), v(13.0, 39.0))
-            });
-            cv.fill(INK, |p| {
-                triangle(p, v(62.0, 30.0), v(51.0, 21.0), v(51.0, 39.0))
-            });
         }
         Do::Confirm => {
             cv.fill(OK, |p| {
@@ -755,7 +504,7 @@ mod tests {
     #[test]
     fn every_action_has_a_picture() {
         for d in [
-            Do::Move,
+            Do::Jump,
             Do::Split,
             Do::Menu,
             Do::Sleep,

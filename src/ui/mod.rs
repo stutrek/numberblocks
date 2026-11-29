@@ -6,4 +6,4 @@ pub mod preview;
 pub mod scroll;
 pub mod split;
 pub mod tip;
-pub mod touch;
+pub mod toolbar;
