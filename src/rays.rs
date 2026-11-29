@@ -9,7 +9,7 @@ use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE};
 use crate::piece::shape::{Shape, ray_shape};
-use crate::piece::{Body, Piece, Riding, bottom_center, place_near};
+use crate::piece::{Body, Leader, Piece, Riding, bottom_center, place_near};
 use crate::render::{INK, ray_color};
 use crate::rocket::Rocket;
 
@@ -169,15 +169,24 @@ pub fn animate_rays(
     }
 }
 
-/// Get on and off ray tracks.
+/// Get on and off ray tracks. Only the leader gets on rays by itself. When
+/// it does, followers that fit that ray may follow it on, and the rest wait
+/// where they are.
 pub fn ride_rays(
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     rays: Query<(Entity, &Ray)>,
-    mut pieces: Query<(&mut Piece, &mut Body), Without<Rocket>>,
+    mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Leader>), Without<Rocket>>,
 ) {
-    for (mut piece, mut body) in &mut pieces {
+    // The leader first, so followers learn this tick which ray it took.
+    let mut order: Vec<(Entity, bool)> = pieces.iter().map(|(e, .., l)| (e, l)).collect();
+    order.sort_by_key(|o| !o.1);
+    let mut leader_took: Option<Entity> = None;
+    for (e, leader) in order {
+        let Ok((_, mut piece, mut body, _)) = pieces.get_mut(e) else {
+            continue;
+        };
         if let Some(Riding { ray: re, .. }) = piece.riding {
             let still_on = rays
                 .get(re)
@@ -209,13 +218,18 @@ pub fn ride_rays(
             );
             res.hit_x || res.hit_up || res.hit_down
         };
-        let Some((re, ray)) = rays
-            .iter()
-            .find(|(_, r)| r.holds(&body.rect) && !blocked(r))
-        else {
+        let Some((re, ray)) = rays.iter().find(|(re, r)| {
+            (leader || piece.ray_pass == Some(*re)) && r.holds(&body.rect) && !blocked(r)
+        }) else {
             continue;
         };
         let Some(shape) = ray.shape_for(piece.value) else {
+            if !leader {
+                // Changed number since the leader got on: wait here instead.
+                piece.ray_pass = None;
+                piece.parked = true;
+                continue;
+            }
             let (way, part) = if ray.vertical() {
                 ("columns", "wide")
             } else {
@@ -249,9 +263,59 @@ pub fn ride_rays(
             k: ray.k,
             vertical: ray.vertical(),
         });
+        piece.ray_pass = None;
+        if leader {
+            leader_took = Some(re);
+        }
         sfx.play(crate::sound::Sound::RayOn);
         fx.add(crate::fx::Burst::sparkle(rect.center(), ray_color(ray.k)));
     }
+
+    // The leader got on a ray: followers that fit it come along, and the
+    // ones that don't wait where they are, so they don't walk off after it.
+    let Some((re, ray)) = leader_took.and_then(|re| rays.get(re).ok()) else {
+        return;
+    };
+    let mut waiting = Vec::new();
+    for (_, mut piece, _, leader) in &mut pieces {
+        if leader || piece.parked || piece.riding.is_some_and(|r| r.ray == re) {
+            continue;
+        }
+        if ray.shape_for(piece.value).is_some() {
+            piece.ray_pass = Some(re);
+        } else {
+            piece.ray_pass = None;
+            piece.parked = true;
+            piece.wobble = 0.3;
+            waiting.push(piece.value);
+        }
+    }
+    if !waiting.is_empty() {
+        waiting.sort_unstable();
+        game.toast(wait_message(&waiting, ray.k, ray.vertical()));
+    }
+}
+
+/// Why some followers stay behind when the leader gets on a k-ray.
+fn wait_message(values: &[u32], k: u32, vertical: bool) -> String {
+    let (way, part) = if vertical {
+        ("columns", "wide")
+    } else {
+        ("rows", "tall")
+    };
+    let who = match values {
+        [v] => format!("{v} waits here"),
+        [rest @ .., last] => {
+            let rest: Vec<String> = rest.iter().map(u32::to_string).collect();
+            format!("{} and {last} wait here", rest.join(", "))
+        }
+        [] => String::new(),
+    };
+    let cant = match values {
+        [v] => format!("{v} can't be {k} {part}"),
+        _ => format!("they can't be {k} {part}"),
+    };
+    format!("{who}: a {k}-ray needs {k} {way}, and {cant}.")
 }
 
 #[cfg(test)]
@@ -280,6 +344,18 @@ mod tests {
         let r = ray(3, Vec2::X);
         assert_eq!(r.shape_for(6), Some(Shape::new(2, 3)));
         assert_eq!(r.shape_for(4), None);
+    }
+
+    #[test]
+    fn wait_message_names_who_waits() {
+        assert_eq!(
+            wait_message(&[3], 2, true),
+            "3 waits here: a 2-ray needs 2 columns, and 3 can't be 2 wide."
+        );
+        assert_eq!(
+            wait_message(&[1, 3, 5], 2, false),
+            "1, 3 and 5 wait here: a 2-ray needs 2 rows, and they can't be 2 tall."
+        );
     }
 
     #[test]

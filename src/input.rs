@@ -56,6 +56,11 @@ impl Actions {
         self.pressed = pressed.iter().copied().collect();
     }
 
+    /// Press an action from on-screen UI (a tapped or clicked button).
+    pub fn press(&mut self, a: Action) {
+        self.pressed.insert(a);
+    }
+
     pub fn clear_presses(&mut self) {
         self.pressed.clear();
     }

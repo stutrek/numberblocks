@@ -17,16 +17,9 @@ pub struct TouchUi {
 }
 
 #[derive(Clone, Copy)]
-enum Corner {
-    BottomLeft,
-    BottomRight,
-}
-
-#[derive(Clone, Copy)]
 pub struct TouchButton {
     action: Action,
-    corner: Corner,
-    /// Distance from the corner's side edge, then from the bottom, in logical px.
+    /// Distance from the right edge, then from the bottom, in logical px.
     offset: Vec2,
     size: f32,
 }
@@ -35,25 +28,25 @@ pub struct TouchButton {
 pub struct TouchButtons(Vec<TouchButton>);
 
 impl Default for TouchButtons {
+    /// Everything sits in the bottom-right, in reach of one hand: the arrows
+    /// in the corner with Jump above them, and the other actions beside.
     fn default() -> Self {
         use Action::*;
-        use Corner::*;
-        let b = |action, corner, x, y, size| TouchButton {
+        let b = |action, x, y, size| TouchButton {
             action,
-            corner,
             offset: Vec2::new(x, y),
             size,
         };
         Self(vec![
-            b(Left, BottomLeft, 20.0, 20.0, 120.0),
-            b(Right, BottomLeft, 160.0, 20.0, 120.0),
-            b(Jump, BottomRight, 20.0, 20.0, 130.0),
-            b(Reshape, BottomRight, 170.0, 20.0, 95.0),
-            b(Merge, BottomRight, 285.0, 20.0, 95.0),
-            b(Split, BottomRight, 170.0, 135.0, 95.0),
-            b(Switch, BottomRight, 285.0, 135.0, 95.0),
-            b(Wait, BottomRight, 20.0, 170.0, 95.0),
-            b(Rays, BottomLeft, 90.0, 160.0, 95.0),
+            b(Right, 20.0, 20.0, 120.0),
+            b(Left, 160.0, 20.0, 120.0),
+            b(Jump, 85.0, 160.0, 130.0),
+            b(Reshape, 300.0, 20.0, 95.0),
+            b(Merge, 410.0, 20.0, 95.0),
+            b(Split, 300.0, 135.0, 95.0),
+            b(Switch, 410.0, 135.0, 95.0),
+            b(Wait, 300.0, 250.0, 95.0),
+            b(Rays, 410.0, 250.0, 95.0),
         ])
     }
 }
@@ -64,10 +57,7 @@ impl TouchButtons {
         // A little slack around each button so near-misses still count.
         const SLACK: f32 = 8.0;
         self.0.iter().find_map(|b| {
-            let left = match b.corner {
-                Corner::BottomLeft => b.offset.x,
-                Corner::BottomRight => window.x - b.offset.x - b.size,
-            };
+            let left = window.x - b.offset.x - b.size;
             let top = window.y - b.offset.y - b.size;
             let inside = p.x >= left - SLACK
                 && p.x <= left + b.size + SLACK
@@ -103,8 +93,9 @@ pub fn spawn_touch_ui(mut commands: Commands, buttons: Res<TouchButtons>) {
         ))
         .id();
     for b in &buttons.0 {
-        let mut node = Node {
+        let node = Node {
             position_type: PositionType::Absolute,
+            right: px(b.offset.x),
             bottom: px(b.offset.y),
             width: px(b.size),
             height: px(b.size),
@@ -114,10 +105,6 @@ pub fn spawn_touch_ui(mut commands: Commands, buttons: Res<TouchButtons>) {
             border: UiRect::all(px(3)),
             ..default()
         };
-        match b.corner {
-            Corner::BottomLeft => node.left = px(b.offset.x),
-            Corner::BottomRight => node.right = px(b.offset.x),
-        }
         let icon = b.size * 0.62;
         commands.entity(root).with_child((
             TouchButtonNode(b.action),

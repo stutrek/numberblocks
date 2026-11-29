@@ -11,7 +11,7 @@ There are three kinds of level:
 - **Land:** walk, jump, collect blocks, **reshape** (6 can be 1×6, 2×3, 3×2 or 6×1), **split** into pieces that follow you, and use weight plates and gates. **Number doors** only let in one number ("= 5") or a times table ("2s club": 2, 4, 6…). **Octonaughty** (a magenta 8) blocks the way until you come near, then splits into four Terrible Twos that run at you: jump over them, or one grabs 2 blocks.
 
 Every time your number changes, the sum floats up: "4 + 3 = 7" when you collect, "2 x 3 = 6" when you reshape, "7 = 4 + 3" when you split, "5 - 1 = 4" when you're hit.
-- **Rays:** a *k*-ray is *k* strands side by side, one block apart. A vertical *k*-ray carries pieces with *k* columns, and a horizontal *k*-ray carries pieces with *k* rows, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
+- **Rays:** a *k*-ray is *k* strands side by side, one block apart. A vertical *k*-ray carries pieces with *k* columns, and a horizontal *k*-ray carries pieces with *k* rows, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Only the piece you control gets on rays by itself: followers that fit the ray it took come along, and the ones that don't wait where they are. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
 - **Rocket:** make 10, stand on the launch pad and jump to count down and blast off. Fly to each planet as exactly its number. Extra blocks ride along as boosters; drop one with Split.
 
 Finishing a level marks it **Done!** on the level menu, and **All blocks!** if you collected every block placed in it. Progress is saved in `~/.numberblocks-progress` on desktop and in browser storage on the web.
@@ -31,7 +31,9 @@ Finishing a level marks it **Done!** on the level menu, and **All blocks!** if y
 
 A picture guide in the bottom-left corner shows the controls you can use right now, as keys or gamepad buttons (whichever you used last) next to a picture of each action. It hides while the touch buttons are showing.
 
-The touch buttons appear on the first touch. Press F1 to toggle them on desktop, where the mouse then acts as a finger.
+Splitting opens a chooser showing every way to split in two, drawn as the two pieces it makes: pick one with the arrows and Split or Jump, or tap it.
+
+The touch buttons appear on the first touch. They are all on the right: the arrows in the corner, Jump above them, and the other actions beside them. Press F1 to toggle them on desktop, where the mouse then acts as a finger.
 
 ## Run it
 
@@ -82,6 +84,6 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |
 | `src/level/` | LDtk loading and spawning |
 | `src/render/` | Number colours, piece and rocket drawing, level art |
-| `src/ui/` | HUD, touch buttons, level menu |
+| `src/ui/` | HUD, touch buttons, level menu, split chooser |
 | `src/sound.rs`, `src/fx.rs` | Synthesised sound effects, particle bursts |
 | `src/progress.rs` | Saving which levels are done |

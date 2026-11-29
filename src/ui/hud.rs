@@ -1,4 +1,4 @@
-//! On-screen text: level name and hint, pieces, split chooser, level complete.
+//! On-screen text: level name and hint, pieces, toasts, level complete.
 
 use bevy::prelude::*;
 
@@ -143,17 +143,8 @@ pub fn update_hud(
             format!("You finished every level!\n{found}Press Jump to play again")
         }
         (Phase::Complete, _) => format!("Level complete!\n{found}Press Jump for the next one"),
-        (_, Some(k)) => {
-            let value = list
-                .iter()
-                .find(|(_, l)| *l)
-                .map(|(p, _)| p.value)
-                .unwrap_or(0);
-            format!(
-                "Split off {k}, keep {}\n< > to choose, Split or Jump to do it",
-                value.saturating_sub(k)
-            )
-        }
+        // The split chooser shows itself (see `ui::split`).
+        (_, Some(_)) => String::new(),
         _ => match (countdown.iter().next(), &game.toast) {
             (Some(c), _) => format!("{}...", c.n),
             (None, Some((toast, _))) => toast.clone(),

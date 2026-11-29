@@ -111,6 +111,11 @@ pub fn leader_control(
             sfx.play(if split_ok { Sound::Split } else { Sound::Nope });
             if split_ok {
                 fx.say(top(&pieces), crate::numbers::split(value - k, k));
+            } else {
+                game.toast(format!(
+                    "There's no room here to split {value} into {} + {k}.",
+                    value - k
+                ));
             }
         } else {
             game.split_select = Some(k);
@@ -386,10 +391,12 @@ fn switch_to_next(
 
     if let Ok((_, mut p, _, mut intent)) = pieces.get_mut(leader) {
         p.parked = park;
+        p.ray_pass = None;
         *intent = Intent::default();
     }
     if let Ok((_, mut p, body, _)) = pieces.get_mut(next) {
         p.parked = false;
+        p.ray_pass = None;
         trail.reset(bottom_center(&body.rect));
     }
     commands.entity(leader).remove::<Leader>();

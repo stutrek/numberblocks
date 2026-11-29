@@ -38,6 +38,9 @@ pub struct Piece {
     pub riding: Option<Riding>,
     /// Seconds before a ray can be ridden again after leaving one.
     pub ray_cooldown: f32,
+    /// For a follower: the ray the leader took, which it may follow onto.
+    /// Followers never get on any other ray.
+    pub ray_pass: Option<Entity>,
     /// Seconds of own-ray flight left; refills on the ground.
     pub ray_energy: f32,
     /// Which jets are showing this tick (for drawing).
@@ -84,6 +87,7 @@ impl Piece {
             wobble: 0.0,
             riding: None,
             ray_cooldown: 0.0,
+            ray_pass: None,
             ray_energy: RAY_ENERGY,
             jets: Jets::default(),
         }
