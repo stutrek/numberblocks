@@ -109,9 +109,30 @@ pub fn ray_shape(k: u32, vertical: bool, value: u32) -> Option<Shape> {
     })
 }
 
+/// The shape for racing: low and long like a car, as square as it can be
+/// while no taller than `max_rows` and no taller than it is wide
+/// (12 → 4×3, 7 → 7×1, 100 with 5 rows → 20×5).
+pub fn race_shape(value: u32, max_rows: u32) -> Shape {
+    shapes_for(value)
+        .into_iter()
+        .filter(|s| s.rows <= max_rows.max(1) && s.rows <= s.cols)
+        .max_by_key(|s| s.rows)
+        .unwrap_or(Shape::new(value, 1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn race_shapes_are_low_and_long() {
+        assert_eq!(race_shape(12, 5), Shape::new(4, 3));
+        assert_eq!(race_shape(7, 5), Shape::new(7, 1));
+        assert_eq!(race_shape(9, 5), Shape::new(3, 3));
+        assert_eq!(race_shape(100, 5), Shape::new(20, 5));
+        assert_eq!(race_shape(36, 4), Shape::new(9, 4));
+        assert_eq!(race_shape(1, 5), Shape::new(1, 1));
+    }
 
     #[test]
     fn shapes_of_six() {

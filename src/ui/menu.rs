@@ -71,6 +71,7 @@ fn kind_color(kind: LevelKind) -> Color {
         LevelKind::Land => Color::srgb(0.47, 0.74, 0.36),
         LevelKind::Rays => Color::srgb(0.97, 0.62, 0.3),
         LevelKind::Rocket => Color::srgb(0.36, 0.42, 0.78),
+        LevelKind::Race => Color::srgb(0.85, 0.3, 0.35),
     }
 }
 

@@ -85,7 +85,15 @@ pub fn update_hud(
     } else {
         format!("Blocks: {total}")
     };
-    let found = if game.hidden == 0 {
+    // A race finish sets `found` to the number you finished as, and `hidden`
+    // to the number for a gold star (see `race::run_race`).
+    let found = if game.level.kind == crate::level::LevelKind::Race {
+        match (game.hidden, game.found) {
+            (0, n) => format!("You made {n}!\n"),
+            (star, n) if n >= star => format!("You made {n}! Gold star!\n"),
+            (star, n) => format!("You made {n}. Make {star} for a gold star!\n"),
+        }
+    } else if game.hidden == 0 {
         String::new()
     } else if game.found >= game.hidden {
         format!("You found all {} blocks!\n", game.hidden)

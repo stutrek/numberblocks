@@ -51,6 +51,7 @@ pub fn spawn_tiles(c: &mut ChildSpawnerCommands, grid: &TileGrid, art: &Art, kin
         LevelKind::Land => (rgb(122, 82, 48), rgb(88, 178, 72)),
         LevelKind::Rays => (rgb(190, 96, 58), rgb(232, 150, 92)),
         LevelKind::Rocket => (rgb(110, 108, 120), rgb(170, 168, 180)),
+        LevelKind::Race => (rgb(84, 86, 96), rgb(245, 245, 240)),
     };
     if kind == LevelKind::Rocket {
         // Stars, scattered the same way every time.

@@ -32,12 +32,14 @@ const GREYS: [Color; 3] = [rgb(94, 96, 100), rgb(142, 144, 148), rgb(191, 193, 1
 pub const SKY: Color = rgb(159, 216, 245);
 pub const CANYON_SKY: Color = rgb(255, 214, 170);
 pub const SPACE: Color = rgb(14, 16, 40);
+pub const TRACK_SKY: Color = rgb(206, 238, 196);
 
 pub fn sky_for(kind: LevelKind) -> Color {
     match kind {
         LevelKind::Land => SKY,
         LevelKind::Rays => CANYON_SKY,
         LevelKind::Rocket => SPACE,
+        LevelKind::Race => TRACK_SKY,
     }
 }
 pub const INK: Color = rgb(30, 30, 50);

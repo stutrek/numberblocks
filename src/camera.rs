@@ -66,6 +66,10 @@ pub fn follow_camera(
     let Ok(body) = leader.single() else { return };
     let view = Vec2::new(view_h * aspect, view_h);
     let mut target = body.rect.center() + Vec2::new(0.0, TILE * 1.5);
+    // A racer needs to see the gates coming, so look ahead.
+    if game.level.kind == crate::level::LevelKind::Race {
+        target.x = body.rect.max.x + view.x * 0.15;
+    }
     for axis in 0..2 {
         target[axis] = if level[axis] <= view[axis] {
             level[axis] / 2.0

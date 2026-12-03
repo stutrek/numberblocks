@@ -24,6 +24,14 @@ impl XorShift {
         self.next_u32() as f32 / u32::MAX as f32
     }
 
+    /// A whole number in `lo..=hi`.
+    pub fn range(&mut self, lo: u32, hi: u32) -> u32 {
+        if hi <= lo {
+            return lo;
+        }
+        lo + self.next_u32() % (hi - lo + 1)
+    }
+
     /// A number in -1..=1.
     pub fn signed(&mut self) -> f32 {
         self.unit() * 2.0 - 1.0

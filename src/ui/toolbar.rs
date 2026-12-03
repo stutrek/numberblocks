@@ -366,7 +366,12 @@ pub fn update_toolbar(
     } else {
         TouchMode::Play
     };
-    let items = leader.map_or(vec![], |(_, p, ..)| menu_items(p.value, count));
+    // A racer can only switch lanes, with Jump.
+    let racing = game.level.kind == LevelKind::Race;
+    let items = match leader {
+        Some((_, p, ..)) if !racing => menu_items(p.value, count),
+        _ => vec![],
+    };
     // A gamepad reaches Shape, Split, Join and Sleep through the menu.
     let use_menu = badge == Badge::Of(Device::Gamepad);
     // Whether each of those would work right now; the ones that won't are
@@ -395,7 +400,8 @@ pub fn update_toolbar(
     for (mut b, mut node, mut bg) in &mut buttons {
         // Only the buttons that do something now are shown in the strip.
         let show = match (b.action, mode) {
-            (Action::Left | Action::Right | Action::Jump, _) => true,
+            (Action::Jump, _) => true,
+            (Action::Left | Action::Right, _) => !racing,
             (
                 Action::Reshape | Action::Split | Action::Merge | Action::Sleep,
                 TouchMode::Play,

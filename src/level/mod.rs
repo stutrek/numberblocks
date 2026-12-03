@@ -26,6 +26,8 @@ pub enum LevelKind {
     Rays,
     /// Space: become Rocket Ten and fly to numbered planets.
     Rocket,
+    /// Run along two lanes through math gates ("+4", "x2").
+    Race,
 }
 
 #[derive(Clone, Debug)]
@@ -139,6 +141,7 @@ fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
     let kind = match level_field("Kind").to_ascii_lowercase().as_str() {
         "rays" => LevelKind::Rays,
         "rocket" => LevelKind::Rocket,
+        "race" => LevelKind::Race,
         _ => LevelKind::Land,
     };
 
@@ -216,6 +219,8 @@ mod tests {
             // land levels can finish by blasting off from a launch pad.
             let goal = if l.kind == LevelKind::Rocket {
                 "Planet"
+            } else if l.kind == LevelKind::Race {
+                "Race"
             } else if l.first("Stairs").is_some() {
                 "Stairs"
             } else if l.first("LaunchPad").is_some() {

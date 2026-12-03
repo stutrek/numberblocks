@@ -21,6 +21,7 @@ mod physics;
 mod pickups;
 mod piece;
 mod progress;
+mod race;
 mod rays;
 mod render;
 mod rocket;
@@ -135,6 +136,7 @@ fn main() {
                     piece::follow::follow_leader,
                     rocket::countdown,
                     rays::ride_rays,
+                    race::run_race,
                     mechanisms::plates_and_gates,
                     naughty::octonaughty,
                     piece::move_pieces,

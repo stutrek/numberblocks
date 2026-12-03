@@ -3,6 +3,8 @@
 //!
 //! Text uses plain ASCII ("x", "-") because the built-in font has nothing else.
 
+use crate::util::XorShift;
+
 /// Who a number door lets through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DoorRule {
@@ -141,9 +143,179 @@ pub fn parts(part: u32, count: u32) -> String {
     format!("{} = {}", part * count, terms.join(" + "))
 }
 
+/// The biggest number a racer can be: past this there are too many blocks
+/// to fit on a lane.
+pub const RACE_MAX: u32 = 100;
+
+/// What a race gate does to the number that runs through it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RaceOp {
+    Add(u32),
+    Sub(u32),
+    Mul(u32),
+}
+
+impl RaceOp {
+    /// The gate's sign: "+4", "-3", "x2".
+    pub fn label(self) -> String {
+        match self {
+            Self::Add(n) => format!("+{n}"),
+            Self::Sub(n) => format!("-{n}"),
+            Self::Mul(n) => format!("x{n}"),
+        }
+    }
+
+    /// The number on the gate, which sets its colour.
+    pub fn number(self) -> u32 {
+        match self {
+            Self::Add(n) | Self::Sub(n) | Self::Mul(n) => n,
+        }
+    }
+
+    /// Run `value` through the gate: the new value and the sum to show, or
+    /// why it can't be done.
+    pub fn apply(self, value: u32) -> Result<(u32, String), String> {
+        let (new, sum) = match self {
+            Self::Add(n) => (value + n, plus(value, n)),
+            Self::Sub(n) if n >= value => {
+                return Err(if n == value {
+                    format!("{value} - {n} = 0. You can't be nothing! You stay {value}.")
+                } else {
+                    format!("You can't take {n} away from {value}! You stay {value}.")
+                });
+            }
+            Self::Sub(n) => (value - n, minus(value, n)),
+            Self::Mul(n) => (value * n, format!("{value} x {n} = {}", value * n)),
+        };
+        if new > RACE_MAX {
+            // The sum without its answer: "50 x 3".
+            let question = sum.split(" = ").next().unwrap_or_default();
+            return Err(format!(
+                "{question} is too big! {RACE_MAX} is the most. You stay {value}."
+            ));
+        }
+        Ok((new, sum))
+    }
+}
+
+/// The next pair of race gates for a racer worth `value`, low lane first.
+///
+/// A race to be big (`goal` is `None`) gets two different gates that both
+/// work for `value`. An exact race is easy: one gate always takes you a
+/// step nearer `goal` without going past it, and the other takes you away
+/// (or past it), so picking the right one always gets there.
+pub fn race_gates(rng: &mut XorShift, value: u32, goal: Option<u32>) -> [RaceOp; 2] {
+    let pair = match goal {
+        Some(goal) if goal != value => {
+            let (good, bad) = if value < goal {
+                let good = RaceOp::Add(rng.range(1, (goal - value).min(3)));
+                // Going past the goal needs room above it.
+                let can_pass = goal < RACE_MAX;
+                let bad = if value > 1 && (!can_pass || rng.range(0, 1) == 0) {
+                    RaceOp::Sub(rng.range(1, (value - 1).min(3)))
+                } else {
+                    // Past the goal, but never over the top.
+                    let over = (goal - value + rng.range(1, 3)).min(RACE_MAX - value);
+                    RaceOp::Add(over.max(1))
+                };
+                (good, bad)
+            } else {
+                let good = RaceOp::Sub(rng.range(1, (value - goal).min(3)));
+                let bad = RaceOp::Add(rng.range(1, 3).min(RACE_MAX - value).max(1));
+                (good, bad)
+            };
+            [good, bad]
+        }
+        _ => {
+            let first = any_gate(rng, value);
+            let mut second = any_gate(rng, value);
+            for _ in 0..20 {
+                if second != first {
+                    break;
+                }
+                second = any_gate(rng, value);
+            }
+            [first, second]
+        }
+    };
+    if rng.range(0, 1) == 0 {
+        pair
+    } else {
+        [pair[1], pair[0]]
+    }
+}
+
+/// A random gate that works for `value`: mostly adding, sometimes taking
+/// away, and sometimes times 2 or 3 while that stays in range.
+fn any_gate(rng: &mut XorShift, value: u32) -> RaceOp {
+    for _ in 0..20 {
+        let op = match rng.range(0, 9) {
+            0..=4 => RaceOp::Add(rng.range(1, 9)),
+            5..=6 => RaceOp::Sub(rng.range(1, 5)),
+            7..=8 => RaceOp::Mul(2),
+            _ => RaceOp::Mul(3),
+        };
+        if op.apply(value).is_ok() {
+            return op;
+        }
+    }
+    // Near the top there's little room left: take one away.
+    RaceOp::Sub(1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn race_gates_apply() {
+        assert_eq!(RaceOp::Mul(2).label(), "x2");
+
+        assert_eq!(RaceOp::Add(4).apply(3), Ok((7, "3 + 4 = 7".into())));
+        assert_eq!(RaceOp::Sub(2).apply(7), Ok((5, "7 - 2 = 5".into())));
+        assert_eq!(RaceOp::Mul(2).apply(4), Ok((8, "4 x 2 = 8".into())));
+        // Never down to nothing, never over the top.
+        assert!(RaceOp::Sub(5).apply(3).unwrap_err().contains("take 5 away from 3"));
+        assert!(RaceOp::Sub(3).apply(3).unwrap_err().contains("nothing"));
+        let big = RaceOp::Mul(3).apply(50).unwrap_err();
+        assert!(big.starts_with("50 x 3 is too big"), "{big}");
+        assert_eq!(RaceOp::Add(50).apply(50).map(|r| r.0), Ok(100));
+    }
+
+    #[test]
+    fn exact_races_always_offer_a_step_nearer() {
+        for seed in 1..200 {
+            let mut rng = XorShift::new(seed);
+            for (value, goal) in [(1, 10), (9, 10), (14, 10), (11, 10), (2, 20), (99, 100)] {
+                let gates = race_gates(&mut rng, value, Some(goal));
+                // Nearer without going past: strictly between value and goal, or on it.
+                let (lo, hi) = (value.min(goal), value.max(goal));
+                let nearer = |v: u32| v != value && (lo..=hi).contains(&v);
+                // One gate gets nearer without passing the goal...
+                assert!(
+                    gates.iter().any(|g| matches!(g.apply(value), Ok((v, _)) if nearer(v))),
+                    "{value} -> {goal}: {gates:?}"
+                );
+                // ...and the other doesn't.
+                assert!(
+                    gates.iter().any(|g| !matches!(g.apply(value), Ok((v, _)) if nearer(v))),
+                    "{value} -> {goal}: {gates:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn big_races_offer_two_gates_that_work() {
+        for seed in 1..200 {
+            let mut rng = XorShift::new(seed);
+            for value in [1, 2, 7, 40, 60, 99, 100] {
+                let [a, b] = race_gates(&mut rng, value, None);
+                assert!(a.apply(value).is_ok() && b.apply(value).is_ok(), "{value}: {a:?} {b:?}");
+                assert_ne!(a, b);
+            }
+        }
+    }
 
     #[test]
     fn equal_doors_take_one_number() {

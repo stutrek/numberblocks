@@ -226,7 +226,8 @@ pub fn move_pieces(
         &mut Intent,
         Has<crate::rocket::Rocket>,
         Has<Leader>,
-    )>,
+        // A racer is moved by `race::run_race` instead.
+    ), Without<crate::race::Racer>>,
 ) {
     let dt = time.delta_secs();
     let rays_level = game.level.kind == crate::level::LevelKind::Rays;

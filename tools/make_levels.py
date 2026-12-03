@@ -38,10 +38,19 @@ Project schema the game reads (keep these names if you edit in LDtk):
                Empty): tiles that are only there in that round of a staircase
                level (round k is for building step k). Blocks with a Round field
                likewise only appear in that round, and come back if you lose.
+    Race       resizable; the track of a race level. Its bottom is the low lane's
+               floor, its top the high lane's floor, its right edge the finish line.
+               Mode:String ("High": finish as big as you can; "Exact": an endless
+               track that ends the moment you are exactly the level's Goal),
+               Speed:Float (tiles/s), Star:Int (High: finish as this or more for a
+               gold star), Seed:Int (the gates are random from this; 0 = new gates
+               every play). The racer starts at Start; keep the lanes at least 3
+               apart (a racer is at most gap - 1 rows tall). Make an Exact level
+               about 100 wide: the track loops back near its end.
     Octonaughty 2x4; Range:Float (tiles: how near you come before he splits),
                Interval:Float (seconds between Terrible Twos)
   Level fields: "Hint" (String) shown at the top of the screen;
-                "Kind" (String) Land, Rays or Rocket;
+                "Kind" (String) Land, Rays, Rocket or Race;
                 "World" (Int) which world tab it's on (0 = Training Ground);
                 "Goal" (Int) the number shown in the HUD's goal panel (0 = none);
                 "Camera" (String) "Fixed" shows the whole level without scrolling.
@@ -95,9 +104,10 @@ class Level:
         marks = {"Start": "S", "Block": None, "Checkpoint": "C", "Exit": "E",
                  "FireBar": "F", "Plate": "p", "Gate": "g", "Ray": "|",
                  "LaunchPad": "_", "Planet": "O", "Asteroid": "@",
-                 "NumberDoor": "D", "Octonaughty": "8", "Stairs": "s", "Scenery": None}
+                 "NumberDoor": "D", "Octonaughty": "8", "Stairs": "s", "Scenery": None,
+                 "Race": None}
         for kind, x, y, w, h, f in self.ents:
-            if kind == "Scenery" or f.get("Round", rnd) != rnd:
+            if kind in ("Scenery", "Race") or f.get("Round", rnd) != rnd:
                 continue
             m = marks[kind] or ("x" if f.get("Op") == "Double" else str(f.get("Value", 1))[-1])
             if kind == "Ray":
@@ -386,6 +396,29 @@ def levels():
     l.ent("Exit", 58, 2, 1, 2)
     out[l.name] = l
 
+    # ------------------------------------------------ Races
+    # Two lanes: the low one's floor at y=1, the high one's at y=7 (a road
+    # deck at y=6), so a racer can be up to 5 rows tall. The game puts out
+    # random gates in pairs, one per lane; JUMP hops between lanes.
+    def race_track(l, length, mode, **fields):
+        l.fill(0, 0, l.w - 1, 0)
+        l.fill(0, 6, l.w - 1, 6)
+        l.ent("Race", 0, 1, length, 6, Mode=mode, **fields)
+        l.ent("Start", 3, 1, Value=1)
+
+    l = Level("Number_Race", 104, 14,
+              "Race! JUMP switches lanes. Pick the gates that make you as big as you can!",
+              "Race")
+    race_track(l, 96, "High", Speed=5.0, Star=40)
+    out[l.name] = l
+
+    # Endless: one gate of every pair takes you nearer 10.
+    l = Level("Exact_Finish", 100, 14,
+              "Make exactly 10! JUMP switches lanes. Pick the gate that gets you nearer.",
+              "Race", goal=10)
+    race_track(l, 100, "Exact", Speed=4.0)
+    out[l.name] = l
+
     # ------------------------------------------------ World 1: Number Meadow
     # Make the Number: count up, take away, and make 10. Each level is four
     # beats (teach, twist, combine, payoff) with a checkpoint between them,
@@ -588,7 +621,7 @@ def levels():
     order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
              "Tall_Order", "Seven_Bridge",
              "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Round_Trip", "Twelves_Canyon", "Planets",
-             "Twos_Club", "Magic_Doors", "Octonaughty",
+             "Twos_Club", "Magic_Doors", "Octonaughty", "Number_Race", "Exact_Finish",
              "Count_To_Five", "Stair_Builder", "Take_Away_Tunnel", "Step_And_Crawl", "Over_And_Under",
              "Ten_Friends"]
     return [out[n] for n in order]
@@ -698,6 +731,9 @@ def build():
                    fields=[("DX", "Float", 0.0), ("DY", "Float", 0.0), ("Speed", "Float", 2.0)]),
         entity_def("NumberDoor", "#F7931E", h=4, resizable=True,
                    fields=[("Number", "Int", 2), ("Rule", "String", "Equal")]),
+        entity_def("Race", "#D94C59", w=20, h=6, resizable=True,
+                   fields=[("Mode", "String", "High"), ("Speed", "Float", 5.0),
+                           ("Star", "Int", 0), ("Seed", "Int", 0)]),
         entity_def("Octonaughty", "#E5007E", w=2, h=4,
                    fields=[("Range", "Float", 12.0), ("Interval", "Float", 1.8)]),
     ]}
@@ -748,7 +784,7 @@ def build():
         lvls.append({
             "identifier": lv.name, "iid": iid(), "uid": lvl_uid, "worldX": world_x,
             "worldY": 0, "worldDepth": 0, "pxWid": px_w, "pxHei": px_h,
-            "__bgColor": {"Land": "#9FD8F5", "Rays": "#FFD6AA", "Rocket": "#0E1028"}[lv.kind], "bgColor": None, "useAutoIdentifier": False,
+            "__bgColor": {"Land": "#9FD8F5", "Rays": "#FFD6AA", "Rocket": "#0E1028", "Race": "#CEEEC4"}[lv.kind], "bgColor": None, "useAutoIdentifier": False,
             "bgRelPath": None, "bgPos": None, "bgPivotX": 0.5, "bgPivotY": 0.5,
             "__smartColor": "#ADADB5", "__bgPos": None, "externalRelPath": None,
             "fieldInstances": [field_inst(hint_def, lv.hint), field_inst(kind_def, lv.kind),

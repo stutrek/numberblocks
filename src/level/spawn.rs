@@ -77,6 +77,7 @@ pub fn load_pending_level(
         match e.kind.as_str() {
             // Staircase rounds put these out themselves (see `stairs`).
             "Block" | "Scenery" if e.int("Round", 0) > 0 => {}
+            "Race" => crate::race::spawn_race(&mut commands, &level, rect),
             "Stairs" => {
                 crate::stairs::spawn_staircase(&mut commands, &level, rect, e.size.x.max(1) as u32)
             }

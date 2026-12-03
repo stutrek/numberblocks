@@ -67,6 +67,11 @@ pub fn leader_control(
     if !playing || counting {
         return;
     }
+    // A racer can only switch lanes, which `race::run_race` does on Jump.
+    if game.level.kind == crate::level::LevelKind::Race {
+        game.close_choosers();
+        return;
+    }
 
     // A rocket can only steer, thrust and drop boosters.
     if is_rocket {

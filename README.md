@@ -14,13 +14,14 @@ A level can have a **goal number**, shown in the toolbar as a numeral and a stac
 
 Two pieces are built but not yet used in a world: **x2 blocks** double whoever takes them ("4 x 2 = 8"), and **balance pans** (orange plates that share a gate) open it only while every pan holds the same weight. Each pan shows its weight below it, and the heavier side dips.
 
-There are three kinds of level:
+There are four kinds of level:
 
 - **Land:** walk, jump, collect blocks, **reshape** (6 can be 1×6, 2×3, 3×2 or 6×1), **split** into pieces that follow you, and use weight plates and gates. **Number doors** only let in one number ("= 5") or a times table ("2s club": 2, 4, 6…). **Octonaughty** (a magenta 8) blocks the way until you come near, then splits into four Terrible Twos that run at you: jump over them, or one grabs 2 blocks.
 
 Every time your number changes, the sum floats up: "4 + 3 = 7" when you collect, "2 x 3 = 6" when you reshape, "7 = 4 + 3" when you split, "5 - 1 = 4" when you're hit.
 - **Rays:** a *k*-ray is *k* strands side by side, one block apart. A vertical *k*-ray carries pieces with *k* columns, and a horizontal *k*-ray carries pieces with *k* rows, so only multiples of *k* can ride it. Jumping onto a ray reshapes you automatically. Only the piece you control gets on rays by itself: followers that fit the ray it took come along, and the ones that don't wait where they are. Hold **Rays** to fly on your own jets: each column lifts and each block weighs, so flat shapes fly and tall shapes float.
 - **Rocket:** make 10, stand on the launch pad and jump to count down and blast off. Fly to each planet as exactly its number. Extra blocks ride along as boosters; drop one with Split.
+- **Race:** you run along by yourself on one of two lanes, and **Jump** hops to the other lane. Math gates come at you in pairs, one per lane ("+4", "-3", "x2"); run through one and its sum floats up ("4 x 2 = 8"). A gate that can't work (3 - 5, or going over 100) says why and leaves you as you were. The gates are random each play. In a race to be big, cross the finish line as big as you can (a gold star for reaching the level's star number). An exact race is an endless track that ends the moment you are exactly the goal, and it's easy: one gate of every pair always takes you nearer. Racers are as low and long as their number allows, like a car.
 
 Each level on the level menu shows a little picture of the level. Finishing a level gives it a gold frame and a green tick, and a gold star too if you collected every block placed in it. Progress is saved in `~/.numberblocks-progress` on desktop and in browser storage on the web.
 
@@ -74,7 +75,7 @@ NB_LEVEL=3 cargo run                                   # start on level 3
 NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 cargo run
 ```
 
-`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `<` `>` left/right, `e` actions menu, `r` reshape (the first opens the shape chooser on the next shape that fits, the second takes it, so `1*r,1*r` reshapes once), `s` split, `m` merge, `t` switch, `z` sleep, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. See [src/dev.rs](src/dev.rs).
+`NB_SCRIPT` is a list of `ticks*keys` steps. Held keys: `L` `R` `J` `F`. One-shot presses: `j` jump, `<` `>` left/right, `e` actions menu, `r` reshape (the first opens the shape chooser on the next shape that fits, the second takes it, so `1*r,1*r` reshapes once), `s` split, `m` merge, `t` switch, `z` sleep, `c` cancel. Screenshots are taken at the ticks listed in `NB_SHOTS`, with a log of every piece. `NB_SAVE=<file>` keeps test runs away from your real progress. `NB_SEED=<n>` fixes race levels' random gates (the playtest uses 1). See [src/dev.rs](src/dev.rs).
 
 ## Working on the code
 
@@ -91,6 +92,7 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/rocket.rs` | Launch pad, countdown, rocket flight, planets, asteroids |
 | `src/hazards.rs` | Lava, spikes, fire bars, damage |
 | `src/stairs.rs` | Staircase levels: steps, rounds, changing scenery |
+| `src/race.rs` | Race levels: lanes, random math gates, the finish |
 | `src/mechanisms.rs` | Plates, gates, number doors, checkpoints, exit, respawn |
 | `src/naughty.rs` | Octonaughty and the Terrible Twos |
 | `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |
