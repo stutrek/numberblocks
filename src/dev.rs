@@ -233,5 +233,12 @@ pub fn shots_and_exit(
     }
     if script.exit_at == Some(t) {
         exit.write(AppExit::Success);
+        // On macOS a clean shutdown sometimes hangs (window, GPU or audio
+        // teardown), leaving a "not responding" app that a script waits on
+        // forever. Give it a moment to save screenshots and close, then go.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            std::process::exit(0);
+        });
     }
 }

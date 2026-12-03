@@ -5,6 +5,7 @@
 #   tools/playtest.sh            # all levels below
 #   tools/playtest.sh 7 10       # just these level numbers
 #   NB_SPEED=1 tools/playtest.sh # at normal speed (default is 10x)
+#   NB_TIMEOUT=300 ...           # seconds before a hung run is killed (default 180)
 #
 # Level numbers follow the order in tools/make_levels.py. When a level's
 # layout changes, update its script here. Race levels' gates are random;
@@ -49,6 +50,7 @@ only=("$@")
 # Scripts count fixed ticks, so the speed doesn't change the outcome.
 # NB_SPEED=1 tools/playtest.sh runs them at normal speed.
 speed="${NB_SPEED:-10}"
+limit="${NB_TIMEOUT:-180}"
 work=$(mktemp -d "${TMPDIR:-/tmp}/nb-playtest.XXXXXX")
 levels=()
 for entry in "${SOLUTIONS[@]}"; do
@@ -60,7 +62,19 @@ for entry in "${SOLUTIONS[@]}"; do
   (
     NB_SEED=1 NB_SPEED="$speed" NB_SAVE="$work/save-$level" NB_LEVEL="$level" NB_SCRIPT="$script" \
       NB_SHOTS="$ticks" NB_SHOT_DIR="$work" NB_EXIT="$((ticks + 1))" \
-      ./target/debug/numberblocks 2>&1 | grep "tick $ticks:" | sed 's/.*tick/tick/' >"$work/out-$level"
+      ./target/debug/numberblocks >"$work/log-$level" 2>&1 &
+    game=$!
+    # A run that hangs (or never quits) is killed after $limit seconds and fails.
+    (
+      sleep "$limit" &
+      trap 'kill $! 2>/dev/null; exit' TERM
+      wait $!
+      kill -9 "$game" 2>/dev/null
+    ) &
+    watchdog=$!
+    wait "$game"
+    kill "$watchdog" 2>/dev/null
+    grep "tick $ticks:" "$work/log-$level" | sed 's/.*tick/tick/' >"$work/out-$level"
   ) &
 done
 wait
