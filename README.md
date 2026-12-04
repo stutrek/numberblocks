@@ -75,7 +75,7 @@ The layers, entities and fields the game reads are listed at the top of [tools/m
 These environment variables drive the native build without a person at the keyboard:
 
 ```sh
-NB_LEVEL=3 cargo run                                   # start on level 3
+NB_LEVEL=3 cargo run                                   # start on level 3 (or a name: NB_LEVEL="Trail 5")
 NB_SCRIPT="10*,30*R,1*r,60*RJj" NB_SHOTS="60,120" NB_SHOT_DIR=/tmp NB_EXIT=130 cargo run
 ```
 

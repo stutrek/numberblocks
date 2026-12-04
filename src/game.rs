@@ -55,6 +55,27 @@ impl Levels {
         n > have
     }
 
+    /// Find a level by name ("Stair Builder", "Trail 17", any case) or by
+    /// its number in the whole list (1-based). Trail levels are made as
+    /// far as needed. Used by `NB_LEVEL`.
+    pub fn find(&mut self, spec: &str) -> Option<usize> {
+        let spec = spec.trim();
+        if let Ok(n) = spec.parse::<usize>() {
+            let made = self.0.len() - self.trail_len() as usize;
+            self.extend_trail(n.saturating_sub(made) as u32);
+            return (1..=self.0.len()).contains(&n).then(|| n - 1);
+        }
+        let words: Vec<_> = spec.split_whitespace().collect();
+        if let [t, n] = words[..]
+            && t.eq_ignore_ascii_case("trail")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            self.extend_trail(n);
+        }
+        let want = words.join(" ");
+        self.0.iter().position(|l| l.name.eq_ignore_ascii_case(&want))
+    }
+
     /// A level's place in its world, counting from 1.
     pub fn place(&self, index: usize) -> usize {
         let world = self.0[index].world;
@@ -216,5 +237,32 @@ mod tests {
         assert_eq!(shown, vec![levels.0.len() - 1]);
         assert_eq!(levels.trail_next(), Some(levels.0.len() - 1));
         assert_eq!(levels.0[shown[0]].name, "Trail 20");
+    }
+
+    #[test]
+    fn find_levels_by_name_or_number() {
+        let mut levels = Levels(parse_project(EMBEDDED_PROJECT).unwrap());
+        let made = levels.0.len();
+        assert_eq!(levels.find("1"), Some(0));
+        assert_eq!(levels.find("stair  builder"), levels.find("Stair Builder"));
+        assert!(levels.find("Stair Builder").is_some());
+        assert_eq!(levels.find("Trail 5"), Some(made + 4));
+        assert_eq!(levels.find(&(made + 9).to_string()), Some(made + 8));
+        assert_eq!(levels.0[made + 8].name, "Trail 9");
+        assert_eq!(levels.find("No Such Level"), None);
+        assert_eq!(levels.find("0"), None);
+    }
+
+    /// `tools/playtest.sh` has a solution for every hand-made level.
+    #[test]
+    fn every_made_level_has_a_playtest() {
+        let script = include_str!("../tools/playtest.sh");
+        for l in parse_project(EMBEDDED_PROJECT).unwrap() {
+            assert!(
+                script.contains(&format!("\"{}|", l.name)),
+                "tools/playtest.sh has no solution for {}",
+                l.name
+            );
+        }
     }
 }

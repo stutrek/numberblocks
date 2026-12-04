@@ -3,39 +3,40 @@
 # Uses the dev scripting in src/dev.rs; opens a game window for each run.
 #
 #   tools/playtest.sh            # all levels below
-#   tools/playtest.sh 7 10       # just these level numbers
+#   tools/playtest.sh "Stair Builder" "Trail 5"   # just these levels
 #   NB_SPEED=1 tools/playtest.sh # at normal speed (default is 10x)
 #   NB_TIMEOUT=300 ...           # seconds before a hung run is killed (default 180)
 #
-# Level numbers follow the order in tools/make_levels.py. When a level's
-# layout changes, update its script here. Race levels' gates are random;
+# Levels are named as in the game (a Trail level is "Trail n"). When a
+# level's layout changes, update its script here. A unit test checks that
+# every hand-made level has a line below. Race levels' gates are random;
 # NB_SEED=1 makes them the same every run.
 set -u
 cd "$(dirname "$0")/.."
 cargo build -q || exit 1
 
-# level|ticks to run|script
+# level name|ticks to run|script
 SOLUTIONS=(
-  "1|400|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
-  "2|710|10*,70*R,1*r,1*r,250*R,1*RJj,30*RJ,1*RJj,30*RJ,1*RJj,30*RJ,1*RJj,30*RJ,12*R,1*r,1*r,60*,30*,200*R"
-  "3|700|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
-  "4|430|10*,1*s,10*,1*s,10*,80*R,30*,1*z,20*,300*R"
-  "5|500|10*,380*R,1*s,1*<,1*<,1*s,20*,150*R"
-  "6|520|10*,80*R,1*s,1*<,1*s,20*,150*R,1*s,1*<,1*s,20*,250*R"
+  "Hello One|400|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
+  "Shape Shifter|710|10*,70*R,1*r,1*r,250*R,1*RJj,30*RJ,1*RJj,30*RJ,1*RJj,30*RJ,1*RJj,30*RJ,12*R,1*r,1*r,60*,30*,200*R"
+  "Hot Stuff|700|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
+  "Split Up|430|10*,1*s,10*,1*s,10*,80*R,30*,1*z,20*,300*R"
+  "Twos Club|500|10*,380*R,1*s,1*<,1*<,1*s,20*,150*R"
+  "Magic Doors|520|10*,80*R,1*s,1*<,1*s,20*,150*R,1*s,1*<,1*s,20*,250*R"
   # World 1: Number Meadow
-  "7|1060|10*,50*R,1*RJj,40*RJ,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,60*R,1*RJj,40*RJ,40*R,1*s,1*<,1*s,20*,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,60*R,60*,140*R,1*RJj,40*RJ,1*RJj,40*RJ,100*R"
-  "8|5420|10*,120*L,20*,30*R,1*RJj,40*RJ,50*R,30*L,1*LJj,40*LJ,150*L,20*,20*R,1*RJj,40*RJ,90*R,20*,250*L,20*,30*R,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,10*R,20*,10*L,1*LJj,40*LJ,1*LJj,40*LJ,1*LJj,40*LJ,1*LJj,40*LJ,1*LJj,40*LJ,200*L,30*,96*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,60*R,30*,62*L,1*LJj,40*LJ,1*L,1*LJj,40*LJ,200*L,30*,72*R,1*RJj,40*RJ,1*R,1*RJj,40*RJ,1*R,1*RJj,40*RJ,40*R,20*,40*L,1*LJj,40*LJ,10*L,1*LJj,40*LJ,1*L,1*LJj,40*LJ,200*L,30*,62*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,30*R,20*,250*L,30*,70*@15.5:2,1*RJj,40*RJ,25*@20.5:3,1*RJj,40*RJ,25*@25.5:3,1*RJj,40*RJ,25*@30.5:3,1*LJj,40*LJ,25*@25.5:3,1*LJj,40*LJ,25*@20.5:3,1*LJj,40*LJ,200*L,30*,50*@13.5:2,1*Jj,40*J,20*@14.5:4,1*RJj,40*RJ,30*@22.5:7,150*R,20*,1*r,1*r,20*,300*L,30*,70*@16.5:2,1*Jj,15*J,20*RJ,15*,25*@18.5:4,1*Jj,15*J,18*RJ,15*,25*@22.5:6,1*RJj,40*RJ,25*@26.5:4,1*LJj,40*LJ,25*@22.5:6,1*LJj,40*LJ,25*@18.5:4,1*LJj,40*LJ,200*L,60*"
-  "9|1350|10*,75*R,1*s,1*<,1*<,1*<,1*s,20*,180*R,1*s,1*<,1*<,1*s,30*,1*LJj,12*LJ,20*J,10*,1*RJj,40*RJ,40*R,64*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,200*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,140*R,60*L"
-  "10|830|10*,200*R,1*s,1*<,1*s,30*,1*LJj,12*LJ,20*J,10*,1*RJj,40*RJ,30*R,1*t,10*,1*r,1*r,10*,120*R,1*t,10*,60*R,70*,1*m,20*,150*R"
-  "11|1290|10*,60*R,1*s,1*s,20*,1*r,1*r,10*,155*R,20*,1*t,40*,95*L,20*,1*RJj,40*RJ,5*R,1*RJj,40*RJ,1*R,1*RJj,40*RJ,170*R,20*,1*t,20*,200*R,1*t,20*,70*R,60*,1*m,20*,150*R"
-  "12|1270|10*,200*R,1*s,1*>,1*s,20*,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,40*R,120*R,1*r,1*r,20*,350*R,1*j,300*"
-  # Number Trail (made by code; Trail n is level 12 + n). These pin the
-  # generator: if one fails, a shipped Trail level changed.
-  "13|300|10*,85*R,1*RJj,30*RJ,70*R,1*RJj,30*RJ,150*R"
-  "15|1110|10*,60*L,20*,200*R,20*,220*L,20*,50*R,1*RJj,40*RJ,108*R,1*RJj,40*RJ,30*R,20*,1*LJj,40*LJ,95*L,1*LJj,40*LJ,150*L,60*"
-  "17|700|10*"
-  "29|900|10*,25*R,1*RJj,40*RJ,100*R,1*r,1*>,1*r,20*,800*R"
-  "33|1250|10*,20*R,1*RJj,8*RJ,30*J,20*R,1*r,1*r,10*,420*R,20*,1*s,20*,1*s,40*,1*LJj,6*LJ,30*J,10*,1*RJj,40*RJ,250*R,1*s,20*,1*s,30*,60*R,1*RJj,40*RJ,250*R"
+  "Count To Five|1060|10*,50*R,1*RJj,40*RJ,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,60*R,1*RJj,40*RJ,40*R,1*s,1*<,1*s,20*,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,60*R,60*,140*R,1*RJj,40*RJ,1*RJj,40*RJ,100*R"
+  "Stair Builder|5420|10*,120*L,20*,30*R,1*RJj,40*RJ,50*R,30*L,1*LJj,40*LJ,150*L,20*,20*R,1*RJj,40*RJ,90*R,20*,250*L,20*,30*R,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,10*R,20*,10*L,1*LJj,40*LJ,1*LJj,40*LJ,1*LJj,40*LJ,1*LJj,40*LJ,1*LJj,40*LJ,200*L,30*,96*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,60*R,30*,62*L,1*LJj,40*LJ,1*L,1*LJj,40*LJ,200*L,30*,72*R,1*RJj,40*RJ,1*R,1*RJj,40*RJ,1*R,1*RJj,40*RJ,40*R,20*,40*L,1*LJj,40*LJ,10*L,1*LJj,40*LJ,1*L,1*LJj,40*LJ,200*L,30*,62*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,30*R,20*,250*L,30*,70*@15.5:2,1*RJj,40*RJ,25*@20.5:3,1*RJj,40*RJ,25*@25.5:3,1*RJj,40*RJ,25*@30.5:3,1*LJj,40*LJ,25*@25.5:3,1*LJj,40*LJ,25*@20.5:3,1*LJj,40*LJ,200*L,30*,50*@13.5:2,1*Jj,40*J,20*@14.5:4,1*RJj,40*RJ,30*@22.5:7,150*R,20*,1*r,1*r,20*,300*L,30*,70*@16.5:2,1*Jj,15*J,20*RJ,15*,25*@18.5:4,1*Jj,15*J,18*RJ,15*,25*@22.5:6,1*RJj,40*RJ,25*@26.5:4,1*LJj,40*LJ,25*@22.5:6,1*LJj,40*LJ,25*@18.5:4,1*LJj,40*LJ,200*L,60*"
+  "Take Away Tunnel|1350|10*,75*R,1*s,1*<,1*<,1*<,1*s,20*,180*R,1*s,1*<,1*<,1*s,30*,1*LJj,12*LJ,20*J,10*,1*RJj,40*RJ,40*R,64*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,200*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,140*R,60*L"
+  "Step And Crawl|830|10*,200*R,1*s,1*<,1*s,30*,1*LJj,12*LJ,20*J,10*,1*RJj,40*RJ,30*R,1*t,10*,1*r,1*r,10*,120*R,1*t,10*,60*R,70*,1*m,20*,150*R"
+  "Over And Under|1290|10*,60*R,1*s,1*s,20*,1*r,1*r,10*,155*R,20*,1*t,40*,95*L,20*,1*RJj,40*RJ,5*R,1*RJj,40*RJ,1*R,1*RJj,40*RJ,170*R,20*,1*t,20*,200*R,1*t,20*,70*R,60*,1*m,20*,150*R"
+  "Ten Friends|1270|10*,200*R,1*s,1*>,1*s,20*,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,40*R,120*R,1*r,1*r,20*,350*R,1*j,300*"
+  # Number Trail (made by code). The golden test in src/level/mod.rs pins
+  # the generator; these check the levels can still be finished.
+  "Trail 1|300|10*,85*R,1*RJj,30*RJ,70*R,1*RJj,30*RJ,150*R"
+  "Trail 3|1110|10*,60*L,20*,200*R,20*,220*L,20*,50*R,1*RJj,40*RJ,108*R,1*RJj,40*RJ,30*R,20*,1*LJj,40*LJ,95*L,1*LJj,40*LJ,150*L,60*"
+  "Trail 5|700|10*"
+  "Trail 17|900|10*,25*R,1*RJj,40*RJ,100*R,1*r,1*>,1*r,20*,800*R"
+  "Trail 21|1250|10*,20*R,1*RJj,8*RJ,30*J,20*R,1*r,1*r,10*,420*R,20*,1*s,20*,1*s,40*,1*LJj,6*LJ,30*J,10*,1*RJj,40*RJ,250*R,1*s,20*,1*s,30*,60*R,1*RJj,40*RJ,250*R"
 )
 
 only=("$@")
@@ -44,18 +45,25 @@ only=("$@")
 # NB_SPEED=1 tools/playtest.sh runs them at normal speed.
 speed="${NB_SPEED:-10}"
 limit="${NB_TIMEOUT:-180}"
+lower() { tr '[:upper:]' '[:lower:]' <<<"$1"; }
+slug() { tr ' ' '_' <<<"$1"; }
 work=$(mktemp -d "${TMPDIR:-/tmp}/nb-playtest.XXXXXX")
 levels=()
 for entry in "${SOLUTIONS[@]}"; do
   IFS='|' read -r level ticks script <<<"$entry"
-  if [ ${#only[@]} -gt 0 ] && [[ ! " ${only[*]} " =~ " ${level} " ]]; then
-    continue
+  if [ ${#only[@]} -gt 0 ]; then
+    wanted=0
+    for o in "${only[@]}"; do
+      [ "$(lower "$o")" = "$(lower "$level")" ] && wanted=1
+    done
+    [ "$wanted" -eq 1 ] || continue
   fi
   levels+=("$level")
+  id=$(slug "$level")
   (
-    NB_SEED=1 NB_SPEED="$speed" NB_SAVE="$work/save-$level" NB_LEVEL="$level" NB_SCRIPT="$script" \
+    NB_SEED=1 NB_SPEED="$speed" NB_SAVE="$work/save-$id" NB_LEVEL="$level" NB_SCRIPT="$script" \
       NB_SHOTS="$ticks" NB_SHOT_DIR="$work" NB_EXIT="$((ticks + 1))" \
-      ./target/debug/numberblocks >"$work/log-$level" 2>&1 &
+      ./target/debug/numberblocks >"$work/log-$id" 2>&1 &
     game=$!
     # A run that hangs (or never quits) is killed after $limit seconds and fails.
     (
@@ -67,7 +75,7 @@ for entry in "${SOLUTIONS[@]}"; do
     watchdog=$!
     wait "$game"
     kill "$watchdog" 2>/dev/null
-    grep "tick $ticks:" "$work/log-$level" | sed 's/.*tick/tick/' >"$work/out-$level"
+    grep "tick $ticks:" "$work/log-$id" | sed 's/.*tick/tick/' >"$work/out-$id"
   ) &
 done
 wait
@@ -75,12 +83,12 @@ wait
 pass=0
 fail=0
 for level in "${levels[@]}"; do
-  out=$(cat "$work/out-$level")
+  out=$(cat "$work/out-$(slug "$level")")
   if [[ "$out" == *Complete* ]]; then
-    echo "PASS level $level (found ${out#*found } blocks)" | sed 's/ pieces:.*/)/'
+    echo "PASS $level (found ${out#*found } blocks)" | sed 's/ pieces:.*/)/'
     pass=$((pass + 1))
   else
-    echo "FAIL level $level: ${out:-no log}"
+    echo "FAIL $level: ${out:-no log}"
     fail=$((fail + 1))
   fi
 done

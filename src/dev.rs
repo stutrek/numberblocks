@@ -1,7 +1,8 @@
 //! Developer helpers for testing levels without playing by hand. All are off
 //! unless the environment variables are set (native builds only).
 //!
-//! - `NB_LEVEL=3` starts on level 3 (1-based).
+//! - `NB_LEVEL=3` starts on level 3 (1-based); `NB_LEVEL="Trail 17"` or
+//!   `NB_LEVEL="Stair Builder"` starts on the level with that name.
 //! - `NB_SCRIPT="40*R,1*r,30*RJ,..."` plays scripted input, one step per
 //!   item, as `ticks*keys`. Held keys: `L` left, `R` right, `J` jump,
 //!   `F` rays.
@@ -58,12 +59,9 @@ pub fn set_speed(mut time: ResMut<Time<Virtual>>) {
     time.set_max_delta(std::time::Duration::from_secs_f32(0.25 * speed.max(1.0)));
 }
 
-pub fn start_level() -> Option<usize> {
-    std::env::var("NB_LEVEL")
-        .ok()?
-        .parse::<usize>()
-        .ok()
-        .map(|n| n.saturating_sub(1))
+/// `NB_LEVEL`: a level's name or number (see `Levels::find`).
+pub fn start_level() -> Option<String> {
+    std::env::var("NB_LEVEL").ok()
 }
 
 /// `NB_WINDOW=844x390`: the window's size in logical px, to see the game as

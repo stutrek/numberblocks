@@ -24,7 +24,7 @@ cargo build                     # dev build (dependencies optimised, our crate f
 cargo test                      # unit tests: shapes, physics, rays, level loading, progress
 cargo clippy                    # must stay warning-free
 tools/playtest.sh               # replays every level's solution, all at once at 10x; about 30 s
-tools/playtest.sh 7 12          # just those level numbers
+tools/playtest.sh "Stair Builder" "Trail 5"   # just those levels, by name
 python3 tools/make_levels.py    # regenerate world.ldtk (overwrites it)
 trunk serve --release           # web build on port 8080
 cargo check --target wasm32-unknown-unknown   # quick check that the web build compiles
@@ -65,7 +65,8 @@ On desktop the game reads `assets/levels/world.ldtk` at startup (run it from the
 - **Inside the Claude Code sandbox,** `cargo`, `trunk`, `git` writes and `gh` fail (they write to `~/.cargo` and `.git`, and the proxy breaks TLS). Run them with the sandbox disabled.
 - **Screenshots come out black** when the Mac's display is asleep. Use the logged piece positions instead (see the playtest guide).
 - The dev log prints each piece's **bottom-left corner** in tiles, not its centre: `*7 1x7 at (61.2,1.0)` means the leader (`*`), value 7, 1 column × 7 rows.
-- The playtest refers to levels by **number**. Inserting a level renumbers everything after it, so update [tools/playtest.sh](tools/playtest.sh) to match.
+- The playtest refers to levels by **name**, as does `NB_LEVEL` (which also takes a 1-based number). A unit test checks every hand-made level has a solution in [tools/playtest.sh](tools/playtest.sh).
+- **Levels are pinned by a golden test.** `levels_match_golden` in [src/level/mod.rs](src/level/mod.rs) hashes every hand-made level and Trail 1-300 against [src/level/golden.txt](src/level/golden.txt). After a deliberate change to a hand-made level, run `NB_BLESS=1 cargo test levels_match_golden` and commit the file. A Trail hash must never change.
 - `NB_SAVE=<file>` points progress saving at a scratch file. Scripted runs should set it (`tools/playtest.sh` does) so they don't touch real saved progress.
-- **Number Trail levels are made by code** in [src/level/endless.rs](src/level/endless.rs), not `make_levels.py`, and appended after every hand-made level (`Levels::extend_trail`). Trail *n* is always built from `seed(n)`, and players' progress is saved under its name ("Trail 12"), so any change to the generator changes levels people have already played. `NB_TRAIL=18-24 cargo test print_trail -- --ignored --nocapture` draws them with their plans. In the playtest, Trail *n* is level number (hand-made count + *n*).
+- **Number Trail levels are made by code** in [src/level/endless.rs](src/level/endless.rs), not `make_levels.py`, and appended after every hand-made level (`Levels::extend_trail`). Trail *n* is always built from `seed(n)`, and players' progress is saved under its name ("Trail 12"), so any change to the generator changes levels people have already played. `NB_TRAIL=18-24 cargo test print_trail -- --ignored --nocapture` draws them with their plans. In the playtest and `NB_LEVEL`, call it "Trail *n*".
 - Race gates are random. `NB_SEED=<n>` fixes them; `tools/playtest.sh` runs with `NB_SEED=1`, and the log prints each pair of gates as it appears.

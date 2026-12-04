@@ -16,7 +16,7 @@ NB_SAVE=$TMPDIR/nb-progress NB_LEVEL=7 NB_SCRIPT="10*,60*R,1*r,10*,420*R" \
 
 | Variable | Meaning |
 |---|---|
-| `NB_LEVEL` | Start on this level (1-based, as in the menu). Skips the menu. |
+| `NB_LEVEL` | Start on this level: its name (`"Stair Builder"`, `"Trail 5"`) or 1-based number. Skips the menu. |
 | `NB_SCRIPT` | Comma-separated `ticks*keys` steps (details below). |
 | `NB_SHOTS` | At these ticks, log every piece and save a screenshot. |
 | `NB_SHOT_DIR` | Where screenshots go. |
@@ -59,9 +59,9 @@ These are 2560×1440 PNGs, viewable with your image-reading tool. **They are all
 
 ## Regression playtest
 
-`tools/playtest.sh [level numbers...]` replays the known solution for each level in `SOLUTIONS` (`level|ticks|script`). A level passes if it's `Complete` at that tick. Each line prints the blocks found, e.g. `PASS level 12 (found 6/6)`. It runs every level at once, each at 10x speed (`NB_SPEED`, which works for any scripted run), so a full run takes about 30 seconds and opens a window per level. `NB_SPEED=1` runs them at normal speed.
+`tools/playtest.sh ["Level Name"...]` replays the known solution for each level in `SOLUTIONS` (`name|ticks|script`). A level passes if it's `Complete` at that tick. Each line prints the blocks found, e.g. `PASS Ten Friends (found 6/6)`. It runs every level at once, each at 10x speed (`NB_SPEED`, which works for any scripted run), so a full run takes about 30 seconds and opens a window per level. `NB_SPEED=1` runs them at normal speed.
 
-When a level's layout changes, or a level is inserted (which renumbers the levels after it), update its entry. Keep `ticks` a little after the moment the level completes.
+When a level's layout changes, update its entry. Keep `ticks` a little after the moment the level completes.
 
 ## In the Claude Code sandbox
 

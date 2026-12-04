@@ -59,7 +59,7 @@ The display name drops underscores (`Seven_Bridge` shows as "Seven Bridge"). Sav
 2. `python3 tools/make_levels.py --print` writes `world.ldtk` and prints every level as ASCII, with the top row first. Check the drawing.
 3. `cargo test` checks that every level has a Start, an Exit (or a Planet on rocket levels), and that the start position fits.
 4. **Prove the level can be finished** with a scripted run (see the `playtest` skill). The desktop build reads the `.ldtk` file at startup, so you don't need to rebuild between level edits.
-5. Add the solution to `SOLUTIONS` in `tools/playtest.sh`. If you inserted a level, **renumber every entry after it**. Then run `tools/playtest.sh` for all levels.
+5. Add the solution to `SOLUTIONS` in `tools/playtest.sh`, under the level's name. Then run `tools/playtest.sh` for all levels, and `NB_BLESS=1 cargo test levels_match_golden` to record the new or changed level in `src/level/golden.txt`.
 6. When the order or count changes, nothing else needs updating: the menu builds itself from the level list.
 
 ## Common fixes from past levels
