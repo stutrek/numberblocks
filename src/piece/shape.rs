@@ -109,15 +109,28 @@ pub fn ray_shape(k: u32, vertical: bool, value: u32) -> Option<Shape> {
     })
 }
 
-/// The shape for racing: low and long like a car, as square as it can be
-/// while no taller than `max_rows` and no taller than it is wide
-/// (12 → 4×3, 7 → 7×1, 100 with 5 rows → 20×5).
+/// The shape for racing: as close to a square as it can be, never taller
+/// than `max_rows`. A whole rectangle is used when one is near enough square
+/// (no more than twice as wide as tall); otherwise the racer is about square
+/// with a part-filled top row, so the shape is its bounding box and can hold
+/// more than `value` blocks (13 → 4×4: rows of 4, 4, 4 and 1).
 pub fn race_shape(value: u32, max_rows: u32) -> Shape {
-    shapes_for(value)
+    let max_rows = max_rows.max(1);
+    let whole = shapes_for(value)
         .into_iter()
-        .filter(|s| s.rows <= max_rows.max(1) && s.rows <= s.cols)
+        .filter(|s| s.rows <= max_rows && s.rows <= s.cols)
         .max_by_key(|s| s.rows)
-        .unwrap_or(Shape::new(value, 1))
+        .unwrap_or(Shape::new(value, 1));
+    if value <= 3 || whole.cols <= whole.rows * 2 {
+        return whole;
+    }
+    let mut cols = (value as f32).sqrt().ceil() as u32;
+    let mut rows = value.div_ceil(cols);
+    if rows > max_rows {
+        rows = max_rows;
+        cols = value.div_ceil(rows);
+    }
+    Shape::new(cols, rows)
 }
 
 #[cfg(test)]
@@ -125,13 +138,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn race_shapes_are_low_and_long() {
+    fn race_shapes_are_nearly_square() {
+        // Whole rectangles when they're near enough square...
         assert_eq!(race_shape(12, 5), Shape::new(4, 3));
-        assert_eq!(race_shape(7, 5), Shape::new(7, 1));
         assert_eq!(race_shape(9, 5), Shape::new(3, 3));
-        assert_eq!(race_shape(100, 5), Shape::new(20, 5));
-        assert_eq!(race_shape(36, 4), Shape::new(9, 4));
+        assert_eq!(race_shape(8, 5), Shape::new(4, 2));
+        assert_eq!(race_shape(3, 5), Shape::new(3, 1));
         assert_eq!(race_shape(1, 5), Shape::new(1, 1));
+        // ...otherwise about square, with a part-filled top row.
+        assert_eq!(race_shape(13, 5), Shape::new(4, 4));
+        assert_eq!(race_shape(7, 5), Shape::new(3, 3));
+        assert_eq!(race_shape(10, 5), Shape::new(4, 3));
+        // Never taller than the lane allows.
+        assert_eq!(race_shape(100, 5), Shape::new(20, 5));
+        assert_eq!(race_shape(97, 5), Shape::new(20, 5));
+        for n in 1..=100 {
+            let s = race_shape(n, 5);
+            assert!(s.rows <= 5 && s.value() >= n && s.value() - n < s.cols, "{n}: {s:?}");
+        }
     }
 
     #[test]

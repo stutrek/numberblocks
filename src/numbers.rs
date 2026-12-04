@@ -143,6 +143,12 @@ pub fn parts(part: u32, count: u32) -> String {
     format!("{} = {}", part * count, terms.join(" + "))
 }
 
+/// Why an exact racer starts again: it got to double the goal or more.
+pub fn race_too_big(value: u32, goal: u32) -> String {
+    let what = if value == goal * 2 { "double" } else { "more than double" };
+    format!("{value} is {what} {goal}! Too big. Start again from 1.")
+}
+
 /// The biggest number a racer can be: past this there are too many blocks
 /// to fit on a lane.
 pub const RACE_MAX: u32 = 100;
@@ -201,31 +207,26 @@ impl RaceOp {
 /// The next pair of race gates for a racer worth `value`, low lane first.
 ///
 /// A race to be big (`goal` is `None`) gets two different gates that both
-/// work for `value`. An exact race is easy: one gate always takes you a
-/// step nearer `goal` without going past it, and the other takes you away
-/// (or past it), so picking the right one always gets there.
+/// work for `value`. In an exact race, below the goal both gates make you
+/// bigger (kids pick the bigger one): one never takes you past the goal,
+/// and the other adds more, sometimes too much. Past the goal, one gate
+/// takes you back down towards it.
 pub fn race_gates(rng: &mut XorShift, value: u32, goal: Option<u32>) -> [RaceOp; 2] {
     let pair = match goal {
-        Some(goal) if goal != value => {
-            let (good, bad) = if value < goal {
-                let good = RaceOp::Add(rng.range(1, (goal - value).min(3)));
-                // Going past the goal needs room above it.
-                let can_pass = goal < RACE_MAX;
-                let bad = if value > 1 && (!can_pass || rng.range(0, 1) == 0) {
-                    RaceOp::Sub(rng.range(1, (value - 1).min(3)))
-                } else {
-                    // Past the goal, but never over the top.
-                    let over = (goal - value + rng.range(1, 3)).min(RACE_MAX - value);
-                    RaceOp::Add(over.max(1))
-                };
-                (good, bad)
+        Some(goal) if value < goal => {
+            let step = rng.range(1, (goal - value).min(3));
+            let room = RACE_MAX - value;
+            let bigger = if value > step && value * 2 <= RACE_MAX && rng.range(0, 2) == 0 {
+                RaceOp::Mul(2)
             } else {
-                let good = RaceOp::Sub(rng.range(1, (value - goal).min(3)));
-                let bad = RaceOp::Add(rng.range(1, 3).min(RACE_MAX - value).max(1));
-                (good, bad)
+                RaceOp::Add(rng.range(step + 1, step + 4).min(room).max(step + 1))
             };
-            [good, bad]
+            [RaceOp::Add(step), bigger]
         }
+        Some(goal) if value > goal => [
+            RaceOp::Sub(rng.range(1, (value - goal).min(3))),
+            RaceOp::Add(rng.range(1, 3).min(RACE_MAX - value).max(1)),
+        ],
         _ => {
             let first = any_gate(rng, value);
             let mut second = any_gate(rng, value);
@@ -268,6 +269,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn race_too_big_explains() {
+        assert_eq!(race_too_big(20, 10), "20 is double 10! Too big. Start again from 1.");
+        assert!(race_too_big(23, 10).contains("more than double"));
+    }
+
+    #[test]
     fn race_gates_apply() {
         assert_eq!(RaceOp::Mul(2).label(), "x2");
 
@@ -286,21 +293,23 @@ mod tests {
     fn exact_races_always_offer_a_step_nearer() {
         for seed in 1..200 {
             let mut rng = XorShift::new(seed);
-            for (value, goal) in [(1, 10), (9, 10), (14, 10), (11, 10), (2, 20), (99, 100)] {
+            for (value, goal) in [(1, 10), (9, 10), (14, 10), (11, 10), (2, 20), (19, 20)] {
                 let gates = race_gates(&mut rng, value, Some(goal));
-                // Nearer without going past: strictly between value and goal, or on it.
+                let results: Vec<u32> = gates
+                    .iter()
+                    .map(|g| g.apply(value).expect("race gates always work").0)
+                    .collect();
+                // One gate gets nearer without passing the goal.
                 let (lo, hi) = (value.min(goal), value.max(goal));
-                let nearer = |v: u32| v != value && (lo..=hi).contains(&v);
-                // One gate gets nearer without passing the goal...
                 assert!(
-                    gates.iter().any(|g| matches!(g.apply(value), Ok((v, _)) if nearer(v))),
+                    results.iter().any(|&v| v != value && (lo..=hi).contains(&v)),
                     "{value} -> {goal}: {gates:?}"
                 );
-                // ...and the other doesn't.
-                assert!(
-                    gates.iter().any(|g| !matches!(g.apply(value), Ok((v, _)) if nearer(v))),
-                    "{value} -> {goal}: {gates:?}"
-                );
+                // Below the goal, both make you bigger, and one makes you bigger still.
+                if value < goal {
+                    assert!(results.iter().all(|&v| v > value), "{value}: {gates:?}");
+                    assert_ne!(results[0], results[1], "{value}: {gates:?}");
+                }
             }
         }
     }

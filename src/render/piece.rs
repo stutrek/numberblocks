@@ -158,18 +158,30 @@ fn build_split_preview(c: &mut ChildSpawnerCommands, k: VisualKey, pv: SplitPrev
 fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     let (cols, rows) = (k.shape.cols, k.shape.rows);
     let size = Vec2::new(cols as f32, rows as f32) * TILE;
+    // A racer's top row can be part-filled (see `shape::race_shape`): the
+    // blocks fill from the bottom-left, and the top row is `top_w` wide.
+    let top_w = k.value.saturating_sub((rows - 1) * cols).clamp(1, cols);
     // The piece you control: a dark ring and a bright glow around it, so it
     // stands out from its team against any background.
     if k.outline {
-        c.spawn((
-            Outline,
-            Sprite::from_color(GLOW, size + Vec2::splat(16.0)),
-            Transform::from_translation((size / 2.0).extend(-0.06)),
-        ));
-        c.spawn((
-            Sprite::from_color(INK, size + Vec2::splat(6.0)),
-            Transform::from_translation((size / 2.0).extend(-0.05)),
-        ));
+        // The full rows, then the top row (the same rectangle when it's full).
+        let lower = Vec2::new(size.x, (rows - 1) as f32 * TILE);
+        let top = Vec2::new(top_w as f32 * TILE, TILE);
+        let parts = [(lower, lower / 2.0), (top, Vec2::new(top.x / 2.0, size.y - TILE / 2.0))];
+        for (grow, z, glow) in [(16.0, -0.06, true), (6.0, -0.05, false)] {
+            for (part, center) in parts {
+                if part.y <= 0.0 {
+                    continue;
+                }
+                let sprite = Sprite::from_color(if glow { GLOW } else { INK }, part + Vec2::splat(grow));
+                let tf = Transform::from_translation(center.extend(z));
+                if glow {
+                    c.spawn((Outline, sprite, tf));
+                } else {
+                    c.spawn((sprite, tf));
+                }
+            }
+        }
     }
     // Ray jets, hidden until used: one per column below, one per row each side.
     let down = ray_color(cols).with_alpha(0.85);
@@ -195,6 +207,9 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     for r in 0..rows {
         for col in 0..cols {
             let i = r * cols + col;
+            if i >= k.value {
+                continue;
+            }
             let (fill, border) = block_style(k.value, i);
             let center = Vec2::new(col as f32 + 0.5, r as f32 + 0.5) * TILE;
             c.spawn((
@@ -217,10 +232,11 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     }
 
     // Face, centred on the top row.
+    let face_x = top_w as f32 * TILE / 2.0;
     let face_y = size.y - TILE * 0.42;
     let look = if k.facing_right { 2.0 } else { -2.0 };
     for side in [-1.0, 1.0] {
-        let eye = Vec2::new(size.x / 2.0 + side * 7.0, face_y);
+        let eye = Vec2::new(face_x + side * 7.0, face_y);
         if k.parked {
             c.spawn((
                 Sprite::from_color(INK, Vec2::new(9.0, 2.5)),
@@ -239,7 +255,7 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     }
     c.spawn((
         Sprite::from_color(INK, Vec2::new(10.0, 3.0)),
-        Transform::from_translation(Vec2::new(size.x / 2.0, size.y - TILE * 0.75).extend(0.1)),
+        Transform::from_translation(Vec2::new(face_x, size.y - TILE * 0.75).extend(0.1)),
     ));
 
     // Number label above the piece.
@@ -247,12 +263,12 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
         Text2d::new(k.value.to_string()),
         TextFont::from_font_size(20.0),
         TextColor(INK),
-        Transform::from_translation(Vec2::new(size.x / 2.0, size.y + 14.0).extend(0.2)),
+        Transform::from_translation(Vec2::new(face_x, size.y + 14.0).extend(0.2)),
     ));
     if k.marker {
         c.spawn((
             Sprite::from_color(WHITE, Vec2::splat(10.0)),
-            Transform::from_translation(Vec2::new(size.x / 2.0, size.y + 34.0).extend(0.2))
+            Transform::from_translation(Vec2::new(face_x, size.y + 34.0).extend(0.2))
                 .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
         ));
     }

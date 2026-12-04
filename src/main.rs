@@ -184,6 +184,7 @@ fn main() {
                     hazards::place_fireballs,
                     mechanisms::show_plates,
                     stairs::show_stair_total,
+                    race::show_goal_sign,
                 ),
                 (
                     camera::follow_camera,

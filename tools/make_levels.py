@@ -41,7 +41,8 @@ Project schema the game reads (keep these names if you edit in LDtk):
     Race       resizable; the track of a race level. Its bottom is the low lane's
                floor, its top the high lane's floor, its right edge the finish line.
                Mode:String ("High": finish as big as you can; "Exact": an endless
-               track that ends the moment you are exactly the level's Goal),
+               track that ends the moment you are exactly the goal, a random number
+               from GoalMin to GoalMax; at double the goal you start again from 1),
                Speed:Float (tiles/s), Star:Int (High: finish as this or more for a
                gold star), Seed:Int (the gates are random from this; 0 = new gates
                every play). The racer starts at Start; keep the lanes at least 3
@@ -412,11 +413,12 @@ def levels():
     race_track(l, 96, "High", Speed=5.0, Star=40)
     out[l.name] = l
 
-    # Endless: one gate of every pair takes you nearer 10.
+    # Endless, with a random goal. Below it both gates grow you; one never
+    # past the goal. At double the goal you start again.
     l = Level("Exact_Finish", 100, 14,
-              "Make exactly 10! JUMP switches lanes. Pick the gate that gets you nearer.",
-              "Race", goal=10)
-    race_track(l, 100, "Exact", Speed=4.0)
+              "Grow to the number on the sign! JUMP switches lanes. Too big and you start again.",
+              "Race")
+    race_track(l, 100, "Exact", Speed=4.0, GoalMin=5, GoalMax=20)
     out[l.name] = l
 
     # ------------------------------------------------ World 1: Number Meadow
@@ -733,7 +735,8 @@ def build():
                    fields=[("Number", "Int", 2), ("Rule", "String", "Equal")]),
         entity_def("Race", "#D94C59", w=20, h=6, resizable=True,
                    fields=[("Mode", "String", "High"), ("Speed", "Float", 5.0),
-                           ("Star", "Int", 0), ("Seed", "Int", 0)]),
+                           ("Star", "Int", 0), ("Seed", "Int", 0),
+                           ("GoalMin", "Int", 5), ("GoalMax", "Int", 20)]),
         entity_def("Octonaughty", "#E5007E", w=2, h=4,
                    fields=[("Range", "Float", 12.0), ("Interval", "Float", 1.8)]),
     ]}

@@ -6,8 +6,11 @@
 //! - **High:** cross the finish line as big as you can (a gold star for
 //!   reaching the `Star` number).
 //! - **Exact:** an endless track that finishes the moment you are exactly
-//!   the level's goal. It's easy: one gate of every pair always takes you a
-//!   step nearer (see `numbers::race_gates`).
+//!   the goal, a random number between the `Race` entity's `GoalMin` and
+//!   `GoalMax`. Kids like to grow, so below the goal both gates make you
+//!   bigger, one of them never past the goal (see `numbers::race_gates`).
+//!   Get to double the goal and you start again from 1. A big sign at the
+//!   top shows the goal, with a bar that fills as you grow.
 //!
 //! Gates are made as you go from a random seed: the `Race` entity's `Seed`
 //! field, or a fresh one each play when that's 0. `NB_SEED` overrides it,
@@ -58,7 +61,9 @@ pub struct Race {
     gap: u32,
     /// The finish line's x in pixels; `None` for an endless (exact) race.
     finish: Option<f32>,
-    /// Finish the moment you are exactly this (an exact race).
+    /// For an exact race: the range the goal is picked from.
+    goal_range: Option<(u32, u32)>,
+    /// Finish the moment you are exactly this (an exact race, once picked).
     goal: Option<u32>,
     /// Where the racer's front starts, in pixels.
     start_front: f32,
@@ -117,13 +122,20 @@ pub fn spawn_race(commands: &mut Commands, level: &LevelData, rect: Aabb) {
     if let Some(finish) = finish {
         spawn_finish_line(commands, finish, lanes[0], lanes[1] + gap as f32 * TILE);
     }
+    if exact {
+        spawn_goal_sign(commands);
+    }
     commands.spawn((
         LevelEntity,
         Race {
             lanes,
             gap,
             finish,
-            goal: exact.then_some(level.goal.max(1)),
+            goal_range: exact.then(|| {
+                let lo = race_e.int("GoalMin", 5).clamp(2, 50) as u32;
+                (lo, (race_e.int("GoalMax", 20).clamp(2, 50) as u32).max(lo))
+            }),
+            goal: None,
             start_front,
             start_value,
             speed: race_e.float("Speed", 5.0) as f32 * TILE,
@@ -271,6 +283,11 @@ pub fn run_race(
         let seed = pick_seed(race.seed, &real);
         info!("race seed {seed}");
         race.rng = XorShift::new(seed);
+        if let Some((lo, hi)) = race.goal_range {
+            let goal = race.rng.range(lo, hi);
+            race.goal = Some(goal);
+            game.level.goal = goal;
+        }
         piece.value = race.start_value;
         piece.shape = race_shape(race.start_value, race.max_rows());
         body.rect = racer_rect(race.start_front, race.lanes[0], &piece);
@@ -376,12 +393,23 @@ pub fn run_race(
         }
     }
 
-    // An exact race ends the moment you're the goal.
-    if let Some(goal) = race.goal
-        && piece.value == goal
-    {
-        finish_race(&mut game, &mut sfx, &mut fx, &body, goal, piece.value);
-        return;
+    // An exact race ends the moment you're the goal, and starts again
+    // from the beginning number at double the goal.
+    if let Some(goal) = race.goal {
+        if piece.value == goal {
+            finish_race(&mut game, &mut sfx, &mut fx, &body, goal, piece.value);
+            return;
+        }
+        if piece.value >= goal * 2 {
+            info!("race: {} is too big for {goal}, starting again", piece.value);
+            game.toast(crate::numbers::race_too_big(piece.value, goal));
+            fx.add(Burst::puff(body.rect.center(), ray_color(piece.value)));
+            sfx.play(Sound::Hurt);
+            piece.value = race.start_value;
+            piece.shape = race_shape(race.start_value, race.max_rows());
+            piece.wobble = 0.3;
+            body.rect = racer_rect(front, y, &piece);
+        }
     }
     if let Some(finish) = race.finish
         && front >= finish
@@ -421,4 +449,125 @@ fn finish_race(game: &mut Game, sfx: &mut Sfx, fx: &mut Fx, body: &Body, star: u
     sfx.play(Sound::Complete);
     fx.add(Burst::confetti(body.rect.center()));
     fx.say(top_center(&body.rect), format!("You made {value}!"));
+}
+
+/// The big goal sign at the top of an exact race: "Make 12", and a bar that
+/// fills as you grow. The goal is the middle of the bar and its end is
+/// double the goal, where you start again.
+#[derive(Component)]
+pub struct GoalSign;
+#[derive(Component)]
+pub struct GoalNumber;
+#[derive(Component)]
+pub struct GoalFill;
+
+const SIGN_INK: Color = Color::srgb(0.12, 0.12, 0.2);
+const BAR_W: f32 = 360.0;
+
+fn spawn_goal_sign(commands: &mut Commands) {
+    commands.spawn((
+        LevelEntity,
+        GoalSign,
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(0),
+            right: px(0),
+            top: px(10),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![(
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(6),
+                padding: UiRect::axes(px(22), px(8)),
+                border_radius: BorderRadius::all(px(18)),
+                ..default()
+            },
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.85)),
+            children![
+                (
+                    Text::new("Make "),
+                    TextFont::from_font_size(34.0),
+                    TextColor(SIGN_INK),
+                    children![(
+                        GoalNumber,
+                        TextSpan::new(""),
+                        TextFont::from_font_size(72.0),
+                        TextColor(SIGN_INK),
+                    )],
+                ),
+                (
+                    // The bar: up to the goal is fine, past it is too big.
+                    Node {
+                        width: px(BAR_W),
+                        height: px(28),
+                        border: UiRect::all(px(3)),
+                        border_radius: BorderRadius::all(px(14)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    },
+                    BorderColor::all(SIGN_INK),
+                    BackgroundColor(Color::srgb(0.86, 0.95, 0.84)),
+                    children![
+                        (
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: percent(50),
+                                width: percent(50),
+                                height: percent(100),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgb(1.0, 0.78, 0.76)),
+                        ),
+                        (
+                            GoalFill,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                width: percent(0),
+                                height: percent(100),
+                                ..default()
+                            },
+                            BackgroundColor(Color::WHITE),
+                        ),
+                        (
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: percent(50),
+                                margin: UiRect::left(px(-2)),
+                                width: px(4),
+                                height: percent(100),
+                                ..default()
+                            },
+                            BackgroundColor(SIGN_INK),
+                        ),
+                    ],
+                ),
+            ],
+        )],
+    ));
+}
+
+/// Keep the goal sign showing the goal and how far you've grown towards it.
+pub fn show_goal_sign(
+    races: Query<&Race>,
+    leader: Query<&Piece, With<Leader>>,
+    mut number: Query<&mut TextSpan, With<GoalNumber>>,
+    mut fill: Query<(&mut Node, &mut BackgroundColor), With<GoalFill>>,
+) {
+    let Ok(race) = races.single() else { return };
+    let Some(goal) = race.goal else { return };
+    if let Ok(mut n) = number.single_mut() {
+        let text = goal.to_string();
+        if n.0 != text {
+            n.0 = text;
+        }
+    }
+    let value = leader.single().map_or(0, |p| p.value);
+    if let Ok((mut node, mut bg)) = fill.single_mut() {
+        let part = (value as f32 / (goal * 2) as f32).clamp(0.0, 1.0);
+        node.width = percent(part * 100.0);
+        bg.0 = ray_color(value.max(1));
+    }
 }
