@@ -314,4 +314,74 @@ pub(crate) mod tests {
         assert_eq!(split.grid.get(0, 0), Tile::Solid);
         assert_eq!(split.grid.get(0, 2), Tile::Empty);
     }
+
+    /// Everything about a level as text, in a fixed order (entity fields are
+    /// a HashMap, so they're sorted), for comparing builds of it.
+    pub(crate) fn dump(l: &LevelData) -> String {
+        let mut out = format!(
+            "{}|{}|{:?}|world {}|goal {}|fixed {}\n",
+            l.name, l.hint, l.kind, l.world, l.goal, l.fixed_camera
+        );
+        for y in (0..l.grid.height).rev() {
+            for x in 0..l.grid.width {
+                out.push(match l.grid.get(x, y) {
+                    Tile::Solid => '#',
+                    Tile::Lava => 'L',
+                    Tile::Spikes => '^',
+                    Tile::OneWay => '=',
+                    Tile::Empty => '.',
+                });
+            }
+            out.push('\n');
+        }
+        for e in &l.entities {
+            let mut f: Vec<_> = e.fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
+            f.sort();
+            out += &format!("{} {} {} {}\n", e.kind, e.tile, e.size, f.join(" "));
+        }
+        out
+    }
+
+    /// FNV-1a: a hash that, unlike std's, is the same on every Rust version.
+    fn fnv(s: &str) -> u64 {
+        s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
+    const GOLDEN: &str = "src/level/golden.txt";
+    const GOLDEN_TRAILS: u32 = 300;
+
+    /// Pins every hand-made level and Trail 1..=300 to the hashes in
+    /// `golden.txt`, so a refactor can't change a level by accident. Trail
+    /// levels must never change: players' progress is saved against them.
+    /// After a deliberate change to a hand-made level, rewrite the file with
+    /// `NB_BLESS=1 cargo test levels_match_golden`.
+    #[test]
+    fn levels_match_golden() {
+        let mut levels = parse_project(EMBEDDED_PROJECT).unwrap();
+        levels.extend((1..=GOLDEN_TRAILS).map(endless::generate));
+        let now: String = levels
+            .iter()
+            .map(|l| format!("{:016x} {}\n", fnv(&dump(l)), l.name))
+            .collect();
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/level/golden.txt");
+        if std::env::var("NB_BLESS").is_ok() {
+            std::fs::write(path, &now).unwrap();
+            return;
+        }
+        let want = std::fs::read_to_string(path)
+            .unwrap_or_else(|_| panic!("{GOLDEN} missing: run with NB_BLESS=1"));
+        let changed: Vec<_> = now
+            .lines()
+            .zip(want.lines())
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| &a[17..])
+            .collect();
+        assert!(
+            changed.is_empty() && now.lines().count() == want.lines().count(),
+            "levels changed: {changed:?} (if a hand-made change is meant, \
+             NB_BLESS=1 cargo test levels_match_golden; Trail levels must not change)"
+        );
+    }
 }

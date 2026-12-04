@@ -683,16 +683,8 @@ mod tests {
 
     #[test]
     fn same_number_same_level() {
-        // Fields are a HashMap, so compare them sorted.
-        let text = |l: &LevelData| {
-            let mut out = format!("{} {} {} {:?}", l.name, l.hint, l.goal, l.grid);
-            for e in &l.entities {
-                let mut f: Vec<_> = e.fields.iter().map(|(k, v)| format!("{k}={v}")).collect();
-                f.sort();
-                out += &format!("\n{} {} {} {f:?}", e.kind, e.tile, e.size);
-            }
-            out
-        };
+        // `levels_match_golden` checks that levels don't change across builds.
+        let text = crate::level::tests::dump;
         for n in [1, 2, 7, 33, 250] {
             assert_eq!(
                 text(&generate(n)),

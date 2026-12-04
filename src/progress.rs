@@ -140,9 +140,10 @@ mod tests {
 
     #[test]
     fn round_trips_names() {
-        let mut p = Progress::default();
-        p.done = ["Hello One", "Blast Off"].map(String::from).into();
-        p.all_found = ["Blast Off"].map(String::from).into();
+        let p = Progress {
+            done: ["Hello One", "Blast Off"].map(String::from).into(),
+            all_found: ["Blast Off"].map(String::from).into(),
+        };
         let back = parse(&format(&p));
         assert_eq!(back.done, p.done);
         assert_eq!(back.all_found, p.all_found);
