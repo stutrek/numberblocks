@@ -284,80 +284,21 @@ pub fn move_pieces(
             piece.facing = intent.dir;
         }
 
-        let mut dx;
-        if rocket {
-            // Blasting off from a land level ends it: the rocket flies
-            // itself up and away.
-            if game.level.kind != crate::level::LevelKind::Rocket {
-                intent.jump_held = true;
-                intent.dir = 0.0;
-            }
-            crate::rocket::fly(&mut body, &intent, dt);
-            dx = body.vel.x * dt;
-        } else if let Some(Riding {
-            vel: ride,
-            vertical,
-            ..
-        }) = piece.riding
-        {
-            // Carried by a ray track; jump to get off. Vertical rays push on
-            // your columns (jets below), horizontal ones on your rows.
-            body.vel = ride;
-            dx = ride.x * dt;
-            if vertical {
-                piece.jets.down = true;
-            } else {
-                piece.jets.side = true;
-            }
-            if intent.jump_buffer > 0.0 {
-                piece.riding = None;
-                piece.ray_cooldown = 0.4;
-                body.vel = Vec2::new(ride.x, JUMP_SPEED);
-                intent.jump_buffer = 0.0;
-            }
+        let mut dx = if rocket {
+            steer_rocket(&game, &mut body, &mut intent, dt)
+        } else if let Some(riding) = piece.riding {
+            ride(&mut piece, &mut body, &mut intent, riding, dt)
         } else {
-            // Own rays: each column pushes up, every block weighs it down, so
-            // flat shapes fly and tall ones only float. Each row pushes
-            // sideways, so tall shapes are quicker across.
-            let flying = rays_level && intent.rays && piece.ray_energy > 0.0;
-            let rows = piece.shape.rows as f32;
-            let mut speed = RUN_SPEED;
-            if flying {
-                piece.ray_energy = (piece.ray_energy - dt).max(0.0);
-                piece.jets.down = true;
-                if intent.dir != 0.0 {
-                    piece.jets.side = true;
-                    speed *= (0.7 + 0.15 * rows).min(1.6);
-                }
-            } else if body.grounded {
-                piece.ray_energy = (piece.ray_energy + dt * 1.5).min(RAY_ENERGY);
-            }
-
-            dx = intent.dir * speed * dt;
-            if intent.dir == 0.0 && body.grounded {
-                // Idle: slide to line up with the grid so tubes are easy to enter.
-                let target = (body.rect.min.x / TILE).round() * TILE;
-                dx = (target - body.rect.min.x).clamp(-SNAP_SPEED * dt, SNAP_SPEED * dt);
-            }
-
-            body.vel.y = (body.vel.y - GRAVITY * dt).max(-MAX_FALL);
-            if flying {
-                // Never fall fast on rays: tall shapes float down gently.
-                body.vel.y = (body.vel.y + RAY_LIFT / rows * dt).clamp(-150.0, 220.0);
-            }
-            if intent.jump_buffer > 0.0 && intent.coyote > 0.0 {
-                if leader {
-                    sfx.play(crate::sound::Sound::Jump);
-                }
-                body.vel.y = JUMP_SPEED;
-                intent.jump_buffer = 0.0;
-                intent.coyote = 0.0;
-            }
-            // Let go of jump early for a short hop.
-            if !flying && !intent.jump_held && body.vel.y > JUMP_SPEED * 0.45 {
-                body.vel.y = JUMP_SPEED * 0.45;
-            }
-        }
+            walk(
+                &mut piece,
+                &mut body,
+                &mut intent,
+                &mut sfx,
+                leader,
+                rays_level,
+                dt,
+            )
+        };
 
         let mut rect = body.rect;
         if !rocket
@@ -400,6 +341,93 @@ pub fn move_pieces(
             r.1 = rect;
         }
     }
+}
+
+/// A rocket steers and thrusts (see `rocket::fly`). Returns how far it moves
+/// across this tick.
+fn steer_rocket(game: &crate::game::Game, body: &mut Body, intent: &mut Intent, dt: f32) -> f32 {
+    // Blasting off from a land level ends it: the rocket flies itself up
+    // and away.
+    if game.level.kind != crate::level::LevelKind::Rocket {
+        intent.jump_held = true;
+        intent.dir = 0.0;
+    }
+    crate::rocket::fly(body, intent, dt);
+    body.vel.x * dt
+}
+
+/// Carried by a ray track; jump to get off. Vertical rays push on your
+/// columns (jets below), horizontal ones on your rows. Returns how far it
+/// moves across this tick.
+fn ride(piece: &mut Piece, body: &mut Body, intent: &mut Intent, riding: Riding, dt: f32) -> f32 {
+    let ride = riding.vel;
+    body.vel = ride;
+    if riding.vertical {
+        piece.jets.down = true;
+    } else {
+        piece.jets.side = true;
+    }
+    if intent.jump_buffer > 0.0 {
+        piece.riding = None;
+        piece.ray_cooldown = 0.4;
+        body.vel = Vec2::new(ride.x, JUMP_SPEED);
+        intent.jump_buffer = 0.0;
+    }
+    ride.x * dt
+}
+
+/// Walk, jump and fly on your own rays. Each column pushes up and every
+/// block weighs it down, so flat shapes fly and tall ones only float; each
+/// row pushes sideways, so tall shapes are quicker across. Returns how far
+/// it moves across this tick.
+fn walk(
+    piece: &mut Piece,
+    body: &mut Body,
+    intent: &mut Intent,
+    sfx: &mut crate::sound::Sfx,
+    leader: bool,
+    rays_level: bool,
+    dt: f32,
+) -> f32 {
+    let flying = rays_level && intent.rays && piece.ray_energy > 0.0;
+    let rows = piece.shape.rows as f32;
+    let mut speed = RUN_SPEED;
+    if flying {
+        piece.ray_energy = (piece.ray_energy - dt).max(0.0);
+        piece.jets.down = true;
+        if intent.dir != 0.0 {
+            piece.jets.side = true;
+            speed *= (0.7 + 0.15 * rows).min(1.6);
+        }
+    } else if body.grounded {
+        piece.ray_energy = (piece.ray_energy + dt * 1.5).min(RAY_ENERGY);
+    }
+
+    let mut dx = intent.dir * speed * dt;
+    if intent.dir == 0.0 && body.grounded {
+        // Idle: slide to line up with the grid so tubes are easy to enter.
+        let target = (body.rect.min.x / TILE).round() * TILE;
+        dx = (target - body.rect.min.x).clamp(-SNAP_SPEED * dt, SNAP_SPEED * dt);
+    }
+
+    body.vel.y = (body.vel.y - GRAVITY * dt).max(-MAX_FALL);
+    if flying {
+        // Never fall fast on rays: tall shapes float down gently.
+        body.vel.y = (body.vel.y + RAY_LIFT / rows * dt).clamp(-150.0, 220.0);
+    }
+    if intent.jump_buffer > 0.0 && intent.coyote > 0.0 {
+        if leader {
+            sfx.play(crate::sound::Sound::Jump);
+        }
+        body.vel.y = JUMP_SPEED;
+        intent.jump_buffer = 0.0;
+        intent.coyote = 0.0;
+    }
+    // Let go of jump early for a short hop.
+    if !flying && !intent.jump_held && body.vel.y > JUMP_SPEED * 0.45 {
+        body.vel.y = JUMP_SPEED * 0.45;
+    }
+    dx
 }
 
 /// Running over a hole exactly your width would never line up perfectly, so

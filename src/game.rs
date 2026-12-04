@@ -133,7 +133,11 @@ pub struct Game {
     /// Level to (re)load at the start of the next frame.
     pub pending_load: Option<usize>,
     pub next_order: u32,
-    /// Solids that aren't tiles (closed gates, number doors), rebuilt each tick.
+    /// Solids that aren't tiles: closed gates and number doors, then
+    /// Octonaughty. Rebuilt each tick: `mechanisms::plates_and_gates` clears
+    /// and refills it and `naughty::octonaughty` adds to it, so that system
+    /// must run after it (see the chain in `main`). Systems earlier in the
+    /// tick see last tick's solids.
     pub gate_solids: Vec<Solid>,
     /// Number doors: also in `gate_solids`, but the numbers they admit walk
     /// through (see `solids_for`).
