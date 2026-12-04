@@ -25,6 +25,11 @@ impl Progress {
         self.done.contains(name)
     }
 
+    /// The first Number Trail level not yet finished.
+    pub fn trail_frontier(&self) -> u32 {
+        crate::level::endless::frontier(|n| self.is_done(n))
+    }
+
     pub fn found_all(&self, name: &str) -> bool {
         self.all_found.contains(name)
     }
@@ -63,13 +68,22 @@ fn format(p: &Progress) -> String {
         .collect()
 }
 
-/// Records a level as done the moment it is completed.
-pub fn record_completion(game: Res<Game>, levels: Res<Levels>, mut progress: ResMut<Progress>) {
+/// Records a level as done the moment it is completed. Finishing the newest
+/// Number Trail level makes the next one.
+pub fn record_completion(
+    game: Res<Game>,
+    mut levels: ResMut<Levels>,
+    mut progress: ResMut<Progress>,
+) {
     if game.is_changed() && game.phase == Phase::Complete {
         let name = &levels.0[game.index].name;
         let all = game.hidden > 0 && game.found >= game.hidden;
         if !progress.is_done(name) || (all && !progress.found_all(name)) {
             progress.finish(name, all);
+        }
+        let next = progress.trail_frontier();
+        if next > levels.trail_len() {
+            levels.extend_trail(next);
         }
     }
 }

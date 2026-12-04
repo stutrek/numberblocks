@@ -117,6 +117,10 @@ pub fn update_hud(
     };
     for (slot, mut text, bg) in &mut texts {
         let new = match slot {
+            // Trail levels are numbered in their name already.
+            HudText::Title if game.level.world == crate::level::endless::WORLD => {
+                game.level.name.clone()
+            }
             HudText::Title => format!("{}. {}", levels.place(game.index), game.level.name),
             HudText::Hint => game.level.hint.clone(),
             HudText::Pieces => pieces_line.clone(),

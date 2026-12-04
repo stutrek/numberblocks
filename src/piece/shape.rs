@@ -154,7 +154,10 @@ mod tests {
         assert_eq!(race_shape(97, 5), Shape::new(20, 5));
         for n in 1..=100 {
             let s = race_shape(n, 5);
-            assert!(s.rows <= 5 && s.value() >= n && s.value() - n < s.cols, "{n}: {s:?}");
+            assert!(
+                s.rows <= 5 && s.value() >= n && s.value() - n < s.cols,
+                "{n}: {s:?}"
+            );
         }
     }
 

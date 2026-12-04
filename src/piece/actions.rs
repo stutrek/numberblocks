@@ -6,8 +6,7 @@ use bevy::prelude::*;
 use super::follow::Trail;
 use super::shape::{self, Shape};
 use super::{
-    Body, Intent, Leader, Piece, bottom_center, first_fit, rect_at, shape_size,
-    spawn_piece,
+    Body, Intent, Leader, Piece, bottom_center, first_fit, rect_at, shape_size, spawn_piece,
 };
 use crate::game::{Game, Phase};
 use crate::hazards::{FireBar, fireballs};

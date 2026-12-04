@@ -620,10 +620,12 @@ def levels():
     l.ent("LaunchPad", 100, 2, 2, 1)
     out[l.name] = l
 
-    order = ["Hello_One", "Shape_Shifter", "Ride_The_Rays", "Hot_Stuff", "Blast_Off",
-             "Tall_Order", "Seven_Bridge",
-             "Split_Up", "Ray_Track", "Teamwork", "Eight_Express", "Round_Trip", "Twelves_Canyon", "Planets",
-             "Twos_Club", "Magic_Doors", "Octonaughty", "Number_Race", "Exact_Finish",
+    # Training Ground is just the basics the Number Trail builds on. The
+    # other levels above are shelved (not in the game) but kept, so they can
+    # come back: Ride_The_Rays, Blast_Off, Tall_Order, Seven_Bridge,
+    # Ray_Track, Teamwork, Eight_Express, Round_Trip, Twelves_Canyon,
+    # Planets, Octonaughty, Number_Race, Exact_Finish.
+    order = ["Hello_One", "Shape_Shifter", "Hot_Stuff", "Split_Up", "Twos_Club", "Magic_Doors",
              "Count_To_Five", "Stair_Builder", "Take_Away_Tunnel", "Step_And_Crawl", "Over_And_Under",
              "Ten_Friends"]
     return [out[n] for n in order]

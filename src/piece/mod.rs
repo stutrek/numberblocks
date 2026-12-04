@@ -219,15 +219,18 @@ pub fn move_pieces(
     time: Res<Time>,
     game: Res<crate::game::Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut q: Query<(
-        Entity,
-        &mut Piece,
-        &mut Body,
-        &mut Intent,
-        Has<crate::rocket::Rocket>,
-        Has<Leader>,
-        // A racer is moved by `race::run_race` instead.
-    ), Without<crate::race::Racer>>,
+    mut q: Query<
+        (
+            Entity,
+            &mut Piece,
+            &mut Body,
+            &mut Intent,
+            Has<crate::rocket::Rocket>,
+            Has<Leader>,
+            // A racer is moved by `race::run_race` instead.
+        ),
+        Without<crate::race::Racer>,
+    >,
 ) {
     let dt = time.delta_secs();
     let rays_level = game.level.kind == crate::level::LevelKind::Rays;

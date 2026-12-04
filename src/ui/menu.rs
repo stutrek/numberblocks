@@ -10,7 +10,7 @@ use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 
 use crate::game::{Game, Levels, world_name};
-use crate::level::LevelKind;
+use crate::level::{LevelKind, endless};
 use crate::progress::Progress;
 use crate::sound::{Sfx, Sound};
 use crate::ui::preview;
@@ -75,9 +75,12 @@ fn kind_color(kind: LevelKind) -> Color {
     }
 }
 
-/// Training and the first world are always open; later worlds open when
-/// the last level of the world before them is done.
+/// Training, the first world and the Number Trail are always open; other
+/// worlds open when the last level of the world before them is done.
 pub fn world_locked(world: u32, levels: &Levels, progress: &Progress) -> bool {
+    if world == crate::level::endless::WORLD {
+        return false;
+    }
     let worlds = levels.worlds();
     let Some(pos) = worlds.iter().position(|&w| w == world) else {
         return true;
@@ -267,7 +270,7 @@ pub fn menu_input(
             KeyCode::Digit8,
             KeyCode::Digit9,
         ];
-        let here = levels.in_world(page.0);
+        let here = levels.in_menu(page.0);
         let locked = world_locked(page.0, &levels, &progress);
         for (i, k) in DIGITS.iter().enumerate() {
             if keys.just_pressed(*k) && i < here.len() && !locked {
@@ -275,11 +278,18 @@ pub fn menu_input(
                 menu.0 = false;
             }
         }
-        // Jump or Enter carries on with the current level.
+        // Jump or Enter carries on with the current level, or on the
+        // Number Trail's page, with the next Trail level.
         if keys.just_pressed(KeyCode::Enter)
             || keys.just_pressed(KeyCode::Space)
             || pad(GamepadButton::South)
         {
+            if page.0 == endless::WORLD
+                && let Some(next) = levels.trail_next()
+                && game.pending_load.unwrap_or(game.index) != next
+            {
+                game.pending_load = Some(next);
+            }
             menu.0 = false;
         }
     } else if (keys.just_pressed(KeyCode::Escape) && !game.choosing())
@@ -335,7 +345,9 @@ pub fn show_menu_page(
     }
     let worlds = levels.worlds();
     let pos = worlds.iter().position(|&w| w == page.0).unwrap_or(0);
-    title.0 = if locked && pos > 0 {
+    title.0 = if page.0 == endless::WORLD {
+        "Number Trail: it goes on for ever! Press JUMP to play.".to_string()
+    } else if locked && pos > 0 {
         format!(
             "Finish {} to open {}!",
             world_name(worlds[pos - 1]),
@@ -387,8 +399,21 @@ pub fn build_level_tiles(
         return;
     }
     commands.entity(*grid).despawn_children();
+    let shown: Vec<usize> = levels
+        .worlds()
+        .into_iter()
+        .flat_map(|w| levels.in_menu(w))
+        .collect();
     commands.entity(*grid).with_children(|grid| {
-        for (i, level) in levels.0.iter().enumerate() {
+        for i in shown {
+            let level = &levels.0[i];
+            // The Number Trail has one big button: carry on along it.
+            let trail = level.world == endless::WORLD;
+            let label = match (trail, level.name.strip_prefix("Trail ")) {
+                (true, Some("1")) => format!("Start the Trail!\n{}", level.name),
+                (true, _) => format!("Continue!\n{}", level.name),
+                _ => level.name.clone(),
+            };
             let color = kind_color(level.kind);
             let picture = images.add(preview::paint(level));
             grid.spawn((
@@ -417,14 +442,16 @@ pub fn build_level_tiles(
                     },
                 ));
                 t.spawn((
-                    Text::new(level.name.clone()),
-                    TextFont::from_font_size(19.0),
+                    Text::new(label),
+                    TextFont::from_font_size(if trail { 30.0 } else { 19.0 }),
                     TextColor(INK),
                     TextLayout::justify(Justify::Center),
                 ));
                 // The level's number, on the picture's top-left corner.
                 t.spawn((
                     Node {
+                        // The Trail's name has its number in already.
+                        display: if trail { Display::None } else { Display::Flex },
                         position_type: PositionType::Absolute,
                         left: px(-8),
                         top: px(-8),

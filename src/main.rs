@@ -35,11 +35,21 @@ use bevy::prelude::*;
 use game::{Game, Levels};
 
 fn main() {
-    let levels = Levels(level::load_project());
+    let progress = progress::Progress::load();
+    let mut levels = Levels(level::load_project());
+    let made = levels.0.len();
+    levels.extend_trail(progress.trail_frontier());
+    let start = dev::start_level();
+    if let Some(i) = start {
+        // NB_LEVEL past the hand-made levels picks a Number Trail level.
+        levels.extend_trail((i + 1).saturating_sub(made) as u32);
+    }
     let mut game = Game::new(&levels);
+    // The game starts on the next Number Trail level.
+    game.pending_load = levels.trail_next().or(game.pending_load);
     let script = dev::script_from_env();
     let mut menu = ui::menu::MenuOpen::default();
-    if let Some(i) = dev::start_level() {
+    if let Some(i) = start {
         game.pending_load = Some(i.min(levels.0.len() - 1));
         menu.0 = false;
     }
@@ -63,7 +73,7 @@ fn main() {
         .insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(levels)
         .insert_resource(game)
-        .insert_resource(progress::Progress::load())
+        .insert_resource(progress)
         .init_resource::<input::Actions>()
         .insert_resource(ui::toolbar::TouchUi {
             enabled: std::env::var("NB_TOUCH").is_ok(),

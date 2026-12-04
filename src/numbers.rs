@@ -145,7 +145,11 @@ pub fn parts(part: u32, count: u32) -> String {
 
 /// Why an exact racer starts again: it got to double the goal or more.
 pub fn race_too_big(value: u32, goal: u32) -> String {
-    let what = if value == goal * 2 { "double" } else { "more than double" };
+    let what = if value == goal * 2 {
+        "double"
+    } else {
+        "more than double"
+    };
     format!("{value} is {what} {goal}! Too big. Start again from 1.")
 }
 
@@ -270,7 +274,10 @@ mod tests {
 
     #[test]
     fn race_too_big_explains() {
-        assert_eq!(race_too_big(20, 10), "20 is double 10! Too big. Start again from 1.");
+        assert_eq!(
+            race_too_big(20, 10),
+            "20 is double 10! Too big. Start again from 1."
+        );
         assert!(race_too_big(23, 10).contains("more than double"));
     }
 
@@ -282,7 +289,12 @@ mod tests {
         assert_eq!(RaceOp::Sub(2).apply(7), Ok((5, "7 - 2 = 5".into())));
         assert_eq!(RaceOp::Mul(2).apply(4), Ok((8, "4 x 2 = 8".into())));
         // Never down to nothing, never over the top.
-        assert!(RaceOp::Sub(5).apply(3).unwrap_err().contains("take 5 away from 3"));
+        assert!(
+            RaceOp::Sub(5)
+                .apply(3)
+                .unwrap_err()
+                .contains("take 5 away from 3")
+        );
         assert!(RaceOp::Sub(3).apply(3).unwrap_err().contains("nothing"));
         let big = RaceOp::Mul(3).apply(50).unwrap_err();
         assert!(big.starts_with("50 x 3 is too big"), "{big}");
@@ -302,7 +314,9 @@ mod tests {
                 // One gate gets nearer without passing the goal.
                 let (lo, hi) = (value.min(goal), value.max(goal));
                 assert!(
-                    results.iter().any(|&v| v != value && (lo..=hi).contains(&v)),
+                    results
+                        .iter()
+                        .any(|&v| v != value && (lo..=hi).contains(&v)),
                     "{value} -> {goal}: {gates:?}"
                 );
                 // Below the goal, both make you bigger, and one makes you bigger still.
@@ -320,7 +334,10 @@ mod tests {
             let mut rng = XorShift::new(seed);
             for value in [1, 2, 7, 40, 60, 99, 100] {
                 let [a, b] = race_gates(&mut rng, value, None);
-                assert!(a.apply(value).is_ok() && b.apply(value).is_ok(), "{value}: {a:?} {b:?}");
+                assert!(
+                    a.apply(value).is_ok() && b.apply(value).is_ok(),
+                    "{value}: {a:?} {b:?}"
+                );
                 assert_ne!(a, b);
             }
         }

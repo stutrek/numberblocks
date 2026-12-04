@@ -159,7 +159,9 @@ pub fn octonaughty(
                 // between walls); the one nearest you runs first.
                 let row_x = |shift: f32| {
                     (0..4)
-                        .map(|i| Vec2::new(rect.min.x + (i as f32 - 1.0 + shift) * TILE, rect.min.y))
+                        .map(|i| {
+                            Vec2::new(rect.min.x + (i as f32 - 1.0 + shift) * TILE, rect.min.y)
+                        })
                         .collect::<Vec<_>>()
                 };
                 let fits_row = |row: &Vec<Vec2>| {
@@ -177,7 +179,12 @@ pub fn octonaughty(
                     });
                 for (i, pos) in row.into_iter().enumerate() {
                     let place = if o.facing < 0.0 { i } else { 3 - i };
-                    spawn_two(&mut commands, pos, o.facing, 0.6 + place as f32 * o.interval);
+                    spawn_two(
+                        &mut commands,
+                        pos,
+                        o.facing,
+                        0.6 + place as f32 * o.interval,
+                    );
                 }
                 fx.say(top_center(&rect), crate::numbers::parts(2, o.twos));
                 fx.add(Burst::sparkle(rect.center(), crate::render::ray_color(2)));
@@ -287,8 +294,23 @@ pub fn draw_naughty(
     mut commands: Commands,
     mut octos: Query<(Entity, &Octonaughty, &mut OctoLook, &mut Transform), Without<TerribleTwo>>,
     mut twos: Query<(&TerribleTwo, &mut Transform, &Children), Without<Octonaughty>>,
-    mut figures: Query<&mut Transform, (With<TwoFigure>, Without<TerribleTwo>, Without<Octonaughty>, Without<Tentacle>)>,
-    mut tentacles: Query<(&Tentacle, &mut Transform), (Without<TwoFigure>, Without<TerribleTwo>, Without<Octonaughty>)>,
+    mut figures: Query<
+        &mut Transform,
+        (
+            With<TwoFigure>,
+            Without<TerribleTwo>,
+            Without<Octonaughty>,
+            Without<Tentacle>,
+        ),
+    >,
+    mut tentacles: Query<
+        (&Tentacle, &mut Transform),
+        (
+            Without<TwoFigure>,
+            Without<TerribleTwo>,
+            Without<Octonaughty>,
+        ),
+    >,
 ) {
     let t = time.elapsed_secs();
     for (e, o, mut look, mut tf) in &mut octos {

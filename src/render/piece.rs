@@ -167,13 +167,17 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
         // The full rows, then the top row (the same rectangle when it's full).
         let lower = Vec2::new(size.x, (rows - 1) as f32 * TILE);
         let top = Vec2::new(top_w as f32 * TILE, TILE);
-        let parts = [(lower, lower / 2.0), (top, Vec2::new(top.x / 2.0, size.y - TILE / 2.0))];
+        let parts = [
+            (lower, lower / 2.0),
+            (top, Vec2::new(top.x / 2.0, size.y - TILE / 2.0)),
+        ];
         for (grow, z, glow) in [(16.0, -0.06, true), (6.0, -0.05, false)] {
             for (part, center) in parts {
                 if part.y <= 0.0 {
                     continue;
                 }
-                let sprite = Sprite::from_color(if glow { GLOW } else { INK }, part + Vec2::splat(grow));
+                let sprite =
+                    Sprite::from_color(if glow { GLOW } else { INK }, part + Vec2::splat(grow));
                 let tf = Transform::from_translation(center.extend(z));
                 if glow {
                     c.spawn((Outline, sprite, tf));

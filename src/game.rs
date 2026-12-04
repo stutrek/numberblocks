@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 
-use crate::level::LevelData;
+use crate::level::{LevelData, endless};
 use crate::numbers::DoorRule;
 use crate::physics::{Aabb, Solid};
 use crate::piece::shape::Shape;
@@ -25,6 +25,36 @@ impl Levels {
             .collect()
     }
 
+    /// The levels the menu shows for a world: all of them, except on the
+    /// Number Trail, which has just a button for the next one.
+    pub fn in_menu(&self, world: u32) -> Vec<usize> {
+        let all = self.in_world(world);
+        if world == endless::WORLD {
+            return all.last().into_iter().copied().collect();
+        }
+        all
+    }
+
+    /// The newest Number Trail level: the one to play next.
+    pub fn trail_next(&self) -> Option<usize> {
+        self.in_world(endless::WORLD).last().copied()
+    }
+
+    /// How many Number Trail levels have been made.
+    pub fn trail_len(&self) -> u32 {
+        self.0.iter().filter(|l| l.world == endless::WORLD).count() as u32
+    }
+
+    /// Make Number Trail levels up to level `n` (they go after every other
+    /// level). Returns whether any were added.
+    pub fn extend_trail(&mut self, n: u32) -> bool {
+        let have = self.trail_len();
+        for k in have + 1..=n {
+            self.0.push(endless::generate(k));
+        }
+        n > have
+    }
+
     /// A level's place in its world, counting from 1.
     pub fn place(&self, index: usize) -> usize {
         let world = self.0[index].world;
@@ -39,6 +69,7 @@ pub fn world_name(world: u32) -> String {
         1 => "Number Meadow".into(),
         2 => "Times Towers".into(),
         3 => "Share Shore".into(),
+        endless::WORLD => "Number Trail".into(),
         n => format!("World {n}"),
     }
 }
@@ -161,5 +192,29 @@ impl Game {
 
     pub fn is_last_level(&self, levels: &Levels) -> bool {
         self.index + 1 >= levels.0.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::{EMBEDDED_PROJECT, parse_project};
+
+    #[test]
+    fn trail_grows_after_the_made_levels() {
+        let mut levels = Levels(parse_project(EMBEDDED_PROJECT).unwrap());
+        let made = levels.0.len();
+        assert!(levels.extend_trail(3));
+        assert!(!levels.extend_trail(2), "never shrinks or repeats");
+        assert_eq!(levels.0.len(), made + 3);
+        assert_eq!(levels.0[made + 2].name, "Trail 3");
+        assert_eq!(levels.place(made + 2), 3);
+        assert_eq!(*levels.worlds().last().unwrap(), endless::WORLD);
+        // The menu shows only the next one.
+        levels.extend_trail(20);
+        let shown = levels.in_menu(endless::WORLD);
+        assert_eq!(shown, vec![levels.0.len() - 1]);
+        assert_eq!(levels.trail_next(), Some(levels.0.len() - 1));
+        assert_eq!(levels.0[shown[0]].name, "Trail 20");
     }
 }

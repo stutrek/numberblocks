@@ -6,9 +6,13 @@ You start as **1**. Collect blocks to grow, change shape to fit through gaps, sp
 
 ## Levels
 
-Levels are grouped into **worlds**, each a tab on the level menu (← → or the d-pad switch worlds). The **Training Ground** teaches one idea per level. The worlds after it repeat one theme and get harder, and a world ends at a launch pad. The world after the first two opens when you finish the last level of the world before it.
+Levels are grouped into **worlds**, each a tab on the level menu (← → or the d-pad switch worlds). The game opens on the **Number Trail**, which never ends; Jump plays the next level on it. The **Training Ground** teaches just the basics the Trail uses, one per level: move and collect, change shape, hazards, split, club doors and = doors. **Number Meadow** is a hand-made world that repeats one theme and gets harder, ending at a launch pad.
 
 - **Number Meadow:** make the number. Count up, build a staircase of numbers (walk into each step as its number, 1 then 2 then 3, and the room changes each round), leave blocks behind, split to send one piece over a wall and the other under it, and make 10 to blast off.
+
+- **Number Trail:** levels made by code, for ever. Its tab is a single Continue button for the next level. Trail level *n* is built from a seed worked out from *n*, so it is the same for everyone, and finishing it makes the next. Most are a row of beats taken from the hand-made levels (collect, hop, number doors, crawl tunnels, take-away, fire, lava lakes, club doors, x2, step walls, Octonaughty), each picked only when the number you'll have there can get past it. New ideas unlock as the trail goes on, levels get longer, and goals grow from 5 up to 24. Every fifth level (Trail 5, 10...) is an exact race that aims higher and higher, up to 50, and every fifth from Trail 3 (3, 8, 13...) is a staircase: build steps 1, 2, 3... up to 10, making the triangle numbers 6, 10, 15... 55.
+
+Rays and rocket levels, and the other hand-made training levels, are shelved for now: their code and layouts are still in [tools/make_levels.py](tools/make_levels.py), just not in its `order` list.
 
 A level can have a **goal number**, shown in the toolbar as a numeral and a stack of its blocks. The goal box turns green while you are that number. A goal flag ("5" on a sign over it) only finishes the level if you arrive as exactly that number. A land level with a launch pad finishes when you blast off from it.
 
@@ -97,6 +101,7 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/naughty.rs` | Octonaughty and the Terrible Twos |
 | `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |
 | `src/level/` | LDtk loading and spawning |
+| `src/level/endless.rs` | The Number Trail's level generator (pure, unit-tested) |
 | `src/render/` | Number colours, piece and rocket drawing, level art |
 | `src/ui/` | HUD, toolbar and its buttons, level menu, split chooser |
 | `src/sound.rs`, `src/fx.rs` | Synthesised sound effects, particle bursts |

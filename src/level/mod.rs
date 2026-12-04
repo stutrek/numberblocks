@@ -1,5 +1,6 @@
 //! Levels: loading the LDtk project into plain level data.
 
+pub mod endless;
 pub mod ldtk;
 pub mod spawn;
 
@@ -203,7 +204,7 @@ fn convert_level(l: &ldtk::Level) -> Result<LevelData, String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::physics::fits;
 
@@ -212,6 +213,19 @@ mod tests {
         let levels = parse_project(EMBEDDED_PROJECT).unwrap();
         assert!(levels.len() >= 5);
         for l in &levels {
+            assert!(
+                l.world < endless::WORLD,
+                "{} is in the Trail's world",
+                l.name
+            );
+            assert_playable(l);
+        }
+    }
+
+    /// A level has a start that fits, a way to finish, and every entity
+    /// inside it.
+    pub(crate) fn assert_playable(l: &LevelData) {
+        {
             let start = l
                 .first("Start")
                 .unwrap_or_else(|| panic!("{} has no Start", l.name));
@@ -246,6 +260,12 @@ mod tests {
                     l.name,
                     e.kind
                 );
+                assert!(
+                    e.tile.y + e.size.y <= l.grid.height,
+                    "{} {} too tall",
+                    l.name,
+                    e.kind
+                );
             }
             // The starting piece fits where it spawns.
             let n = start.int("Value", 1) as u32;
@@ -263,8 +283,7 @@ mod tests {
         let levels = parse_project(EMBEDDED_PROJECT).unwrap();
         let kind = |n: &str| levels.iter().find(|l| l.name == n).unwrap().kind;
         assert_eq!(kind("Hello One"), LevelKind::Land);
-        assert_eq!(kind("Ride The Rays"), LevelKind::Rays);
-        assert_eq!(kind("Blast Off"), LevelKind::Rocket);
+        assert_eq!(kind("Count To Five"), LevelKind::Land);
     }
 
     #[test]

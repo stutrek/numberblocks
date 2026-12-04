@@ -345,9 +345,8 @@ pub fn run_race(
     let h = racer.hop;
     let ease = h * h * (3.0 - 2.0 * h);
     let floor = race.lanes[racer.lane];
-    let y = racer.hop_from
-        + (floor - racer.hop_from) * ease
-        + (h * std::f32::consts::PI).sin() * TILE;
+    let y =
+        racer.hop_from + (floor - racer.hop_from) * ease + (h * std::f32::consts::PI).sin() * TILE;
 
     body.rect = racer_rect(front, y, &piece);
     body.vel = Vec2::new(race.speed, 0.0);
@@ -401,7 +400,10 @@ pub fn run_race(
             return;
         }
         if piece.value >= goal * 2 {
-            info!("race: {} is too big for {goal}, starting again", piece.value);
+            info!(
+                "race: {} is too big for {goal}, starting again",
+                piece.value
+            );
             game.toast(crate::numbers::race_too_big(piece.value, goal));
             fx.add(Burst::puff(body.rect.center(), ray_color(piece.value)));
             sfx.play(Sound::Hurt);

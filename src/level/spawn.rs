@@ -16,9 +16,16 @@ use crate::render::{Art, spawn_tiles};
 pub struct LevelEntity;
 
 /// Dev keys: F5 reloads the project from disk, N skips a level.
-pub fn dev_keys(mut actions: ResMut<Actions>, mut game: ResMut<Game>, mut levels: ResMut<Levels>) {
+pub fn dev_keys(
+    mut actions: ResMut<Actions>,
+    mut game: ResMut<Game>,
+    mut levels: ResMut<Levels>,
+    progress: Res<crate::progress::Progress>,
+) {
     if actions.take(Action::Reload) {
+        let trail = levels.trail_len().max(progress.trail_frontier());
         levels.0 = crate::level::load_project();
+        levels.extend_trail(trail);
         game.pending_load = Some(game.index.min(levels.0.len() - 1));
         info!("reloaded {} levels", levels.0.len());
     }

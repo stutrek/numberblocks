@@ -114,7 +114,11 @@ impl ScreenLayout {
 
     /// How wide a strip at each side the compact buttons stand in.
     pub fn side_margin(&self) -> f32 {
-        if self.compact { 2.0 * GUTTER + self.big } else { 0.0 }
+        if self.compact {
+            2.0 * GUTTER + self.big
+        } else {
+            0.0
+        }
     }
 
     fn size_of(&self, a: Action) -> f32 {
@@ -143,9 +147,7 @@ pub fn measure_screen(
     mut shown_for: Local<f32>,
     mut forced: Local<Option<Option<bool>>>,
 ) {
-    let forced = *forced.get_or_insert_with(|| {
-        std::env::var("NB_COMPACT").ok().map(|v| v != "0")
-    });
+    let forced = *forced.get_or_insert_with(|| std::env::var("NB_COMPACT").ok().map(|v| v != "0"));
     // Every level start, or return from the menu, brings the intro back.
     if menu.0 || *level != Some(game.index) {
         *level = Some(game.index);
@@ -649,7 +651,9 @@ pub fn update_toolbar(
     let offered = |a: Action| items.iter().any(|m: &MenuItem| m.action() == a);
 
     // How much ray power is left, as a ring that empties anticlockwise.
-    let power = leader.map_or(1.0, |(_, p, ..)| (p.ray_energy / RAY_ENERGY).clamp(0.0, 1.0));
+    let power = leader.map_or(1.0, |(_, p, ..)| {
+        (p.ray_energy / RAY_ENERGY).clamp(0.0, 1.0)
+    });
     let (steps, mut ring_img) = ring.into_inner();
     let step = &steps.0[(power * RING_STEPS as f32).round() as usize];
     if ring_img.image != *step {
@@ -661,10 +665,9 @@ pub fn update_toolbar(
         let show = match (b.action, mode) {
             (Action::Jump, _) => true,
             (Action::Left | Action::Right, _) => !racing,
-            (
-                Action::Reshape | Action::Split | Action::Merge | Action::Sleep,
-                TouchMode::Play,
-            ) => !use_menu && offered(b.action),
+            (Action::Reshape | Action::Split | Action::Merge | Action::Sleep, TouchMode::Play) => {
+                !use_menu && offered(b.action)
+            }
             (Action::Menu, TouchMode::Play) => use_menu && !items.is_empty(),
             (Action::Menu, TouchMode::Rocket | TouchMode::Choosing) => true,
             (Action::Switch, TouchMode::Play) => count > 1,

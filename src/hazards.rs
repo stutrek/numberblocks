@@ -107,7 +107,10 @@ pub fn hazard_damage(
             body.vel = (body.rect.center() - from).normalize_or(Vec2::Y) * 360.0;
             piece.invulnerable = INVULNERABLE_TIME;
             if piece.value > 10 {
-                fx.say(top_center(&body.rect), crate::numbers::minus(piece.value, 1));
+                fx.say(
+                    top_center(&body.rect),
+                    crate::numbers::minus(piece.value, 1),
+                );
                 piece.value -= 1;
                 pop_booster(&mut commands, &game, &mut rng, &body);
             }
@@ -118,7 +121,16 @@ pub fn hazard_damage(
         } else {
             -piece.facing
         };
-        knock_off(&mut commands, &game, &mut fx, e, &mut piece, &mut body, 1, away);
+        knock_off(
+            &mut commands,
+            &game,
+            &mut fx,
+            e,
+            &mut piece,
+            &mut body,
+            1,
+            away,
+        );
     }
 }
 
@@ -157,7 +169,10 @@ pub fn knock_off(
         commands.entity(e).despawn();
         return;
     }
-    fx.say(top_center(&body.rect), crate::numbers::minus(piece.value, lost));
+    fx.say(
+        top_center(&body.rect),
+        crate::numbers::minus(piece.value, lost),
+    );
     let new_value = piece.value - lost;
     let anchor = bottom_center(&body.rect);
     let candidates = shape::resize_candidates(piece.shape, new_value);
