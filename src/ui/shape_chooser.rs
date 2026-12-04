@@ -1,7 +1,7 @@
 //! The shape chooser: while choosing a shape, a panel shows every shape the
 //! leader's number can make, each drawn in its blocks, with the ones there's
-//! no safe room for here faded (see `piece::actions::reshape_rect`). < > (or the arrow buttons) move between them and
-//! Shape or Jump picks one; tapping or clicking a card picks it straight away.
+//! no safe room for here faded (see `piece::actions::reshape_rect`).
+//! < > (or the arrow buttons) move between them and Shape or Jump picks one; tapping or clicking a card picks it straight away.
 
 use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
@@ -13,8 +13,7 @@ use crate::piece::actions::reshape_rect;
 use crate::piece::shape::{self, Shape};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
-use crate::ui::split::mini_piece;
-use crate::ui::theme::{GOLD, INK};
+use crate::ui::chooser::{self, mini_piece};
 
 #[derive(Component)]
 pub struct ShapeModal;
@@ -52,51 +51,13 @@ fn choices(game: &Game, piece: &Piece, body: &Body, danger: &[(Vec2, f32)]) -> V
 }
 
 pub fn spawn_shape_modal(mut commands: Commands) {
-    commands.spawn((
+    chooser::spawn_panel(
+        &mut commands,
         ShapeModal,
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(0),
-            top: px(92),
-            justify_content: JustifyContent::Center,
-            display: Display::None,
-            ..default()
-        },
-        GlobalZIndex(12),
-        children![(
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(10),
-                padding: UiRect::all(px(14)),
-                max_width: percent(94),
-                border_radius: BorderRadius::all(px(20)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.88)),
-            children![
-                (
-                    ShapeTitle,
-                    Text::new(""),
-                    TextFont::from_font_size(24.0),
-                    TextColor(INK),
-                ),
-                (
-                    ShapeCards,
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        justify_content: JustifyContent::Center,
-                        align_items: AlignItems::FlexEnd,
-                        column_gap: px(10),
-                        row_gap: px(10),
-                        ..default()
-                    },
-                ),
-            ],
-        )],
-    ));
+        ShapeTitle,
+        ShapeCards,
+        AlignItems::FlexEnd,
+    );
 }
 
 /// Show the chooser while choosing a shape, rebuild its cards when the
@@ -113,14 +74,7 @@ pub fn update_shape_modal(
     mut shown: Local<Vec<Choice>>,
 ) {
     let open = game.shape_select.zip(leader.single().ok());
-    let display = if open.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    if modal.display != display {
-        modal.display = display;
-    }
+    chooser::show(&mut modal, open.is_some());
     let Some((selected, (piece, body))) = open else {
         shown.clear();
         return;
@@ -128,10 +82,7 @@ pub fn update_shape_modal(
 
     let now = choices(&game, piece, body, &fireballs(&bars));
     if *shown != now {
-        let want = format!("Shape {}!", piece.value);
-        if title.0 != want {
-            title.0 = want;
-        }
+        chooser::set_title(&mut title, format!("Shape {}!", piece.value));
         commands.entity(*cards_row).despawn_children();
         let block = block_size(piece.value);
         let value = piece.value;
@@ -144,14 +95,7 @@ pub fn update_shape_modal(
     }
 
     for (card, mut border, mut bg) in &mut cards {
-        let picked = card.shape == selected;
-        *border = BorderColor::all(if picked { GOLD } else { Color::NONE });
-        let alpha = match (card.fits, picked) {
-            (_, true) => 1.0,
-            (true, false) => 0.75,
-            (false, false) => 0.35,
-        };
-        bg.0 = Color::srgba(1.0, 1.0, 1.0, alpha);
+        chooser::highlight(card.shape == selected, card.fits, &mut border, &mut bg);
     }
 }
 
@@ -167,26 +111,11 @@ fn spawn_card(row: &mut ChildSpawnerCommands, value: u32, c: &Choice, block: f32
             shape: s,
             fits: c.fits,
         },
-        Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::FlexEnd,
-            row_gap: px(6),
-            padding: UiRect::axes(px(12), px(8)),
-            border: UiRect::all(px(4)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        BackgroundColor(Color::WHITE),
-        BorderColor::all(Color::NONE),
+        chooser::card(6.0, JustifyContent::FlexEnd),
     ))
     .with_children(|card| {
         mini_piece(card, value, s, block, false);
-        card.spawn((
-            Text::new(format!("{} x {}", s.cols, s.rows)),
-            TextFont::from_font_size(20.0),
-            TextColor(INK),
-        ));
+        card.spawn(chooser::label(format!("{} x {}", s.cols, s.rows)));
     })
     .observe(
         move |_: On<PointerClick>, mut game: ResMut<Game>, mut actions: ResMut<Actions>| {

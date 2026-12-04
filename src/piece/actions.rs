@@ -5,9 +5,7 @@ use bevy::prelude::*;
 
 use super::follow::Trail;
 use super::shape::{self, Shape};
-use super::{
-    Body, Intent, Leader, Piece, bottom_center, first_fit, rect_at, shape_size, spawn_piece,
-};
+use super::{Body, Intent, Leader, Piece, bottom_center, rect_at, refit, shape_size, spawn_piece};
 use crate::game::{Game, Phase};
 use crate::hazards::{FireBar, fireballs};
 use crate::input::{Action, Actions};
@@ -403,7 +401,7 @@ pub fn reshape_rect(game: &Game, rect: Aabb, s: Shape, danger: &[(Vec2, f32)]) -
 /// `hazards::hazard_damage`, plus half a tile round fireballs, which move).
 fn safe(game: &Game, r: Aabb, danger: &[(Vec2, f32)]) -> bool {
     let hit = r.shrunk(3.0);
-    !game.level.grid.tiles_in(hit).any(|(_, _, t)| t.is_hazard())
+    !game.level.grid.any_hazard(hit)
         && !danger
             .iter()
             .any(|&(c, radius)| hit.overlaps_circle(c, radius + TILE / 2.0))
@@ -504,12 +502,7 @@ pub fn plan_split(game: &Game, piece: &Piece, rect: Aabb, k: u32) -> Option<Spli
     let grid = &game.level.grid;
     let solids = &game.gate_solids;
     let remaining = piece.value - k;
-    let (leader_shape, leader_rect) = first_fit(
-        grid,
-        bottom_center(&rect),
-        &shape::resize_candidates(piece.shape, remaining),
-        solids,
-    )?;
+    let (leader_shape, leader_rect) = refit(game, piece.shape, rect, remaining)?;
 
     // Put the new piece behind the leader, else in front, else on top,
     // preferring spots with something to stand on (not over a pit).
@@ -586,13 +579,7 @@ fn merge(
         return Some("To join, stand right next to another piece.");
     };
     let total = piece.value + other_value;
-    let candidates = shape::resize_candidates(piece.shape, total);
-    match first_fit(
-        &game.level.grid,
-        bottom_center(&body.rect),
-        &candidates,
-        &game.gate_solids,
-    ) {
+    match refit(game, piece.shape, body.rect, total) {
         Some((s, rect)) => {
             piece.value = total;
             piece.shape = s;

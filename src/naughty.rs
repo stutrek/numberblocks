@@ -211,7 +211,10 @@ pub fn run_twos(
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
     mut twos: Query<(Entity, &mut TerribleTwo)>,
-    mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<crate::rocket::Rocket>)>,
+    mut pieces: Query<
+        (Entity, &mut Piece, &mut Body, Has<crate::rocket::Rocket>),
+        Without<crate::race::Racer>,
+    >,
     mut told: Local<bool>,
 ) {
     let dt = time.delta_secs();
@@ -237,11 +240,7 @@ pub fn run_twos(
         if res.hit_down || res.hit_up {
             two.vel.y = 0.0;
         }
-        let in_hazard = game
-            .level
-            .grid
-            .tiles_in(rect.shrunk(4.0))
-            .any(|(_, _, t)| t.is_hazard());
+        let in_hazard = game.level.grid.any_hazard(rect.shrunk(4.0));
         if two.life <= 0.0 || in_hazard || rect.max.y < -TILE * 2.0 {
             fx.add(Burst::puff(rect.center(), crate::render::ray_color(2)));
             commands.entity(e).despawn();

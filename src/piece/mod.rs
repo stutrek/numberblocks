@@ -176,6 +176,23 @@ pub fn first_fit(
         .find_map(|s| place_near(grid, anchor, *s, extra).map(|r| (*s, r)))
 }
 
+/// The shape and rect a piece of `shape` at `rect` takes when it becomes
+/// worth `value`: the nearest shape to its current one that has room where
+/// it stands, or `None` if none does.
+pub fn refit(
+    game: &crate::game::Game,
+    shape: Shape,
+    rect: Aabb,
+    value: u32,
+) -> Option<(Shape, Aabb)> {
+    first_fit(
+        &game.level.grid,
+        bottom_center(&rect),
+        &shape::resize_candidates(shape, value),
+        &game.gate_solids,
+    )
+}
+
 pub fn spawn_piece(
     commands: &mut Commands,
     value: u32,

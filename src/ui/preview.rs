@@ -169,12 +169,12 @@ pub fn paint(level: &LevelData) -> Image {
         let (w, h) = (e.size.x as f32, e.size.y as f32);
         match e.kind.as_str() {
             // Staircase blocks only come out once the stairs start.
-            "Block" | "Scenery" if e.int("Round", 0) > 0 => {}
-            "Block" if e.string("Op").eq_ignore_ascii_case("double") => {
+            "Block" | "Scenery" if e.round() > 0 => {}
+            "Block" if e.is_doubler() => {
                 dot(&mut c, &v, Color::WHITE, x + 0.5, y + 0.5, 0.45);
             }
-            "Block" => piece(&mut c, &v, e.int("Value", 1).max(1) as u32, x, y),
-            "Start" => piece(&mut c, &v, e.int("Value", 1).max(1) as u32, x, y),
+            "Block" => piece(&mut c, &v, e.value(), x, y),
+            "Start" => piece(&mut c, &v, e.value(), x, y),
             "Ray" => {
                 let k = e.int("K", 2).clamp(1, 20) as u32;
                 tile_box(&mut c, &v, ray_color(k).with_alpha(0.45), x, y, w, h);

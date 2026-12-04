@@ -115,7 +115,7 @@ pub fn spawn_race(commands: &mut Commands, level: &LevelData, rect: Aabb) {
     let gap = ((rect.max.y - rect.min.y) / TILE).round().max(2.0) as u32;
     let start = level.first("Start");
     let start_front = start.map_or(rect.min.x, |s| s.rect().max.x);
-    let start_value = start.map_or(1, |s| s.int("Value", 1).max(1) as u32);
+    let start_value = start.map_or(1, |s| s.value());
     let exact = race_e.string("Mode").eq_ignore_ascii_case("exact");
     let finish = (!exact).then_some(rect.max.x);
 

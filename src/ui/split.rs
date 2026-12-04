@@ -11,9 +11,8 @@ use crate::input::{Action, Actions};
 use crate::piece::actions::plan_split;
 use crate::piece::shape::{self, Shape};
 use crate::piece::{Body, Leader, Piece};
-use crate::render::block_style;
 use crate::rocket::Rocket;
-use crate::ui::theme::{GOLD, INK};
+use crate::ui::chooser::{self, mini_piece};
 
 #[derive(Component)]
 pub struct SplitModal;
@@ -70,50 +69,13 @@ fn choices(game: &Game, piece: &Piece, body: &Body) -> Vec<Choice> {
 }
 
 pub fn spawn_split_modal(mut commands: Commands) {
-    commands.spawn((
+    chooser::spawn_panel(
+        &mut commands,
         SplitModal,
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(0),
-            top: px(92),
-            justify_content: JustifyContent::Center,
-            display: Display::None,
-            ..default()
-        },
-        GlobalZIndex(12),
-        children![(
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(10),
-                padding: UiRect::all(px(14)),
-                max_width: percent(94),
-                border_radius: BorderRadius::all(px(20)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.88)),
-            children![
-                (
-                    SplitTitle,
-                    Text::new(""),
-                    TextFont::from_font_size(24.0),
-                    TextColor(INK),
-                ),
-                (
-                    SplitCards,
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        justify_content: JustifyContent::Center,
-                        column_gap: px(10),
-                        row_gap: px(10),
-                        ..default()
-                    },
-                ),
-            ],
-        )],
-    ));
+        SplitTitle,
+        SplitCards,
+        AlignItems::Default,
+    );
 }
 
 /// Show the chooser while splitting, rebuild its cards when the choices
@@ -129,14 +91,7 @@ pub fn update_split_modal(
     mut shown: Local<Vec<Choice>>,
 ) {
     let open = game.split_select.zip(leader.single().ok());
-    let display = if open.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    if modal.display != display {
-        modal.display = display;
-    }
+    chooser::show(&mut modal, open.is_some());
     let Some((selected, (piece, body))) = open else {
         shown.clear();
         return;
@@ -144,10 +99,7 @@ pub fn update_split_modal(
 
     let now = choices(&game, piece, body);
     if *shown != now {
-        let want = format!("Split {}!", piece.value);
-        if title.0 != want {
-            title.0 = want;
-        }
+        chooser::set_title(&mut title, format!("Split {}!", piece.value));
         commands.entity(*cards_row).despawn_children();
         let block = block_size(&now);
         commands.entity(*cards_row).with_children(|row| {
@@ -159,14 +111,7 @@ pub fn update_split_modal(
     }
 
     for (card, mut border, mut bg) in &mut cards {
-        let picked = card.k == selected;
-        *border = BorderColor::all(if picked { GOLD } else { Color::NONE });
-        let alpha = match (card.fits, picked) {
-            (_, true) => 1.0,
-            (true, false) => 0.75,
-            (false, false) => 0.35,
-        };
-        bg.0 = Color::srgba(1.0, 1.0, 1.0, alpha);
+        chooser::highlight(card.k == selected, card.fits, &mut border, &mut bg);
     }
 }
 
@@ -192,17 +137,7 @@ fn spawn_card(row: &mut ChildSpawnerCommands, c: &Choice, block: f32) {
     let k = c.off;
     row.spawn((
         SplitCard { k, fits: c.fits },
-        Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(6),
-            padding: UiRect::axes(px(12), px(8)),
-            border: UiRect::all(px(4)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        BackgroundColor(Color::WHITE),
-        BorderColor::all(Color::NONE),
+        chooser::card(6.0, JustifyContent::Default),
     ))
     .with_children(|card| {
         // The two pieces standing side by side; the one you keep has the
@@ -217,11 +152,7 @@ fn spawn_card(row: &mut ChildSpawnerCommands, c: &Choice, block: f32) {
             mini_piece(pair, c.keep, c.keep_shape, block, true);
             mini_piece(pair, c.off, c.off_shape, block, false);
         });
-        card.spawn((
-            Text::new(format!("{} + {}", c.keep, c.off)),
-            TextFont::from_font_size(20.0),
-            TextColor(INK),
-        ));
+        card.spawn(chooser::label(format!("{} + {}", c.keep, c.off)));
     })
     .observe(
         move |_: On<PointerClick>, mut game: ResMut<Game>, mut actions: ResMut<Actions>| {
@@ -231,66 +162,4 @@ fn spawn_card(row: &mut ChildSpawnerCommands, c: &Choice, block: f32) {
             }
         },
     );
-}
-
-/// A small drawing of a piece: its blocks in their colours, its number on
-/// top, and a diamond over it if it's the one you'll control.
-pub(crate) fn mini_piece(
-    c: &mut ChildSpawnerCommands,
-    value: u32,
-    s: Shape,
-    block: f32,
-    you: bool,
-) {
-    c.spawn(Node {
-        flex_direction: FlexDirection::Column,
-        align_items: AlignItems::Center,
-        row_gap: px(3),
-        ..default()
-    })
-    .with_children(|col| {
-        if you {
-            col.spawn((
-                Node {
-                    width: px(9),
-                    height: px(9),
-                    ..default()
-                },
-                BackgroundColor(INK),
-                UiTransform::from_rotation(Rot2::degrees(45.0)),
-            ));
-        }
-        col.spawn((
-            Text::new(value.to_string()),
-            TextFont::from_font_size(16.0),
-            TextColor(INK),
-        ));
-        let border = (block / 6.0).max(1.0);
-        col.spawn(Node {
-            width: px(s.cols as f32 * block),
-            height: px(s.rows as f32 * block),
-            ..default()
-        })
-        .with_children(|grid| {
-            for r in 0..s.rows {
-                for x in 0..s.cols {
-                    // Blocks count from the bottom-left, row by row.
-                    let (fill, edge) = block_style(value, r * s.cols + x);
-                    grid.spawn((
-                        Node {
-                            position_type: PositionType::Absolute,
-                            left: px(x as f32 * block),
-                            top: px((s.rows - 1 - r) as f32 * block),
-                            width: px(block),
-                            height: px(block),
-                            border: UiRect::all(px(border)),
-                            ..default()
-                        },
-                        BackgroundColor(fill),
-                        BorderColor::all(edge),
-                    ));
-                }
-            }
-        });
-    });
 }

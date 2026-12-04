@@ -350,13 +350,27 @@ pub fn jettison(
     piece: &mut Piece,
     body: &Body,
 ) {
-    if piece.value <= 10 {
+    if !lose_booster(commands, game, fx, rng, piece, body) {
         game.refuse(
             sfx,
             piece,
             "A rocket needs 10 blocks to fly. Keep them all!",
         );
-        return;
+    }
+}
+
+/// A rocket above 10 loses one booster block, which flies out of a side.
+/// False at 10, since a rocket never drops below 10.
+pub fn lose_booster(
+    commands: &mut Commands,
+    game: &Game,
+    fx: &mut crate::fx::Fx,
+    rng: &mut XorShift,
+    piece: &mut Piece,
+    body: &Body,
+) -> bool {
+    if piece.value <= 10 {
+        return false;
     }
     fx.say(
         crate::piece::top_center(&body.rect),
@@ -364,6 +378,7 @@ pub fn jettison(
     );
     piece.value -= 1;
     pop_booster(commands, game, rng, body);
+    true
 }
 
 /// Throw one booster block out of a random side of the rocket, at a random

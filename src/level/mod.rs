@@ -76,6 +76,21 @@ impl EntityData {
             .unwrap_or(default)
     }
 
+    /// A block's or a start's number ("Value", at least 1).
+    pub fn value(&self) -> u32 {
+        self.int("Value", 1).max(1) as u32
+    }
+
+    /// Which staircase round a block or scenery belongs to (0 = always there).
+    pub fn round(&self) -> u32 {
+        self.int("Round", 0).max(0) as u32
+    }
+
+    /// A block that doubles you instead of adding to you ("Op": "Double").
+    pub fn is_doubler(&self) -> bool {
+        self.string("Op").eq_ignore_ascii_case("double")
+    }
+
     pub fn string(&self, name: &str) -> String {
         self.fields
             .get(name)
@@ -268,7 +283,7 @@ pub(crate) mod tests {
                 );
             }
             // The starting piece fits where it spawns.
-            let n = start.int("Value", 1) as u32;
+            let n = start.value();
             let s = crate::piece::shape::default_shape(n);
             let r = Aabb::new(
                 start.tile.as_vec2() * TILE,

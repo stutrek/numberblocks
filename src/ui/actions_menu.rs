@@ -13,8 +13,8 @@ use crate::input::{Action, Actions};
 use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
+use crate::ui::chooser;
 use crate::ui::controls::ControlIcons;
-use crate::ui::theme::{GOLD, INK};
 
 #[derive(Component)]
 pub struct ActionsModal;
@@ -32,50 +32,13 @@ pub struct ActionCard {
 }
 
 pub fn spawn_actions_menu(mut commands: Commands) {
-    commands.spawn((
+    chooser::spawn_panel(
+        &mut commands,
         ActionsModal,
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(0),
-            right: px(0),
-            top: px(92),
-            justify_content: JustifyContent::Center,
-            display: Display::None,
-            ..default()
-        },
-        GlobalZIndex(12),
-        children![(
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(10),
-                padding: UiRect::all(px(14)),
-                max_width: percent(94),
-                border_radius: BorderRadius::all(px(20)),
-                ..default()
-            },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.88)),
-            children![
-                (
-                    ActionsTitle,
-                    Text::new(""),
-                    TextFont::from_font_size(24.0),
-                    TextColor(INK),
-                ),
-                (
-                    ActionsCards,
-                    Node {
-                        flex_direction: FlexDirection::Row,
-                        flex_wrap: FlexWrap::Wrap,
-                        justify_content: JustifyContent::Center,
-                        column_gap: px(10),
-                        row_gap: px(10),
-                        ..default()
-                    },
-                ),
-            ],
-        )],
-    ));
+        ActionsTitle,
+        ActionsCards,
+        AlignItems::Default,
+    );
 }
 
 /// Show the menu while it's open, rebuild its cards when what's on offer
@@ -93,14 +56,7 @@ pub fn update_actions_menu(
     mut shown: Local<Vec<(MenuItem, bool)>>,
 ) {
     let open = game.action_menu.zip(leader.single().ok());
-    let display = if open.is_some() {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    if modal.display != display {
-        modal.display = display;
-    }
+    chooser::show(&mut modal, open.is_some());
     let (Some((selected, (me, piece, body))), Some(icons)) = (open, icons) else {
         shown.clear();
         return;
@@ -116,10 +72,7 @@ pub fn update_actions_menu(
         .map(|m| (m, item_ready(m, riding, touching)))
         .collect();
     if *shown != now {
-        let want = format!("What can {} do?", piece.value);
-        if title.0 != want {
-            title.0 = want;
-        }
+        chooser::set_title(&mut title, format!("What can {} do?", piece.value));
         commands.entity(*cards_row).despawn_children();
         commands.entity(*cards_row).with_children(|row| {
             for (i, &(item, ready)) in now.iter().enumerate() {
@@ -130,14 +83,7 @@ pub fn update_actions_menu(
     }
 
     for (card, mut border, mut bg) in &mut cards {
-        let picked = card.index == selected;
-        *border = BorderColor::all(if picked { GOLD } else { Color::NONE });
-        let alpha = match (card.ready, picked) {
-            (_, true) => 1.0,
-            (true, false) => 0.75,
-            (false, false) => 0.35,
-        };
-        bg.0 = Color::srgba(1.0, 1.0, 1.0, alpha);
+        chooser::highlight(card.index == selected, card.ready, &mut border, &mut bg);
     }
 }
 
@@ -150,17 +96,7 @@ fn spawn_card(
 ) {
     row.spawn((
         ActionCard { index, ready },
-        Node {
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            row_gap: px(4),
-            padding: UiRect::axes(px(12), px(8)),
-            border: UiRect::all(px(4)),
-            border_radius: BorderRadius::all(px(14)),
-            ..default()
-        },
-        BackgroundColor(Color::WHITE),
-        BorderColor::all(Color::NONE),
+        chooser::card(4.0, JustifyContent::Default),
     ))
     .with_children(|card| {
         let mut picture = ImageNode::new(icons.menu_icon(item));
@@ -173,11 +109,7 @@ fn spawn_card(
                 ..default()
             },
         ));
-        card.spawn((
-            Text::new(item.label()),
-            TextFont::from_font_size(20.0),
-            TextColor(INK),
-        ));
+        card.spawn(chooser::label(item.label()));
     })
     .observe(
         move |_: On<PointerClick>, mut game: ResMut<Game>, mut actions: ResMut<Actions>| {

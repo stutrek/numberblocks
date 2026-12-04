@@ -94,6 +94,11 @@ impl TileGrid {
         }
     }
 
+    /// Whether `rect` overlaps lava or spikes.
+    pub fn any_hazard(&self, rect: Aabb) -> bool {
+        self.tiles_in(rect).any(|(_, _, t)| t.is_hazard())
+    }
+
     /// Every tile that `rect` overlaps (not just touches).
     pub fn tiles_in(&self, rect: Aabb) -> impl Iterator<Item = (i32, i32, Tile)> + '_ {
         let x0 = ((rect.min.x + EPS) / TILE).floor() as i32;

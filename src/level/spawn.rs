@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 
 use crate::game::{Checkpoint, Game, Levels, Phase};
-use crate::hazards::{FireBar, Fireball};
+use crate::hazards::FireBar;
 use crate::input::{Action, Actions};
 use crate::mechanisms::{CheckpointFlag, ExitFlag, Gate, Plate};
 use crate::physics::TILE;
@@ -62,12 +62,8 @@ pub fn load_pending_level(
         .entities
         .iter()
         // Doublers and staircase blocks (which come back every round) don't count.
-        .filter(|e| {
-            e.kind == "Block"
-                && !e.string("Op").eq_ignore_ascii_case("double")
-                && e.int("Round", 0) == 0
-        })
-        .map(|e| e.int("Value", 1).max(1) as u32)
+        .filter(|e| e.kind == "Block" && !e.is_doubler() && e.round() == 0)
+        .map(|e| e.value())
         .sum();
     clear.0 = crate::render::sky_for(level.kind);
 
@@ -84,52 +80,25 @@ pub fn load_pending_level(
         let rect = e.rect();
         match e.kind.as_str() {
             // Staircase rounds put these out themselves (see `stairs`).
-            "Block" | "Scenery" if e.int("Round", 0) > 0 => {}
+            "Block" | "Scenery" if e.round() > 0 => {}
             "Race" => crate::race::spawn_race(&mut commands, &level, rect),
             "Stairs" => {
                 crate::stairs::spawn_staircase(&mut commands, &level, rect, e.size.x.max(1) as u32)
             }
-            "Block" if e.string("Op").eq_ignore_ascii_case("double") => {
+            "Block" if e.is_doubler() => {
                 Pickup::spawn_double(&mut commands, rect.min);
             }
             "Block" => {
-                let value = e.int("Value", 1).max(1) as u32;
+                let value = e.value();
                 Pickup::spawn(&mut commands, value, rect.min, None);
             }
-            "FireBar" => {
-                let center = rect.center();
-                let length = e.int("Length", 4).clamp(1, 12) as u32;
-                let bar = commands
-                    .spawn((
-                        LevelEntity,
-                        FireBar {
-                            center,
-                            length,
-                            speed: e.float("Speed", 90.0) as f32,
-                            angle: 0.0,
-                        },
-                        Mesh2d(art.circle.clone()),
-                        MeshMaterial2d(art.pivot_mat.clone()),
-                        Transform::from_translation(center.extend(2.0))
-                            .with_scale(Vec3::splat(7.0)),
-                    ))
-                    .id();
-                for i in 1..=length {
-                    commands.spawn((
-                        LevelEntity,
-                        Fireball { bar, index: i },
-                        Mesh2d(art.circle.clone()),
-                        MeshMaterial2d(art.fire_mat.clone()),
-                        Transform::from_translation(center.extend(3.0))
-                            .with_scale(Vec3::splat(Fireball::RADIUS)),
-                        children![(
-                            Mesh2d(art.circle.clone()),
-                            MeshMaterial2d(art.fire_core_mat.clone()),
-                            Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(0.55)),
-                        )],
-                    ));
-                }
-            }
+            "FireBar" => FireBar::spawn(
+                &mut commands,
+                &art,
+                rect.center(),
+                e.int("Length", 4).clamp(1, 12) as u32,
+                e.float("Speed", 90.0) as f32,
+            ),
             "Plate" => Plate::spawn(
                 &mut commands,
                 rect,
@@ -137,18 +106,7 @@ pub fn load_pending_level(
                 e.string("Target"),
                 e.string("Group"),
             ),
-            "Gate" => {
-                commands.spawn((
-                    LevelEntity,
-                    Gate {
-                        rect,
-                        id: e.string("Id"),
-                        open: false,
-                    },
-                    Sprite::from_color(Gate::COLOR, rect.size()),
-                    Transform::from_translation(rect.center().extend(1.0)),
-                ));
-            }
+            "Gate" => Gate::spawn(&mut commands, rect, e.string("Id")),
             "Ray" => {
                 let k = e.int("K", 2).clamp(1, 20) as u32;
                 crate::rays::spawn_ray(
@@ -194,7 +152,7 @@ pub fn load_pending_level(
 
     // The player.
     let start = level.first("Start");
-    let value = start.map(|s| s.int("Value", 1).max(1) as u32).unwrap_or(1);
+    let value = start.map(|s| s.value()).unwrap_or(1);
     let anchor = start
         .map(|s| s.rect().min + Vec2::new(TILE / 2.0, 0.0))
         .unwrap_or(Vec2::new(TILE * 2.5, TILE));

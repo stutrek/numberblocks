@@ -5,9 +5,7 @@ use bevy::prelude::*;
 use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, move_and_collide};
-use crate::piece::{
-    Body, GRAVITY, MAX_FALL, Piece, bottom_center, first_fit, rect_at, shape, top_center,
-};
+use crate::piece::{Body, GRAVITY, MAX_FALL, Piece, bottom_center, rect_at, refit, top_center};
 use crate::render::{INK, block_style};
 
 #[derive(Component)]
@@ -133,11 +131,7 @@ pub fn pickup_physics(
             }
         }
         p.pos = body.rect.min;
-        let in_hazard = game
-            .level
-            .grid
-            .tiles_in(body.rect.shrunk(4.0))
-            .any(|(_, _, t)| t.is_hazard());
+        let in_hazard = game.level.grid.any_hazard(body.rect.shrunk(4.0));
         if body.rect.max.y < -TILE * 2.0 || in_hazard {
             commands.entity(e).despawn();
         }
@@ -163,7 +157,11 @@ pub fn collect_pickups(
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     pickups: Query<(Entity, &Pickup)>,
-    mut pieces: Query<(&mut Piece, &mut Body, Has<crate::rocket::Rocket>), Without<Pickup>>,
+    // A racer only grows at race gates (`race::run_race`).
+    mut pieces: Query<
+        (&mut Piece, &mut Body, Has<crate::rocket::Rocket>),
+        (Without<Pickup>, Without<crate::race::Racer>),
+    >,
 ) {
     for (pe, pickup) in &pickups {
         if pickup.delay > 0.0 {
@@ -189,12 +187,7 @@ pub fn collect_pickups(
                     .shape_for(new_value)
                     .map(|s| (s, rect_at(bottom_center(&body.rect), s)))
             } else {
-                first_fit(
-                    &game.level.grid,
-                    bottom_center(&body.rect),
-                    &shape::resize_candidates(piece.shape, new_value),
-                    &game.gate_solids,
-                )
+                refit(&game, piece.shape, body.rect, new_value)
             };
             let Some((s, rect)) = new_shape else {
                 continue;

@@ -81,6 +81,20 @@ pub struct Gate {
 
 impl Gate {
     pub const COLOR: Color = Color::srgb(0.42, 0.29, 0.64);
+
+    /// A closed gate, opened by plates whose "Target" is `id`.
+    pub fn spawn(commands: &mut Commands, rect: Aabb, id: String) {
+        commands.spawn((
+            crate::level::spawn::LevelEntity,
+            Gate {
+                rect,
+                id,
+                open: false,
+            },
+            Sprite::from_color(Gate::COLOR, rect.size()),
+            Transform::from_translation(rect.center().extend(1.0)),
+        ));
+    }
 }
 
 /// A door with a number on it: only pieces its rule admits can walk through

@@ -98,7 +98,7 @@ pub fn spawn_staircase(commands: &mut Commands, level: &LevelData, rect: Aabb, s
     let mut scenery = Vec::new();
     let mut blocks = Vec::new();
     for e in &level.entities {
-        let round = e.int("Round", 0).max(0) as u32;
+        let round = e.round();
         match e.kind.as_str() {
             "Scenery" => scenery.push(RoundTiles {
                 round,
@@ -108,8 +108,8 @@ pub fn spawn_staircase(commands: &mut Commands, level: &LevelData, rect: Aabb, s
             }),
             "Block" if round > 0 => blocks.push(RoundBlock {
                 round,
-                value: e.int("Value", 1).max(1) as u32,
-                double: e.string("Op").eq_ignore_ascii_case("double"),
+                value: e.value(),
+                double: e.is_doubler(),
                 pos: e.rect().min,
             }),
             _ => {}

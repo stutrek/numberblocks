@@ -4,12 +4,14 @@
 use bevy::prelude::*;
 
 use crate::game::Game;
+use crate::level::spawn::LevelEntity;
 use crate::physics::TILE;
 use crate::pickups::Pickup;
 use crate::piece::{
-    Body, INVULNERABLE_TIME, Piece, bottom_center, first_fit, rect_at, shape, top_center,
+    Body, INVULNERABLE_TIME, Piece, bottom_center, rect_at, refit, shape, top_center,
 };
-use crate::rocket::{Asteroid, Rocket, pop_booster};
+use crate::render::Art;
+use crate::rocket::{Asteroid, Rocket, lose_booster};
 use crate::util::XorShift;
 
 #[derive(Component)]
@@ -33,6 +35,40 @@ impl Fireball {
 }
 
 impl FireBar {
+    /// A bar of `length` fireballs turning round `center` at `speed`
+    /// degrees per second.
+    pub fn spawn(commands: &mut Commands, art: &Art, center: Vec2, length: u32, speed: f32) {
+        let bar = commands
+            .spawn((
+                LevelEntity,
+                FireBar {
+                    center,
+                    length,
+                    speed,
+                    angle: 0.0,
+                },
+                Mesh2d(art.circle.clone()),
+                MeshMaterial2d(art.pivot_mat.clone()),
+                Transform::from_translation(center.extend(2.0)).with_scale(Vec3::splat(7.0)),
+            ))
+            .id();
+        for i in 1..=length {
+            commands.spawn((
+                LevelEntity,
+                Fireball { bar, index: i },
+                Mesh2d(art.circle.clone()),
+                MeshMaterial2d(art.fire_mat.clone()),
+                Transform::from_translation(center.extend(3.0))
+                    .with_scale(Vec3::splat(Fireball::RADIUS)),
+                children![(
+                    Mesh2d(art.circle.clone()),
+                    MeshMaterial2d(art.fire_core_mat.clone()),
+                    Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(0.55)),
+                )],
+            ));
+        }
+    }
+
     pub fn ball_pos(&self, index: u32) -> Vec2 {
         let a = self.angle.to_radians();
         self.center + Vec2::new(a.cos(), a.sin()) * (index as f32 * Fireball::SPACING)
@@ -70,7 +106,8 @@ pub fn hazard_damage(
     mut fx: ResMut<crate::fx::Fx>,
     bars: Query<&FireBar>,
     asteroids: Query<&Asteroid>,
-    mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Rocket>), With<Piece>>,
+    // A racer is never hurt: races have no hazards on the track.
+    mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Rocket>), Without<crate::race::Racer>>,
     mut rng: Local<XorShift>,
 ) {
     for (e, mut piece, mut body, rocket) in &mut pieces {
@@ -78,11 +115,7 @@ pub fn hazard_damage(
             continue;
         }
         let hit_rect = body.rect.shrunk(3.0);
-        let in_tiles = game
-            .level
-            .grid
-            .tiles_in(hit_rect)
-            .any(|(_, _, t)| t.is_hazard());
+        let in_tiles = game.level.grid.any_hazard(hit_rect);
         let in_fire = bars.iter().any(|bar| {
             (1..=bar.length)
                 .any(|i| hit_rect.overlaps_circle(bar.ball_pos(i), Fireball::RADIUS - 2.0))
@@ -106,14 +139,7 @@ pub fn hazard_damage(
                 .unwrap_or(body.rect.center() - Vec2::Y);
             body.vel = (body.rect.center() - from).normalize_or(Vec2::Y) * 360.0;
             piece.invulnerable = INVULNERABLE_TIME;
-            if piece.value > 10 {
-                fx.say(
-                    top_center(&body.rect),
-                    crate::numbers::minus(piece.value, 1),
-                );
-                piece.value -= 1;
-                pop_booster(&mut commands, &game, &mut rng, &body);
-            }
+            lose_booster(&mut commands, &game, &mut fx, &mut rng, &mut piece, &body);
             continue;
         }
         let away = if body.vel.x.abs() > 1.0 {
@@ -174,10 +200,11 @@ pub fn knock_off(
         crate::numbers::minus(piece.value, lost),
     );
     let new_value = piece.value - lost;
-    let anchor = bottom_center(&body.rect);
-    let candidates = shape::resize_candidates(piece.shape, new_value);
-    let (s, rect) = first_fit(&game.level.grid, anchor, &candidates, &game.gate_solids)
-        .unwrap_or((candidates[0], rect_at(anchor, candidates[0])));
+    // Nothing fits (wedged in a gap): shrink in place anyway.
+    let (s, rect) = refit(game, piece.shape, body.rect, new_value).unwrap_or_else(|| {
+        let s = shape::resize_candidates(piece.shape, new_value)[0];
+        (s, rect_at(bottom_center(&body.rect), s))
+    });
     piece.value = new_value;
     piece.shape = s;
     body.rect = rect;
