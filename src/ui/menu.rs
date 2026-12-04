@@ -10,6 +10,7 @@ use bevy::picking::events::PointerClick;
 use bevy::prelude::*;
 
 use crate::game::{Game, Levels, world_name};
+use crate::input::{MenuAction, MenuInput};
 use crate::level::{LevelKind, endless};
 use crate::progress::Progress;
 use crate::sound::{Sfx, Sound};
@@ -218,8 +219,7 @@ const ROW_STEP: f32 = 180.0;
 /// Keyboard and gamepad control of the menu, and showing or hiding it.
 /// Left and right change world, up and down scroll; 1-9 pick a level.
 pub fn menu_input(
-    keys: Res<ButtonInput<KeyCode>>,
-    gamepads: Query<&Gamepad>,
+    input: Res<MenuInput>,
     mut menu: ResMut<MenuOpen>,
     mut page: ResMut<MenuPage>,
     mut game: ResMut<Game>,
@@ -239,50 +239,31 @@ pub fn menu_input(
     if menu.0 {
         let worlds = levels.worlds();
         let pos = worlds.iter().position(|&w| w == page.0).unwrap_or(0);
-        let pad = |b: GamepadButton| gamepads.iter().any(|g| g.just_pressed(b));
-        let left = keys.just_pressed(KeyCode::ArrowLeft) || pad(GamepadButton::DPadLeft);
-        let right = keys.just_pressed(KeyCode::ArrowRight) || pad(GamepadButton::DPadRight);
-        if left && pos > 0 {
+        if input.pressed(MenuAction::PrevWorld) && pos > 0 {
             go_to_world(&mut page, worlds[pos - 1], &mut sfx);
         }
-        if right && pos + 1 < worlds.len() {
+        if input.pressed(MenuAction::NextWorld) && pos + 1 < worlds.len() {
             go_to_world(&mut page, worlds[pos + 1], &mut sfx);
         }
         // Up and down scroll the levels by about a row.
-        let up = keys.just_pressed(KeyCode::ArrowUp) || pad(GamepadButton::DPadUp);
-        let down = keys.just_pressed(KeyCode::ArrowDown) || pad(GamepadButton::DPadDown);
-        if up {
+        if input.pressed(MenuAction::ScrollUp) {
             scroll.glide(-ROW_STEP);
         }
-        if down {
+        if input.pressed(MenuAction::ScrollDown) {
             scroll.glide(ROW_STEP);
         }
 
-        const DIGITS: [KeyCode; 9] = [
-            KeyCode::Digit1,
-            KeyCode::Digit2,
-            KeyCode::Digit3,
-            KeyCode::Digit4,
-            KeyCode::Digit5,
-            KeyCode::Digit6,
-            KeyCode::Digit7,
-            KeyCode::Digit8,
-            KeyCode::Digit9,
-        ];
         let here = levels.in_menu(page.0);
         let locked = world_locked(page.0, &levels, &progress);
-        for (i, k) in DIGITS.iter().enumerate() {
-            if keys.just_pressed(*k) && i < here.len() && !locked {
-                game.pending_load = Some(here[i]);
+        for (i, &level) in here.iter().enumerate() {
+            if input.pressed(MenuAction::Pick(i)) && !locked {
+                game.pending_load = Some(level);
                 menu.0 = false;
             }
         }
         // Jump or Enter carries on with the current level, or on the
         // Number Trail's page, with the next Trail level.
-        if keys.just_pressed(KeyCode::Enter)
-            || keys.just_pressed(KeyCode::Space)
-            || pad(GamepadButton::South)
-        {
+        if input.pressed(MenuAction::Play) {
             if page.0 == endless::WORLD
                 && let Some(next) = levels.trail_next()
                 && game.pending_load.unwrap_or(game.index) != next
@@ -291,10 +272,8 @@ pub fn menu_input(
             }
             menu.0 = false;
         }
-    } else if (keys.just_pressed(KeyCode::Escape) && !game.choosing())
-        || gamepads
-            .iter()
-            .any(|g| g.just_pressed(GamepadButton::Start))
+    } else if input.pressed(MenuAction::Open)
+        || (input.pressed(MenuAction::Back) && !game.choosing())
     {
         menu.0 = true;
     }

@@ -74,7 +74,9 @@ fn main() {
         .insert_resource(game)
         .insert_resource(progress)
         .init_resource::<input::Actions>()
-        .insert_resource(ui::toolbar::TouchUi {
+        .init_resource::<input::MenuInput>()
+        .init_resource::<input::LastDevice>()
+        .insert_resource(input::TouchUi {
             enabled: std::env::var("NB_TOUCH").is_ok(),
         })
         .init_resource::<ui::toolbar::ScreenLayout>()

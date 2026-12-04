@@ -37,7 +37,9 @@ If the feature has a rule (which shapes fit, how fast, what's allowed), write it
 
 In `src/input.rs`:
 - Add the `Action` variant.
-- Map it to a key, a gamepad button and a toolbar button. The toolbar is in `src/ui/toolbar.rs`: add the button in `spawn_toolbar` (a bar across the bottom: Jump on the left, Left and Right on the right, and the contextual actions after Jump), say when it shows in `update_toolbar`, give it a picture in `ControlIcons::for_touch` (`src/ui/controls.rs`), and give it a key and gamepad badge in `keyboard_badge` and `gamepad_badge`. Buttons are big for small fingers.
+- Map it to a key in `KEYS` and a gamepad button in `PAD`. The first entry for an action is the one its toolbar badge shows.
+- Give it a toolbar button. The toolbar is in `src/ui/toolbar/`: add the button in `spawn_toolbar` (a bar across the bottom: Jump on the left, Left and Right on the right, and the contextual actions after Jump), say when it shows in `update_toolbar`, and give it a picture in `ControlIcons::for_touch` (`src/ui/controls.rs`). The layout for each screen size is in `toolbar/layout.rs`. Buttons are big for small fingers.
+- Level-menu input is separate (`MenuAction`, `MENU_KEYS`, `MENU_PAD`), because the menu runs every frame rather than on the fixed tick.
 
 Then add the key to the README's controls table and a letter to the script parser in `src/dev.rs`.
 
@@ -46,7 +48,9 @@ Then add the key to the README's controls table and a letter to the script parse
 - Draw with simple meshes and sprites. The shared meshes and materials are in `src/render/level.rs` (`Art`), pieces in `src/render/piece.rs`, and colours from `src/render/colors.rs` (`block_style`, `ray_color`).
 - Sound: add a variant to `Sound` in `src/sound.rs` with a synthesised waveform, then call `sfx.play(Sound::X)`.
 - Particles: `fx.add(Burst::sparkle(pos, color))`; there are also `puff`, `smoke` and `confetti`.
-- When the game refuses something, show `game.toast("why, in words a 5-year-old gets")`, set `piece.wobble = 0.3`, and play `Sound::Nope`.
+- When the game refuses something, call `game.refuse(&mut sfx, &mut piece, "why, in words a 5-year-old gets")`: it wobbles the piece, plays `Sound::Nope` and shows the toast. For something the player keeps doing every tick (pushing on a door, standing on the wrong spot), use `game.refuse_once`, which doesn't repeat the same no straight away.
+- When a piece changes number, `piece::refit(game, shape, rect, new_value)` finds the shape it becomes and where.
+- A new chooser panel (like split or shape) is built from `src/ui/chooser.rs`: `spawn_panel`, `card`, `label`, `highlight` and `mini_piece`.
 - If the level kind matters, add a line to the HUD hint in `src/ui/hud.rs`.
 
 ## 6. Prove it

@@ -103,6 +103,6 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/level/` | LDtk loading and spawning |
 | `src/level/endless.rs` | The Number Trail's level generator (pure, unit-tested) |
 | `src/render/` | Number colours, piece and rocket drawing, level art |
-| `src/ui/` | HUD, toolbar and its buttons, level menu, split chooser |
+| `src/ui/` | HUD, toolbar (`toolbar/`: buttons, layout, badges), level menu, the split, shape and actions choosers (`chooser.rs` is what they share) |
 | `src/sound.rs`, `src/fx.rs` | Synthesised sound effects, particle bursts |
 | `src/progress.rs` | Saving which levels are done |
