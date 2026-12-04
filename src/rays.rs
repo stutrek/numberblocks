@@ -235,14 +235,13 @@ pub fn ride_rays(
             } else {
                 ("rows", "tall")
             };
-            game.toast(format!(
+            let why = format!(
                 "A {k}-ray needs {k} {way}: {v} can't be {k} {part}.",
                 k = ray.k,
                 v = piece.value
-            ));
-            piece.wobble = 0.3;
+            );
+            game.refuse(&mut sfx, &mut piece, why);
             piece.ray_cooldown = 1.0;
-            sfx.play(crate::sound::Sound::Nope);
             continue;
         };
         let mut anchor = bottom_center(&body.rect);

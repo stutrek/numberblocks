@@ -228,12 +228,14 @@ pub fn shots_and_exit(
         } else {
             format!(" [{}]", naughty.join(", "))
         };
+        // A race's result reads like found blocks: made / star number.
+        let (found, hidden) = game
+            .race
+            .map_or((game.found, game.hidden), |r| (r.made, r.star));
         info!(
-            "tick {t}: level {} {:?}{planets} found {}/{} pieces: {}{naughty}",
+            "tick {t}: level {} {:?}{planets} found {found}/{hidden} pieces: {}{naughty}",
             game.index + 1,
             game.phase,
-            game.found,
-            game.hidden,
             list.join(" | ")
         );
     }

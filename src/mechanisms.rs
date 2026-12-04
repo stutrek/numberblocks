@@ -383,17 +383,14 @@ pub fn plates_and_gates(
 
 /// When the leader walks into a door that won't have it, say why.
 pub fn door_refusals(
-    time: Res<Time>,
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut leader: Query<(&mut Piece, &Body, &crate::piece::Intent), With<Leader>>,
-    mut cooldown: Local<f32>,
 ) {
-    *cooldown -= time.delta_secs();
     let Ok((mut piece, body, intent)) = leader.single_mut() else {
         return;
     };
-    if intent.dir == 0.0 || !body.blocked_x || *cooldown > 0.0 {
+    if intent.dir == 0.0 || !body.blocked_x {
         return;
     }
     let front = if intent.dir > 0.0 {
@@ -405,10 +402,8 @@ pub fn door_refusals(
     let Some(rule) = game.door_between(piece.value, front, probe, body.rect.min.y) else {
         return;
     };
-    game.toast(rule.refusal(piece.value));
-    piece.wobble = 0.3;
-    sfx.play(crate::sound::Sound::Nope);
-    *cooldown = 2.5;
+    let why = rule.refusal(piece.value);
+    game.refuse_once(&mut sfx, &mut piece, why);
 }
 
 /// Doors look open to a leader they'd let through.
@@ -488,15 +483,12 @@ pub fn show_plates(
 }
 
 pub fn reach_exit(
-    time: Res<Time>,
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
     mut fx: ResMut<crate::fx::Fx>,
     exits: Query<&ExitFlag>,
     mut leader: Query<(&mut Piece, &Body), With<Leader>>,
-    mut cooldown: Local<f32>,
 ) {
-    *cooldown -= time.delta_secs();
     if game.phase != Phase::Playing {
         return;
     }
@@ -505,12 +497,8 @@ pub fn reach_exit(
             continue;
         };
         if exit.number > 0 && piece.value != exit.number {
-            if *cooldown <= 0.0 {
-                game.toast(crate::numbers::goal_refusal(exit.number, piece.value));
-                piece.wobble = 0.3;
-                sfx.play(crate::sound::Sound::Nope);
-                *cooldown = 2.5;
-            }
+            let why = crate::numbers::goal_refusal(exit.number, piece.value);
+            game.refuse_once(&mut sfx, &mut piece, why);
             continue;
         }
         game.phase = Phase::Complete;

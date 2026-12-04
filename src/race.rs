@@ -384,11 +384,7 @@ pub fn run_race(
                 });
                 *vis = Visibility::Hidden;
             }
-            Err(why) => {
-                game.toast(why);
-                piece.wobble = 0.3;
-                sfx.play(Sound::Nope);
-            }
+            Err(why) => game.refuse(&mut sfx, &mut piece, why),
         }
     }
 
@@ -444,8 +440,7 @@ pub fn run_race(
 
 /// Done. The gold star is for finishing as `star` or more (see `ui::hud`).
 fn finish_race(game: &mut Game, sfx: &mut Sfx, fx: &mut Fx, body: &Body, star: u32, value: u32) {
-    game.hidden = star;
-    game.found = value;
+    game.race = Some(crate::game::RaceResult { made: value, star });
     game.phase = Phase::Complete;
     game.close_choosers();
     sfx.play(Sound::Complete);

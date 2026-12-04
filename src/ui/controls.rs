@@ -10,8 +10,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use crate::input::Action;
 use crate::piece::actions::MenuItem;
 use crate::render::block_style;
-
-pub(crate) const INK: Color = Color::srgb(0.12, 0.12, 0.2);
+use crate::ui::theme::{FAINT, INK};
 
 /// Something there is a picture of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -295,7 +294,6 @@ const FLAME: Color = Color::srgb(1.0, 0.55, 0.1);
 const FLAME_CORE: Color = Color::srgb(1.0, 0.88, 0.35);
 const OK: Color = Color::srgb(0.24, 0.71, 0.29);
 const NO: Color = Color::srgb(0.91, 0.15, 0.17);
-pub(crate) const FAINT: Color = Color::srgba(0.12, 0.12, 0.2, 0.3);
 
 /// The picture of an action, 64 px square.
 fn paint_action(d: Do) -> Canvas {

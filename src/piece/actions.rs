@@ -34,16 +34,8 @@ pub fn leader_control(
         return;
     };
     // The leader's state before acting, to pick a sound afterwards.
-    let before = pieces
-        .get(leader)
-        .map(|(_, p, ..)| (p.value, p.shape, p.wobble))
-        .ok();
-    let after = |pieces: &PieceQuery| {
-        pieces
-            .get(leader)
-            .map(|(_, p, ..)| (p.value, p.shape, p.wobble))
-            .ok()
-    };
+    let before = pieces.get(leader).map(|(_, p, ..)| (p.value, p.shape)).ok();
+    let after = |pieces: &PieceQuery| pieces.get(leader).map(|(_, p, ..)| (p.value, p.shape)).ok();
     let top = |pieces: &PieceQuery| {
         pieces
             .get(leader)
@@ -78,7 +70,15 @@ pub fn leader_control(
         if (actions.take(Action::Menu) | actions.take(Action::Split))
             && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
         {
-            jettison(&mut commands, &game, &mut fx, &mut rng, &mut p, &body);
+            jettison(
+                &mut commands,
+                &mut game,
+                &mut sfx,
+                &mut fx,
+                &mut rng,
+                &mut p,
+                &body,
+            );
         }
         return;
     }
@@ -89,8 +89,16 @@ pub fn leader_control(
         .map(|(_, _, _, i)| i.jump_pressed)
         .unwrap_or(false);
     if jumping
-        && let Ok((_, p, body, _)) = pieces.get(leader)
-        && try_launch(&mut commands, &mut game, leader, p, body, &pads)
+        && let Ok((_, mut p, body, _)) = pieces.get_mut(leader)
+        && try_launch(
+            &mut commands,
+            &mut game,
+            &mut sfx,
+            leader,
+            &mut p,
+            &body,
+            &pads,
+        )
         && let Ok((_, _, _, mut intent)) = pieces.get_mut(leader)
     {
         intent.jump_pressed = false;
@@ -162,6 +170,7 @@ pub fn leader_control(
             } else {
                 refuse(
                     &mut game,
+                    &mut sfx,
                     leader,
                     &mut pieces,
                     &format!(
@@ -205,6 +214,7 @@ pub fn leader_control(
         if menu_items(value, count).is_empty() {
             refuse(
                 &mut game,
+                &mut sfx,
                 leader,
                 &mut pieces,
                 "Collect more blocks, then you can change shape and split!",
@@ -225,6 +235,7 @@ pub fn leader_control(
             if actions.take(a) {
                 refuse(
                     &mut game,
+                    &mut sfx,
                     leader,
                     &mut pieces,
                     "The ray holds your shape. Get off first!",
@@ -237,6 +248,7 @@ pub fn leader_control(
         if value < 2 {
             refuse(
                 &mut game,
+                &mut sfx,
                 leader,
                 &mut pieces,
                 "1 is one block: it only has one shape.",
@@ -253,6 +265,7 @@ pub fn leader_control(
         } else {
             refuse(
                 &mut game,
+                &mut sfx,
                 leader,
                 &mut pieces,
                 "1 can't split. Collect more blocks!",
@@ -275,7 +288,7 @@ pub fn leader_control(
         if switch_to_next(&mut commands, &mut trail, leader, &mut pieces, false) {
             sfx.play(Sound::Beep);
         } else {
-            refuse(&mut game, leader, &mut pieces, alone);
+            refuse(&mut game, &mut sfx, leader, &mut pieces, alone);
         }
     }
     if actions.take(Action::Sleep) {
@@ -283,23 +296,16 @@ pub fn leader_control(
             fx.say(top(&pieces), "Zzz");
             sfx.play(Sound::Beep);
         } else {
-            refuse(&mut game, leader, &mut pieces, alone);
+            refuse(&mut game, &mut sfx, leader, &mut pieces, alone);
         }
-    }
-    // Anything else refused makes the "can't do that" sound.
-    if let (Some(b), Some(a)) = (before, after(&pieces))
-        && a.2 > b.2
-    {
-        sfx.play(Sound::Nope);
     }
 }
 
-/// Say no to the leader: a wobble (which makes the Nope sound) and why.
-fn refuse(game: &mut Game, leader: Entity, pieces: &mut PieceQuery, why: &str) {
+/// Say no to the leader (see `Game::refuse`).
+fn refuse(game: &mut Game, sfx: &mut Sfx, leader: Entity, pieces: &mut PieceQuery, why: &str) {
     if let Ok((_, mut p, ..)) = pieces.get_mut(leader) {
-        p.wobble = 0.3;
+        game.refuse(sfx, &mut p, why);
     }
-    game.toast(why);
 }
 
 /// Something in the actions menu.
@@ -344,6 +350,21 @@ pub fn menu_items(value: u32, count: usize) -> Vec<MenuItem> {
             MenuItem::Join | MenuItem::Sleep => count >= 2,
         })
         .collect()
+}
+
+/// How near another piece must be to join it: half a tile, so a follower
+/// walking right behind you counts.
+pub const JOIN_REACH: f32 = TILE * 0.5;
+
+/// Whether `item` would work for the leader right now, so the menu and
+/// toolbar can fade the ones that won't. Nothing changes shape on a ray,
+/// and joining needs another piece within `JOIN_REACH` (`touching`).
+pub fn item_ready(item: MenuItem, riding: bool, touching: bool) -> bool {
+    match item {
+        MenuItem::Reshape | MenuItem::Split => !riding,
+        MenuItem::Join => !riding && touching,
+        MenuItem::Sleep => true,
+    }
 }
 
 type PieceQuery<'w, 's> = Query<
@@ -550,8 +571,7 @@ fn merge(
     let lrect = lbody.rect;
     let other = pieces
         .iter()
-        // Half a tile, so a follower walking right behind you counts.
-        .filter(|(e, _, b, _)| *e != leader && b.rect.near(&lrect, TILE * 0.5))
+        .filter(|(e, _, b, _)| *e != leader && b.rect.near(&lrect, JOIN_REACH))
         .min_by(|a, b| {
             let da = a.2.rect.center().distance(lrect.center());
             let db = b.2.rect.center().distance(lrect.center());

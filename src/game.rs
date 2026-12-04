@@ -5,7 +5,14 @@ use bevy::prelude::*;
 use crate::level::{LevelData, endless};
 use crate::numbers::DoorRule;
 use crate::physics::{Aabb, Solid};
+use crate::piece::Piece;
 use crate::piece::shape::Shape;
+use crate::sound::{Sfx, Sound};
+
+/// How long a toast stays up.
+const TOAST_SECS: f32 = 3.0;
+/// How soon `Game::refuse_once` says the same no again.
+const REPEAT_SECS: f32 = 2.5;
 
 #[derive(Resource)]
 pub struct Levels(pub Vec<LevelData>);
@@ -73,7 +80,9 @@ impl Levels {
             self.extend_trail(n);
         }
         let want = words.join(" ");
-        self.0.iter().position(|l| l.name.eq_ignore_ascii_case(&want))
+        self.0
+            .iter()
+            .position(|l| l.name.eq_ignore_ascii_case(&want))
     }
 
     /// A level's place in its world, counting from 1.
@@ -134,6 +143,16 @@ pub struct Game {
     /// Blocks placed in this level, and how many of them were collected.
     pub hidden: u32,
     pub found: u32,
+    /// How a finished race went.
+    pub race: Option<RaceResult>,
+}
+
+/// The end of a race: the number you finished as, and the number that earns
+/// a gold star (0 = no star in this race).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RaceResult {
+    pub made: u32,
+    pub star: u32,
 }
 
 impl Game {
@@ -168,11 +187,41 @@ impl Game {
             toast: None,
             hidden: 0,
             found: 0,
+            race: None,
+        }
+    }
+
+    /// Whether the level earned its gold star: every hidden block found, or
+    /// a race finished at the star number or more.
+    pub fn all_found(&self) -> bool {
+        match self.race {
+            Some(r) => r.star > 0 && r.made >= r.star,
+            None => self.hidden > 0 && self.found >= self.hidden,
         }
     }
 
     pub fn toast(&mut self, msg: impl Into<String>) {
-        self.toast = Some((msg.into(), 3.0));
+        self.toast = Some((msg.into(), TOAST_SECS));
+    }
+
+    /// Say no, the way the game always does: the piece wobbles, the Nope
+    /// sound plays, and a toast says why.
+    pub fn refuse(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<String>) {
+        piece.wobble = 0.3;
+        sfx.play(Sound::Nope);
+        self.toast(why);
+    }
+
+    /// `refuse`, for something the player keeps doing every tick (pushing
+    /// on a door, standing on the wrong step): it says no again only once
+    /// the same message has been up for a while.
+    pub fn refuse_once(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<String>) {
+        let why = why.into();
+        let fresh =
+            matches!(&self.toast, Some((m, t)) if *m == why && *t > TOAST_SECS - REPEAT_SECS);
+        if !fresh {
+            self.refuse(sfx, piece, why);
+        }
     }
 
     /// The solids in the way of a moving piece worth `value`: everything in
@@ -237,6 +286,25 @@ mod tests {
         assert_eq!(shown, vec![levels.0.len() - 1]);
         assert_eq!(levels.trail_next(), Some(levels.0.len() - 1));
         assert_eq!(levels.0[shown[0]].name, "Trail 20");
+    }
+
+    #[test]
+    fn refuse_once_waits_before_saying_it_again() {
+        let levels = Levels(parse_project(EMBEDDED_PROJECT).unwrap());
+        let mut game = Game::new(&levels);
+        let mut piece = Piece::new(3, crate::piece::shape::default_shape(3), 0);
+        let mut sfx = Sfx::default();
+        game.refuse_once(&mut sfx, &mut piece, "no");
+        assert!(piece.wobble > 0.0);
+        piece.wobble = 0.0;
+        game.refuse_once(&mut sfx, &mut piece, "no");
+        assert_eq!(piece.wobble, 0.0, "same message, too soon");
+        game.refuse_once(&mut sfx, &mut piece, "a different no");
+        assert!(piece.wobble > 0.0, "a new reason is said at once");
+        piece.wobble = 0.0;
+        game.toast = Some(("no".into(), TOAST_SECS - REPEAT_SECS - 0.1));
+        game.refuse_once(&mut sfx, &mut piece, "no");
+        assert!(piece.wobble > 0.0, "said again after a while");
     }
 
     #[test]

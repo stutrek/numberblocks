@@ -37,12 +37,13 @@ use bevy::window::PrimaryWindow;
 use crate::game::{Game, Phase};
 use crate::input::{Action, Actions};
 use crate::level::LevelKind;
-use crate::piece::actions::{MenuItem, menu_items};
+use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece, RAY_ENERGY};
 use crate::rocket::Rocket;
-use crate::ui::controls::{Canvas, ControlIcons, INK, TouchMode, v};
+use crate::ui::controls::{Canvas, ControlIcons, TouchMode, v};
 use crate::ui::hud::{GoalPanel, HudColumn, HudText};
 use crate::ui::menu::MenuOpen;
+use crate::ui::theme::INK;
 
 /// Height of the bar, in logical px; the camera leaves this much room at
 /// the bottom.
@@ -641,12 +642,13 @@ pub fn update_toolbar(
     let touching = leader.is_some_and(|(me, _, body, ..)| {
         pieces
             .iter()
-            .any(|(e, _, b, ..)| e != me && b.rect.near(&body.rect, 4.0))
+            .any(|(e, _, b, ..)| e != me && b.rect.near(&body.rect, JOIN_REACH))
     });
-    let ready = |a: Action| match a {
-        Action::Reshape | Action::Split => !riding,
-        Action::Merge => !riding && touching,
-        _ => true,
+    let ready = |a: Action| {
+        MenuItem::ALL
+            .into_iter()
+            .find(|m| m.action() == a)
+            .is_none_or(|m| item_ready(m, riding, touching))
     };
     let offered = |a: Action| items.iter().any(|m: &MenuItem| m.action() == a);
 

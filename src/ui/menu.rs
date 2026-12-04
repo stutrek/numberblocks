@@ -15,6 +15,7 @@ use crate::progress::Progress;
 use crate::sound::{Sfx, Sound};
 use crate::ui::preview;
 use crate::ui::scroll::{self, GridScroll, ScrollContent, Scroller};
+use crate::ui::theme::{GOLD, INK};
 
 #[derive(Resource)]
 pub struct MenuOpen(pub bool);
@@ -60,8 +61,6 @@ pub struct WorldTab(u32);
 #[derive(Component)]
 pub struct PageTitle;
 
-const GOLD: Color = Color::srgb(1.0, 0.8, 0.1);
-const INK: Color = Color::srgb(0.12, 0.12, 0.2);
 const TAB: Color = Color::srgba(1.0, 1.0, 1.0, 0.55);
 const TAB_ON: Color = Color::srgb(1.0, 1.0, 1.0);
 const TAB_LOCKED: Color = Color::srgba(0.6, 0.6, 0.65, 0.5);

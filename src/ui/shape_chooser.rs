@@ -14,9 +14,7 @@ use crate::piece::shape::{self, Shape};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
 use crate::ui::split::mini_piece;
-
-const INK: Color = Color::srgb(0.12, 0.12, 0.2);
-const GOLD: Color = Color::srgb(1.0, 0.8, 0.1);
+use crate::ui::theme::{GOLD, INK};
 
 #[derive(Component)]
 pub struct ShapeModal;

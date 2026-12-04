@@ -6,5 +6,6 @@ pub mod preview;
 pub mod scroll;
 pub mod shape_chooser;
 pub mod split;
+pub mod theme;
 pub mod tip;
 pub mod toolbar;

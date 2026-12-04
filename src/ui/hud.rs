@@ -7,6 +7,7 @@ use crate::game::{Game, Levels, Phase};
 use crate::input::{Action, Actions};
 use crate::piece::{Leader, Piece};
 use crate::rocket::Countdown;
+use crate::ui::theme::INK;
 
 /// Which line of HUD text this is.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -16,8 +17,6 @@ pub enum HudText {
     Pieces,
     Banner,
 }
-
-const INK: Color = Color::srgb(0.12, 0.12, 0.2);
 
 /// The level's name, hint and goal in the toolbar (see `ui::toolbar`); the
 /// moving tip goes at its end.
@@ -85,17 +84,15 @@ pub fn update_hud(
     } else {
         format!("Blocks: {total}")
     };
-    // A race finish sets `found` to the number you finished as, and `hidden`
-    // to the number for a gold star (see `race::run_race`).
-    let found = if game.level.kind == crate::level::LevelKind::Race {
-        match (game.hidden, game.found) {
+    let found = if let Some(r) = game.race {
+        match (r.star, r.made) {
             (0, n) => format!("You made {n}!\n"),
-            (star, n) if n >= star => format!("You made {n}! Gold star!\n"),
+            (_, n) if game.all_found() => format!("You made {n}! Gold star!\n"),
             (star, n) => format!("You made {n}. Make {star} for a gold star!\n"),
         }
     } else if game.hidden == 0 {
         String::new()
-    } else if game.found >= game.hidden {
+    } else if game.all_found() {
         format!("You found all {} blocks!\n", game.hidden)
     } else {
         format!("You found {} of {} blocks.\n", game.found, game.hidden)

@@ -188,8 +188,9 @@ pub fn spawn_asteroid(commands: &mut Commands, art: &Art, rect: Aabb, offset: Ve
 pub fn try_launch(
     commands: &mut Commands,
     game: &mut Game,
+    sfx: &mut Sfx,
     leader: Entity,
-    piece: &Piece,
+    piece: &mut Piece,
     body: &Body,
     pads: &Query<&LaunchPad>,
 ) -> bool {
@@ -203,10 +204,8 @@ pub fn try_launch(
         return false;
     }
     if piece.value < 10 {
-        game.toast(format!(
-            "You're {}. Grow to 10 to become a rocket!",
-            piece.value
-        ));
+        let why = format!("You're {}. Grow to 10 to become a rocket!", piece.value);
+        game.refuse_once(sfx, piece, why);
         return false;
     }
     commands.entity(leader).insert(Countdown {
@@ -289,12 +288,12 @@ pub fn visit_planets(
     mut fx: ResMut<Fx>,
     mut planets: Query<(&mut Planet, &Children)>,
     mut labels: Query<&mut Text2d, With<PlanetLabel>>,
-    mut rockets: Query<(&Piece, &mut Body, &Rocket), With<Leader>>,
+    mut rockets: Query<(&mut Piece, &mut Body, &Rocket), With<Leader>>,
 ) {
     if game.phase != Phase::Playing {
         return;
     }
-    let Ok((piece, mut body, rocket)) = rockets.single_mut() else {
+    let Ok((mut piece, mut body, rocket)) = rockets.single_mut() else {
         return;
     };
     if planets.is_empty() {
@@ -325,11 +324,11 @@ pub fn visit_planets(
             } else {
                 (piece.value - planet.number, "Drop (Split)")
             };
-            game.toast(format!(
+            let why = format!(
                 "Planet {} needs exactly {}. You're {}: {verb} {more}!",
                 planet.number, planet.number, piece.value
-            ));
-            sfx.play(Sound::Nope);
+            );
+            game.refuse(&mut sfx, &mut piece, why);
             // Bounce off.
             let away = (body.rect.center() - planet.center).normalize_or(Vec2::Y);
             body.vel = away * 320.0;
@@ -344,14 +343,19 @@ pub fn visit_planets(
 /// While flying, Split drops one booster block out of a side.
 pub fn jettison(
     commands: &mut Commands,
-    game: &Game,
+    game: &mut Game,
+    sfx: &mut Sfx,
     fx: &mut crate::fx::Fx,
     rng: &mut XorShift,
     piece: &mut Piece,
     body: &Body,
 ) {
     if piece.value <= 10 {
-        piece.wobble = 0.3;
+        game.refuse(
+            sfx,
+            piece,
+            "A rocket needs 10 blocks to fly. Keep them all!",
+        );
         return;
     }
     fx.say(

@@ -77,7 +77,7 @@ pub fn record_completion(
 ) {
     if game.is_changed() && game.phase == Phase::Complete {
         let name = &levels.0[game.index].name;
-        let all = game.hidden > 0 && game.found >= game.hidden;
+        let all = game.all_found();
         if !progress.is_done(name) || (all && !progress.found_all(name)) {
             progress.finish(name, all);
         }

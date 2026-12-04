@@ -50,7 +50,6 @@ pub struct Staircase {
     base: TileGrid,
     scenery: Vec<RoundTiles>,
     blocks: Vec<RoundBlock>,
-    cooldown: f32,
 }
 
 impl Staircase {
@@ -143,7 +142,6 @@ pub fn spawn_staircase(commands: &mut Commands, level: &LevelData, rect: Aabb, s
             base: level.grid.clone(),
             scenery,
             blocks,
-            cooldown: 0.0,
         },
     ));
 }
@@ -235,7 +233,6 @@ fn show_round(
 /// when every piece is lost.
 pub fn build_stairs(
     mut commands: Commands,
-    time: Res<Time>,
     mut game: ResMut<Game>,
     art: Res<Art>,
     mut sfx: ResMut<Sfx>,
@@ -249,7 +246,6 @@ pub fn build_stairs(
     let Ok(mut s) = stairs.single_mut() else {
         return;
     };
-    s.cooldown -= time.delta_secs();
     if game.phase != Phase::Playing {
         return;
     }
@@ -278,12 +274,8 @@ pub fn build_stairs(
         return;
     }
     if piece.value != k {
-        if s.cooldown <= 0.0 {
-            game.toast(crate::numbers::step_refusal(k, piece.value));
-            piece.wobble = 0.3;
-            sfx.play(Sound::Nope);
-            s.cooldown = 2.5;
-        }
+        let why = crate::numbers::step_refusal(k, piece.value);
+        game.refuse_once(&mut sfx, &mut piece, why);
         return;
     }
 

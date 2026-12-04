@@ -56,8 +56,8 @@ const MOMENTUM_START: f32 = 0.05;
 /// says little.
 const SPEED_WINDOW: f32 = 0.05;
 /// Log every scroll event and change of state (to the browser console on
-/// the web), for tuning.
-const LOG: bool = true;
+/// the web), for tuning. Off unless you flip it here.
+const LOG: bool = false;
 
 /// Seconds on the wall clock, for the log: Bevy's frame time is the same
 /// for every event that arrives in one frame.

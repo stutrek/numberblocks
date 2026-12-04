@@ -10,13 +10,11 @@ use bevy::prelude::*;
 
 use crate::game::Game;
 use crate::input::{Action, Actions};
-use crate::piece::actions::{MenuItem, menu_items};
+use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
 use crate::ui::controls::ControlIcons;
-
-const INK: Color = Color::srgb(0.12, 0.12, 0.2);
-const GOLD: Color = Color::srgb(1.0, 0.8, 0.1);
+use crate::ui::theme::{GOLD, INK};
 
 #[derive(Component)]
 pub struct ActionsModal;
@@ -112,17 +110,10 @@ pub fn update_actions_menu(
     let riding = piece.riding.is_some();
     let touching = others
         .iter()
-        .any(|(e, b)| e != me && b.rect.near(&body.rect, 4.0));
+        .any(|(e, b)| e != me && b.rect.near(&body.rect, JOIN_REACH));
     let now: Vec<(MenuItem, bool)> = menu_items(piece.value, count)
         .into_iter()
-        .map(|m| {
-            let ready = match m {
-                MenuItem::Reshape | MenuItem::Split => !riding,
-                MenuItem::Join => !riding && touching,
-                MenuItem::Sleep => true,
-            };
-            (m, ready)
-        })
+        .map(|m| (m, item_ready(m, riding, touching)))
         .collect();
     if *shown != now {
         let want = format!("What can {} do?", piece.value);

@@ -57,6 +57,7 @@ pub fn load_pending_level(
     game.next_order = 1;
     game.toast = None;
     game.found = 0;
+    game.race = None;
     game.hidden = level
         .entities
         .iter()
