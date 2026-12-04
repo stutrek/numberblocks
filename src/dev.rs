@@ -66,6 +66,14 @@ pub fn start_level() -> Option<usize> {
         .map(|n| n.saturating_sub(1))
 }
 
+/// `NB_WINDOW=844x390`: the window's size in logical px, to see the game as
+/// a phone would.
+pub fn window_size() -> Option<(u32, u32)> {
+    let text = std::env::var("NB_WINDOW").ok()?;
+    let (w, h) = text.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?))
+}
+
 impl DevScript {
     /// True when a script or start level was given, so skip the menu.
     pub fn active(&self) -> bool {

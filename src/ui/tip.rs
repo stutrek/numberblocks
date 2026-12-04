@@ -9,6 +9,7 @@ use crate::naughty::{MASK_PINK, Octonaughty, TWO_PURPLE, TerribleTwo};
 use crate::ui::controls::{Canvas, FAINT, INK, arc, circle, rbox, v};
 use crate::ui::hud::HudColumn;
 use crate::ui::menu::MenuOpen;
+use crate::ui::toolbar::ScreenLayout;
 
 const W: f32 = 170.0;
 const H: f32 = 96.0;
@@ -66,6 +67,7 @@ pub fn spawn_tip(
                 margin: UiRect::top(px(4)),
                 width: px(W),
                 height: px(H),
+                flex_shrink: 0.0,
                 border_radius: BorderRadius::all(px(10)),
                 overflow: Overflow::clip(),
                 ..default()
@@ -124,12 +126,14 @@ pub fn spawn_tip(
 pub fn update_tip(
     time: Res<Time>,
     menu: Res<MenuOpen>,
+    layout: Res<ScreenLayout>,
     naughty: Query<(), Or<(With<Octonaughty>, With<TerribleTwo>)>>,
     mut root: Single<&mut Node, (With<TipRoot>, Without<TipHopper>, Without<TipTwo>)>,
     mut hopper: Single<&mut Node, (With<TipHopper>, Without<TipTwo>, Without<TipRoot>)>,
     mut two: Single<&mut Node, (With<TipTwo>, Without<TipHopper>, Without<TipRoot>)>,
 ) {
-    let show = !menu.0 && !naughty.is_empty();
+    // In the compact layout's chip, only while the level is introduced.
+    let show = !menu.0 && layout.details && !naughty.is_empty();
     let want = if show { Display::Flex } else { Display::None };
     if root.display != want {
         root.display = want;

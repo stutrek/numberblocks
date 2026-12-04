@@ -51,6 +51,7 @@ fn main() {
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Number Blocks".into(),
+                resolution: dev::window_size().map_or_else(default, |(w, h)| (w, h).into()),
                 // On the web, fill the browser window and leave touch to us.
                 fit_canvas_to_parent: true,
                 prevent_default_event_handling: true,
@@ -67,6 +68,7 @@ fn main() {
         .insert_resource(ui::toolbar::TouchUi {
             enabled: std::env::var("NB_TOUCH").is_ok(),
         })
+        .init_resource::<ui::toolbar::ScreenLayout>()
         .init_resource::<piece::follow::Trail>()
         .init_resource::<sound::Sfx>()
         .init_resource::<fx::Fx>()
@@ -96,7 +98,7 @@ fn main() {
         )
         .add_systems(
             PreUpdate,
-            input::gather_input.after(bevy::input::InputSystems),
+            (input::gather_input, ui::toolbar::measure_screen).after(bevy::input::InputSystems),
         )
         .add_systems(
             Update,
@@ -193,6 +195,7 @@ fn main() {
                     fx::show_says,
                     mechanisms::show_doors,
                     ui::toolbar::update_toolbar,
+                    ui::toolbar::apply_layout,
                     ui::tip::update_tip,
                     ui::hud::update_goal,
                 ),
