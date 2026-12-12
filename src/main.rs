@@ -98,6 +98,7 @@ fn main() {
                     ui::toolbar::spawn_toolbar,
                     ui::hud::spawn_hud,
                     ui::tip::spawn_tip,
+                    ui::scenes::spawn_scene_tip,
                 )
                     .chain(),
                 ui::controls::paint_control_icons,
@@ -218,6 +219,7 @@ fn main() {
                     ui::toolbar::update_toolbar,
                     ui::toolbar::apply_layout,
                     ui::tip::update_tip,
+                    ui::scenes::update_scene_tip,
                     ui::hud::update_goal,
                     ui::hud::update_team,
                 ),

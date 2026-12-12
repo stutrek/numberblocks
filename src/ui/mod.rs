@@ -6,6 +6,7 @@ pub mod menu;
 pub mod party;
 pub mod pics;
 pub mod preview;
+pub mod scenes;
 pub mod scroll;
 pub mod shape_chooser;
 pub mod split;

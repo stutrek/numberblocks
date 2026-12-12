@@ -185,9 +185,10 @@ pub fn update_team(
     commands.entity(row).with_children(|c| {
         let several = key.len() > 1;
         for &(value, shape, leader, parked) in &key {
-            let block = (34.0 / shape.rows as f32)
-                .min(48.0 / shape.cols as f32)
-                .clamp(3.0, 9.0);
+            // Small enough to fit under the name and hint.
+            let block = (24.0 / shape.rows as f32)
+                .min(40.0 / shape.cols as f32)
+                .clamp(3.0, 7.0);
             c.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::FlexEnd,
