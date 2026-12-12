@@ -23,7 +23,7 @@ use bevy::math::IVec2;
 use serde_json::{Value, json};
 
 use super::{EntityData, LevelData, LevelKind};
-use crate::numbers::DoorRule;
+use crate::numbers::{DoorRule, square_root};
 use crate::physics::{Tile, TileGrid};
 use crate::piece::shape::{default_shape, shapes_for};
 use crate::util::XorShift;
@@ -59,10 +59,20 @@ pub fn seed(n: u32) -> u32 {
     x.max(1)
 }
 
-/// The biggest number a land level can ask you to be.
+/// The biggest number a land level can ask you to be: up to 24 by Trail
+/// 38, then slowly on to 50, where multiplying gets you.
 pub fn cap(n: u32) -> u32 {
-    (5 + n / 2).min(24)
+    if n <= 38 {
+        (5 + n / 2).min(24)
+    } else {
+        (24 + (n - 38) / 4).min(50)
+    }
 }
+
+/// The biggest number whose shapes lay out the old way: beats as wide or
+/// tall as you are only come up to this, and the room before a beat and
+/// the sky over a level stop growing here.
+const ROOMY: u32 = 24;
 
 /// Build Trail level `n` (counting from 1).
 pub fn generate(n: u32) -> LevelData {
@@ -186,11 +196,15 @@ enum Idea {
     TwoPlates,
     Naughty,
     Crawl,
+    Bundle,
+    ArrayDoor,
+    CopyPad,
+    SquareClub,
 }
 
 /// Each idea and the land level (counting land levels only) that brings it
 /// in. Every land level up to the last brings in one.
-const UNLOCKS: [(Idea, u32); 18] = [
+const UNLOCKS: [(Idea, u32); 22] = [
     (Idea::Collect, 1),
     (Idea::Hop, 1),
     (Idea::CountDoor, 2),
@@ -199,16 +213,20 @@ const UNLOCKS: [(Idea, u32); 18] = [
     (Idea::TallReach, 5),
     (Idea::Window, 6),
     (Idea::Fire, 7),
-    (Idea::PlateGate, 8),
-    (Idea::LongBridge, 9),
-    (Idea::Club, 10),
-    (Idea::Tube, 11),
-    (Idea::Double, 12),
-    (Idea::StepWall, 13),
-    (Idea::MiniRay, 14),
-    (Idea::TwoPlates, 15),
-    (Idea::Naughty, 16),
-    (Idea::Crawl, 17),
+    (Idea::Bundle, 8),
+    (Idea::PlateGate, 9),
+    (Idea::LongBridge, 10),
+    (Idea::Club, 11),
+    (Idea::Tube, 12),
+    (Idea::Double, 13),
+    (Idea::StepWall, 14),
+    (Idea::ArrayDoor, 15),
+    (Idea::MiniRay, 16),
+    (Idea::CopyPad, 17),
+    (Idea::TwoPlates, 18),
+    (Idea::Naughty, 19),
+    (Idea::SquareClub, 20),
+    (Idea::Crawl, 21),
 ];
 
 impl Idea {
@@ -233,6 +251,10 @@ impl Idea {
             Idea::TwoPlates => "Two plates, two gates! SPLIT twice to hold them both.",
             Idea::Naughty => "Octonaughty! JUMP over the Terrible Twos.",
             Idea::Crawl => "One of you is a STEP, one crawls under the door. Then JOIN (M)!",
+            Idea::Bundle => "Bundles! Count them in jumps: 3, 6, 9... that's 3 x 3!",
+            Idea::ArrayDoor => "This door wants one SHAPE. Find it with SHAPE (R): 12 is 3 x 4!",
+            Idea::CopyPad => "Copy pad! Stand on it to make copies of you: 4 x 3 = 12.",
+            Idea::SquareClub => "The Square Club! Only squares: 4 is 2 x 2, 9 is 3 x 3.",
         }
     }
 
@@ -252,12 +274,18 @@ impl Idea {
                 | Idea::StepWall
                 | Idea::TwoPlates
                 | Idea::Crawl
+                | Idea::ArrayDoor
+                | Idea::SquareClub
         )
     }
 
     /// Ideas that turn up at most once in a level.
     fn once(self) -> bool {
-        self.is_puzzle() || matches!(self, Idea::Double | Idea::Naughty | Idea::MiniRay)
+        self.is_puzzle()
+            || matches!(
+                self,
+                Idea::Double | Idea::Naughty | Idea::MiniRay | Idea::Bundle | Idea::CopyPad
+            )
     }
 
     /// How often an idea is picked, before the level's theme.
@@ -265,7 +293,8 @@ impl Idea {
         match self {
             Idea::Collect => 3,
             Idea::Hop | Idea::Fire | Idea::Tunnel => 2,
-            Idea::Double | Idea::Naughty => 1,
+            Idea::Double | Idea::Naughty | Idea::CopyPad => 1,
+            Idea::Bundle => 2,
             // The old Trail had it everywhere.
             Idea::StepWall => 2,
             _ => 3,
@@ -349,6 +378,15 @@ enum Beat {
     Crawl {
         k: u32,
     },
+    /// A row of `count` blocks worth `each`, to skip count.
+    Bundle {
+        each: u32,
+        count: u32,
+    },
+    /// A copy pad that makes you `k` times as many.
+    CopyPad {
+        k: u32,
+    },
 }
 
 #[derive(Debug)]
@@ -409,6 +447,39 @@ fn window_heights(v: u32) -> Vec<i32> {
         .collect()
 }
 
+/// Bundles that fit under the cap from `v`: (each, count).
+fn bundles(v: u32, cap: u32) -> Vec<(u32, u32)> {
+    (2..=5)
+        .flat_map(|k| (2..=4).map(move |c| (k, c)))
+        .filter(|(k, c)| v + k * c <= cap)
+        .collect()
+}
+
+/// Copy pads that keep `v` under the cap.
+fn copy_pads(v: u32, cap: u32) -> Vec<u32> {
+    if v < 2 {
+        return Vec::new();
+    }
+    (2..=5).filter(|k| v * k <= cap).collect()
+}
+
+/// Rectangles of `v` an array door can ask for: not 1 wide or 1 tall, and
+/// not its usual shape, so it takes a SHAPE to get in.
+fn arrays(v: u32) -> Vec<(u32, u32)> {
+    let usual = default_shape(v);
+    shapes_for(v)
+        .into_iter()
+        .filter(|s| s.cols >= 2 && s.rows >= 2 && *s != usual)
+        .map(|s| (s.cols, s.rows))
+        .collect()
+}
+
+/// A Square Club door for `v`: how many blocks to collect first (0 if `v`
+/// is square already).
+fn square_for(v: u32, cap: u32) -> Option<u32> {
+    (0..=4).find(|a| v + a <= cap && v + a >= 4 && square_root(v + a).is_some())
+}
+
 /// Rays that `v` can ride up a wall on: k columns of v / k.
 fn mini_rays(v: u32) -> Vec<u32> {
     (2..=v.min(6)).filter(|k| v.is_multiple_of(*k)).collect()
@@ -420,15 +491,22 @@ fn feasible(idea: Idea, v: u32, cap: u32) -> bool {
         Idea::Collect | Idea::CountDoor => v < cap,
         Idea::Hop | Idea::Fire => true,
         Idea::Tunnel => v >= 2,
-        Idea::TakeAway | Idea::StepWall | Idea::PlateGate => v >= 3,
-        Idea::TallReach => v < cap && tall_reach(v).is_some(),
+        Idea::TakeAway => v >= 3,
+        // Beats as wide (or tall) as you are, only while that's not huge.
+        Idea::StepWall | Idea::PlateGate => (3..=ROOMY).contains(&v),
+        Idea::TallReach => v < cap && v <= ROOMY && tall_reach(v).is_some(),
         Idea::Window => !window_heights(v).is_empty(),
         Idea::LongBridge => v >= 5,
         Idea::Club => v >= 2 && club_for(v, cap).is_some(),
-        Idea::Tube => default_shape(v).cols >= 2,
+        Idea::Tube => v <= ROOMY && default_shape(v).cols >= 2,
         Idea::Double => v >= 2 && v * 2 <= cap,
         Idea::MiniRay => !mini_rays(v).is_empty(),
-        Idea::TwoPlates | Idea::Naughty | Idea::Crawl => v >= 4,
+        Idea::TwoPlates | Idea::Crawl => (4..=ROOMY).contains(&v),
+        Idea::Naughty => v >= 4,
+        Idea::Bundle => !bundles(v, cap).is_empty(),
+        Idea::CopyPad => !copy_pads(v, cap).is_empty(),
+        Idea::ArrayDoor => !arrays(v).is_empty(),
+        Idea::SquareClub => square_for(v, cap).is_some(),
     }
 }
 
@@ -436,8 +514,10 @@ fn feasible(idea: Idea, v: u32, cap: u32) -> bool {
 /// first (0 if `v` is in it already).
 fn club_for(v: u32, cap: u32) -> Option<(u32, u32)> {
     (0..=3).filter(|a| v + a <= cap).find_map(|a| {
-        [5, 3, 2]
-            .into_iter()
+        // From 20, the 10s club too: 10, 20, 30...
+        let tens = (v + a >= 20).then_some(10);
+        tens.into_iter()
+            .chain([5, 3, 2])
             .find(|k| (v + a).is_multiple_of(*k) && v + a > *k)
             .map(|k| (k, a))
     })
@@ -529,7 +609,8 @@ fn plan(n: u32, rays: bool, rng: &mut XorShift) -> Plan {
     let most = need.max(1) + 1;
     let theme = pick_theme(&unlocked, rng);
 
-    let start = if n < 4 || fresh == Some(Idea::Double) {
+    let doubling = matches!(fresh, Some(Idea::Double | Idea::CopyPad));
+    let start = if n < 4 || doubling {
         1
     } else {
         rng.range(1, (cap / 2).max(1))
@@ -561,7 +642,7 @@ fn plan(n: u32, rays: bool, rng: &mut XorShift) -> Plan {
         let (idea, amount) = if i == 0 {
             // Start by collecting. Before the x2 block, stay small enough
             // to double.
-            let limit = if fresh == Some(Idea::Double) {
+            let limit = if doubling {
                 cap / 2 - v
             } else {
                 cap - v
@@ -710,6 +791,31 @@ fn plan(n: u32, rays: bool, rng: &mut XorShift) -> Plan {
                 push(&mut beats, Beat::TwoPlates { a, b }, v);
             }
             Idea::Naughty => push(&mut beats, Beat::Naughty, v),
+            Idea::Bundle => {
+                let opts = bundles(v, cap);
+                let (each, count) = opts[rng.range(0, opts.len() as u32 - 1) as usize];
+                v += each * count;
+                push(&mut beats, Beat::Bundle { each, count }, v);
+            }
+            Idea::CopyPad => {
+                let ks = copy_pads(v, cap);
+                let k = ks[rng.range(0, ks.len() as u32 - 1) as usize];
+                v *= k;
+                push(&mut beats, Beat::CopyPad { k }, v);
+            }
+            Idea::ArrayDoor => {
+                let opts = arrays(v);
+                let (cols, rows) = opts[rng.range(0, opts.len() as u32 - 1) as usize];
+                push(&mut beats, Beat::Door(DoorRule::Array { cols, rows }), v);
+            }
+            Idea::SquareClub => {
+                let a = square_for(v, cap).expect("checked by feasible");
+                if a > 0 {
+                    v += a;
+                    push(&mut beats, Beat::Blocks(vec![a]), v);
+                }
+                push(&mut beats, Beat::Door(DoorRule::Square), v);
+            }
             Idea::Crawl => {
                 let k = rng.range(2, (v - 2).min(4));
                 push(&mut beats, Beat::Crawl { k }, v);
@@ -834,7 +940,7 @@ impl Builder {
     fn beat(&mut self, beat: &Beat, x: i32, v: u32, rng: &mut XorShift) -> i32 {
         let top = self.height - 1;
         let f = self.floor;
-        let lead = v as i32 + 2;
+        let lead = v.min(ROOMY) as i32 + 2;
         match beat {
             Beat::Blocks(values) => {
                 let mut x = x;
@@ -932,6 +1038,30 @@ impl Builder {
             Beat::Double => {
                 self.ent("Block", x + 2, f, 1, 1, &[("Op", json!("Double"))]);
                 x + 5
+            }
+            Beat::Bundle { each, count } => {
+                // In a row on the ground, so they're taken one after
+                // another. The id only has to differ within the level.
+                for i in 0..*count as i32 {
+                    self.ent(
+                        "Block",
+                        x + 2 + 3 * i,
+                        f,
+                        1,
+                        1,
+                        &[
+                            ("Value", json!(each)),
+                            ("Bundle", json!(x)),
+                            ("Of", json!(count)),
+                        ],
+                    );
+                }
+                x + 3 * *count as i32 + 3
+            }
+            Beat::CopyPad { k } => {
+                // The pad, then flat ground as long as the copies could be.
+                self.ent("CopyPad", x + 2, f, 2, 1, &[("Times", json!(k))]);
+                x + 4 + (v * k).max(10) as i32 + 2
             }
             Beat::StepWall => {
                 // As in Take_Away_Tunnel: SPLIT off 2 by the wall and it
@@ -1094,7 +1224,9 @@ fn land_height(plan: &Plan) -> i32 {
             Beat::Tube => 3 + v as i32 + 3,
             _ => 0,
         };
-        top = top.max(floor + need).max(floor + plan.max as i32 + 6);
+        top = top
+            .max(floor + need)
+            .max(floor + plan.max.min(ROOMY) as i32 + 6);
         v = *after;
     }
     top
@@ -1489,7 +1621,7 @@ fn race(n: u32, rng: &mut XorShift) -> LevelData {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::piece::shape::ray_shape;
+    use crate::piece::shape::{Shape, ray_shape};
 
     fn is_land(n: u32) -> bool {
         kind_of(n) == TrailKind::Land
@@ -1637,6 +1769,18 @@ mod tests {
                     }
                     Beat::Crawl { k } => assert!(v >= k + 2),
                     Beat::PlateGate { w } => assert_eq!(v - w, *after),
+                    Beat::Bundle { each, count } => {
+                        assert_eq!(v + each * count, *after, "Trail {n}");
+                        assert!(*count >= 2, "Trail {n}");
+                    }
+                    Beat::CopyPad { k } => assert_eq!(v * k, *after, "Trail {n}"),
+                    Beat::Door(DoorRule::Array { cols, rows }) => {
+                        assert_eq!(cols * rows, *after, "Trail {n}");
+                        assert_ne!(default_shape(*after), Shape::new(*cols, *rows));
+                    }
+                    Beat::Door(DoorRule::Square) => {
+                        assert!(square_root(*after).is_some_and(|r| r >= 2), "Trail {n}")
+                    }
                     Beat::TwoPlates { a, b } => assert_eq!(v - a - b, *after),
                     _ => {}
                 }
@@ -1853,9 +1997,11 @@ mod tests {
     fn numbers_grow_then_level_off() {
         assert_eq!(cap(1), 5);
         assert!(cap(20) > cap(2));
-        assert_eq!(cap(10_000), 24);
+        assert_eq!(cap(38), 24);
+        assert!(cap(60) > 24);
+        assert_eq!(cap(10_000), 50);
         let n = (10_000..).find(|n| is_land(*n)).unwrap();
-        assert!(generate(n).goal <= 24);
+        assert!(generate(n).goal <= 50);
     }
 
     /// `NB_TRAIL=18-20 cargo test print_trail -- --ignored --nocapture`
