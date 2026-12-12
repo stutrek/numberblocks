@@ -283,10 +283,15 @@ fn face(
     look: f32,
     mood: Option<Mood>,
 ) {
+    // Each part a little in front of the last, so pupils always sit on top
+    // of the whites (sprites at the same depth flicker in front of each
+    // other).
+    let mut z = 0.1;
     let mut bar = |at: Vec2, size: Vec2, turn: f32, color: Color| {
+        z += 0.002;
         c.spawn((
             Sprite::from_color(color, size),
-            Transform::from_translation(at.extend(0.1)).with_rotation(Quat::from_rotation_z(turn)),
+            Transform::from_translation(at.extend(z)).with_rotation(Quat::from_rotation_z(turn)),
         ));
     };
     let mouth = Vec2::new(eyes.x, mouth_y);
