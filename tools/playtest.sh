@@ -19,7 +19,7 @@ cargo build -q || exit 1
 SOLUTIONS=(
   "Hello One|400|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
   "Shape Shifter|710|10*,70*R,1*r,1*r,250*R,1*RJj,30*RJ,1*RJj,30*RJ,1*RJj,30*RJ,1*RJj,30*RJ,12*R,1*r,1*r,60*,30*,200*R"
-  "Hot Stuff|700|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
+  "Hot Stuff|700|10*,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ,1*RJj,40*RJ"
   "Split Up|430|10*,1*s,10*,1*s,10*,80*R,30*,1*z,20*,300*R"
   "Twos Club|500|10*,380*R,1*s,1*<,1*<,1*s,20*,150*R"
   "Magic Doors|520|10*,80*R,1*s,1*<,1*s,20*,150*R,1*s,1*<,1*s,20*,250*R"
