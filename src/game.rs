@@ -213,6 +213,7 @@ impl Game {
     /// sound plays, and a toast says why.
     pub fn refuse(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<Say>) {
         piece.wobble = 0.3;
+        piece.feel(crate::piece::Mood::Oops, 1.0);
         sfx.play(Sound::Nope);
         self.toast(why);
     }

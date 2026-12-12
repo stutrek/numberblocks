@@ -364,6 +364,9 @@ impl Lead<'_, '_> {
         match merge(&mut self.commands, &self.game, leader, &mut self.pieces) {
             Ok(total) => {
                 self.sfx.play(Sound::Merge);
+                if let Ok((_, mut p, ..)) = self.pieces.get_mut(leader) {
+                    p.feel(super::Mood::Happy, 1.0);
+                }
                 let top = self.top(leader);
                 if let Ok(b) = before {
                     self.fx.say(top, crate::numbers::plus(b, total - b));

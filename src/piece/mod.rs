@@ -49,6 +49,31 @@ pub struct Piece {
     /// closest it has got. Only a stuck follower jumps to the leader.
     pub lost: f32,
     pub lost_best: f32,
+    /// How the face looks, and for how many more seconds.
+    pub mood: Mood,
+    pub mood_t: f32,
+}
+
+/// A piece's face says how it feels, for children who can't read the
+/// words: a smile for good things, a frown for "can't do that".
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mood {
+    #[default]
+    Plain,
+    /// Big smile, eyes shut with joy.
+    Happy,
+    /// Frown and worried brows: hurt, or told no.
+    Oops,
+    /// Round mouth, big eyes.
+    Wow,
+}
+
+impl Piece {
+    /// Show `mood` on the face for `secs`.
+    pub fn feel(&mut self, mood: Mood, secs: f32) {
+        self.mood = mood;
+        self.mood_t = secs;
+    }
 }
 
 /// Riding a ray track: which ray, the velocity it gives, and its rule.
@@ -96,6 +121,8 @@ impl Piece {
             jets: Jets::default(),
             lost: 0.0,
             lost_best: f32::MAX,
+            mood: Mood::Plain,
+            mood_t: 0.0,
         }
     }
 }
@@ -227,6 +254,12 @@ pub fn tick_timers(time: Res<Time>, mut pieces: Query<&mut Piece>) {
         p.invulnerable = (p.invulnerable - dt).max(0.0);
         p.wobble = (p.wobble - dt).max(0.0);
         p.ray_cooldown = (p.ray_cooldown - dt).max(0.0);
+        if p.mood_t > 0.0 {
+            p.mood_t -= dt;
+            if p.mood_t <= 0.0 {
+                p.mood = Mood::Plain;
+            }
+        }
     }
 }
 

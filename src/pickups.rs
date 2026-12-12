@@ -204,6 +204,7 @@ pub fn collect_pickups(
             if pickup.placed {
                 game.found += pickup.value;
             }
+            piece.feel(crate::piece::Mood::Happy, 0.8);
             sfx.play(crate::sound::Sound::Collect(new_value));
             fx.add(crate::fx::Burst::sparkle(
                 prect.center(),

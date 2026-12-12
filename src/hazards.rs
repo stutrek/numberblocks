@@ -210,4 +210,5 @@ pub fn knock_off(
     body.rect = rect;
     body.vel = Vec2::new(away * 120.0, 520.0);
     piece.invulnerable = INVULNERABLE_TIME;
+    piece.feel(crate::piece::Mood::Oops, 1.2);
 }

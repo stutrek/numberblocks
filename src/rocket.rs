@@ -260,6 +260,7 @@ pub fn countdown(
             continue;
         }
         sfx.play(Sound::BlastOff);
+        piece.feel(crate::piece::Mood::Wow, 2.0);
         fx.add(Burst::smoke(bottom_center(&body.rect)));
         // Blast off!
         let anchor = bottom_center(&body.rect);
@@ -316,6 +317,7 @@ pub fn visit_planets(
         }
         if piece.value == planet.number {
             planet.visited = true;
+            piece.feel(crate::piece::Mood::Happy, 1.5);
             sfx.play(Sound::Planet);
             fx.add(Burst::confetti(planet.center));
             game.toast(Say::new(

@@ -8,7 +8,8 @@ use crate::game::Game;
 use crate::physics::TILE;
 use crate::piece::actions::plan_split;
 use crate::piece::shape::Shape;
-use crate::piece::{Body, Intent, Leader, Piece};
+use crate::game::Phase;
+use crate::piece::{Body, Intent, Leader, Mood, Piece};
 use crate::rocket::Rocket;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -23,6 +24,7 @@ struct VisualKey {
     outline: bool,
     rocket: bool,
     preview: Option<SplitPreview>,
+    mood: Mood,
 }
 
 /// While choosing a split: the two pieces it would make, drawn in place of
@@ -101,6 +103,12 @@ pub fn rebuild_piece_visuals(
             outline: leader && !rocket,
             rocket,
             preview,
+            // Everyone's delighted when the level's done.
+            mood: if game.phase == Phase::Complete {
+                Mood::Happy
+            } else {
+                p.mood
+            },
         };
         if vis.0 == Some(key) {
             continue;
@@ -237,30 +245,16 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
 
     // Face, centred on the top row.
     let face_x = top_w as f32 * TILE / 2.0;
-    let face_y = size.y - TILE * 0.42;
     let look = if k.facing_right { 2.0 } else { -2.0 };
-    for side in [-1.0, 1.0] {
-        let eye = Vec2::new(face_x + side * 7.0, face_y);
-        if k.parked {
-            c.spawn((
-                Sprite::from_color(INK, Vec2::new(9.0, 2.5)),
-                Transform::from_translation(eye.extend(0.1)),
-            ));
-        } else {
-            c.spawn((
-                Sprite::from_color(WHITE, Vec2::new(9.0, 11.0)),
-                Transform::from_translation(eye.extend(0.1)),
-            ));
-            c.spawn((
-                Sprite::from_color(INK, Vec2::new(4.5, 6.0)),
-                Transform::from_translation((eye + Vec2::new(look, -1.0)).extend(0.11)),
-            ));
-        }
-    }
-    c.spawn((
-        Sprite::from_color(INK, Vec2::new(10.0, 3.0)),
-        Transform::from_translation(Vec2::new(face_x, size.y - TILE * 0.75).extend(0.1)),
-    ));
+    let mood = if k.parked { None } else { Some(k.mood) };
+    face(
+        c,
+        Vec2::new(face_x, size.y - TILE * 0.42),
+        7.0,
+        size.y - TILE * 0.75,
+        look,
+        mood,
+    );
 
     // Number label above the piece.
     c.spawn((
@@ -277,6 +271,81 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
         ));
     }
 }
+
+/// A face: two eyes `gap` either side of `eyes`, a mouth at height
+/// `mouth_y`, pupils looking `look` px sideways. `None` is asleep: eyes
+/// shut. The mood shows as the shape of the eyes, brows and mouth.
+fn face(
+    c: &mut ChildSpawnerCommands,
+    eyes: Vec2,
+    gap: f32,
+    mouth_y: f32,
+    look: f32,
+    mood: Option<Mood>,
+) {
+    let mut bar = |at: Vec2, size: Vec2, turn: f32, color: Color| {
+        c.spawn((
+            Sprite::from_color(color, size),
+            Transform::from_translation(at.extend(0.1))
+                .with_rotation(Quat::from_rotation_z(turn)),
+        ));
+    };
+    let mouth = Vec2::new(eyes.x, mouth_y);
+    for side in [-1.0, 1.0] {
+        let eye = eyes + Vec2::new(side * gap, 0.0);
+        match mood {
+            None => bar(eye, Vec2::new(9.0, 2.5), 0.0, INK),
+            Some(Mood::Happy) => {
+                // Eyes squeezed shut with joy: little arches.
+                bar(eye + Vec2::new(-2.2, 0.0), Vec2::new(6.0, 2.5), 0.7, INK);
+                bar(eye + Vec2::new(2.2, 0.0), Vec2::new(6.0, 2.5), -0.7, INK);
+                // Rosy cheeks.
+                bar(
+                    eye + Vec2::new(side * 3.0, -7.0),
+                    Vec2::new(6.0, 3.5),
+                    0.0,
+                    CHEEK,
+                );
+            }
+            Some(m) => {
+                let (w, h, pupil) = if m == Mood::Wow {
+                    (10.0, 13.0, Vec2::ZERO)
+                } else {
+                    (9.0, 11.0, Vec2::new(look, -1.0))
+                };
+                bar(eye, Vec2::new(w, h), 0.0, WHITE);
+                bar(eye + pupil, Vec2::new(4.5, 6.0), 0.0, INK);
+                if m == Mood::Oops {
+                    // Worried brows, raised in the middle.
+                    bar(
+                        eye + Vec2::new(0.0, 8.5),
+                        Vec2::new(9.0, 2.5),
+                        -side * 0.4,
+                        INK,
+                    );
+                }
+            }
+        }
+    }
+    match mood {
+        Some(Mood::Happy) => {
+            bar(mouth + Vec2::new(0.0, -1.0), Vec2::new(10.0, 3.0), 0.0, INK);
+            bar(mouth + Vec2::new(-5.5, 0.5), Vec2::new(3.0, 5.0), 0.0, INK);
+            bar(mouth + Vec2::new(5.5, 0.5), Vec2::new(3.0, 5.0), 0.0, INK);
+        }
+        Some(Mood::Oops) => {
+            bar(mouth + Vec2::new(0.0, 1.0), Vec2::new(10.0, 3.0), 0.0, INK);
+            bar(mouth + Vec2::new(-5.5, -0.5), Vec2::new(3.0, 5.0), 0.0, INK);
+            bar(mouth + Vec2::new(5.5, -0.5), Vec2::new(3.0, 5.0), 0.0, INK);
+        }
+        Some(Mood::Wow) => bar(mouth, Vec2::new(7.0, 8.0), 0.0, INK),
+        // Rocket Ten has no mouth when calm, as before.
+        _ if gap > 8.0 => {}
+        _ => bar(mouth, Vec2::new(10.0, 3.0), 0.0, INK),
+    }
+}
+
+const CHEEK: Color = Color::srgba(1.0, 0.45, 0.55, 0.7);
 
 /// Rocket Ten: ten white blocks with red borders in a 2×5 body, a nose cone,
 /// fins, and any extra blocks strapped on as boosters.
@@ -346,17 +415,14 @@ fn build_rocket(c: &mut ChildSpawnerCommands, k: VisualKey) {
         )],
     ));
     // Face and number.
-    for side in [-1.0, 1.0] {
-        let eye = Vec2::new(size.x / 2.0 + side * 9.0, size.y - TILE * 0.6);
-        c.spawn((
-            Sprite::from_color(WHITE, Vec2::new(10.0, 12.0)),
-            Transform::from_translation(eye.extend(0.1)),
-        ));
-        c.spawn((
-            Sprite::from_color(INK, Vec2::new(5.0, 6.0)),
-            Transform::from_translation((eye + Vec2::new(0.0, 1.0)).extend(0.11)),
-        ));
-    }
+    face(
+        c,
+        Vec2::new(size.x / 2.0, size.y - TILE * 0.6),
+        9.0,
+        size.y - TILE * 0.95,
+        0.0,
+        Some(k.mood),
+    );
     c.spawn((
         Text2d::new(k.value.to_string()),
         TextFont::from_font_size(20.0),
