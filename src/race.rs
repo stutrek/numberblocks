@@ -175,12 +175,6 @@ fn spawn_finish_line(commands: &mut Commands, x: f32, bottom: f32, top: f32) {
                     ));
                 }
             }
-            c.spawn((
-                Text2d::new("FINISH"),
-                TextFont::from_font_size(30.0),
-                TextColor(INK),
-                Transform::from_xyz(0.0, top - bottom + 22.0, 0.1),
-            ));
         });
 }
 
@@ -313,7 +307,12 @@ pub fn run_race(
     if race.ready > 0.0 {
         race.ready -= dt;
         if race.ready <= 0.0 {
-            fx.say(top_center(&body.rect), "Go!");
+            // Off we go: a green burst and a beep, no words.
+            fx.add(Burst::sparkle(
+                body.rect.center(),
+                Color::srgb(0.24, 0.71, 0.29),
+            ));
+            sfx.play(Sound::Beep);
         }
     } else {
         front += race.speed * dt;
@@ -445,16 +444,18 @@ fn finish_race(game: &mut Game, sfx: &mut Sfx, fx: &mut Fx, body: &Body, star: u
     game.close_choosers();
     sfx.play(Sound::Complete);
     fx.add(Burst::confetti(body.rect.center()));
-    fx.say(top_center(&body.rect), format!("You made {value}!"));
 }
 
-/// The big goal sign at the top of an exact race: "Make 12", and a bar that
-/// fills as you grow. The goal is the middle of the bar and its end is
+/// The big goal sign at the top of an exact race: a flag and the goal
+/// number, and a bar that fills as you grow. The goal is the middle of the bar and its end is
 /// double the goal, where you start again.
 #[derive(Component)]
 pub struct GoalSign;
 #[derive(Component)]
 pub struct GoalNumber;
+/// The flag on the goal sign (its picture is set once `Pics` is ready).
+#[derive(Component)]
+pub struct GoalFlag;
 #[derive(Component)]
 pub struct GoalFill;
 
@@ -485,15 +486,29 @@ fn spawn_goal_sign(commands: &mut Commands) {
             BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.85)),
             children![
                 (
-                    Text::new("Make "),
-                    TextFont::from_font_size(34.0),
-                    TextColor(SIGN_INK),
-                    children![(
-                        GoalNumber,
-                        TextSpan::new(""),
-                        TextFont::from_font_size(72.0),
-                        TextColor(SIGN_INK),
-                    )],
+                    Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: px(10),
+                        ..default()
+                    },
+                    children![
+                        (
+                            GoalFlag,
+                            ImageNode::default(),
+                            Node {
+                                width: px(60),
+                                height: px(60),
+                                ..default()
+                            },
+                        ),
+                        (
+                            GoalNumber,
+                            Text::new(""),
+                            TextFont::from_font_size(72.0),
+                            TextColor(SIGN_INK),
+                        ),
+                    ],
                 ),
                 (
                     // The bar: up to the goal is fine, past it is too big.
@@ -550,11 +565,18 @@ fn spawn_goal_sign(commands: &mut Commands) {
 pub fn show_goal_sign(
     races: Query<&Race>,
     leader: Query<&Piece, With<Leader>>,
-    mut number: Query<&mut TextSpan, With<GoalNumber>>,
+    pics: Option<Res<crate::ui::pics::Pics>>,
+    mut flag: Query<&mut ImageNode, With<GoalFlag>>,
+    mut number: Query<&mut Text, With<GoalNumber>>,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<GoalFill>>,
 ) {
     let Ok(race) = races.single() else { return };
     let Some(goal) = race.goal else { return };
+    if let (Ok(mut img), Some(pics)) = (flag.single_mut(), pics)
+        && img.image == Handle::default()
+    {
+        img.image = pics.get(crate::say::Pic::Flag).0;
+    }
     if let Ok(mut n) = number.single_mut() {
         let text = goal.to_string();
         if n.0 != text {

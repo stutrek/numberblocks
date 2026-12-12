@@ -42,7 +42,8 @@ impl DoorRule {
     pub fn label(self) -> String {
         match self {
             DoorRule::Equal(n) => format!("= {n}"),
-            DoorRule::Club(n) => format!("{n}s club"),
+            // Its times table, for children who can't read "club" yet.
+            DoorRule::Club(n) => format!("{n} {} {}...", n * 2, n * 3),
         }
     }
 
@@ -421,7 +422,7 @@ mod tests {
         assert!(!twos.admits(1) && !twos.admits(7));
         assert!(!twos.admits(0));
         assert!(DoorRule::Club(3).admits(9));
-        assert_eq!(twos.label(), "2s club");
+        assert_eq!(twos.label(), "2 4 6...");
         assert!(twos.refusal(7).caption.contains("2, 4, 6, 8, 10"));
         assert_eq!(twos.refusal(7).glyphs.last(), Some(&Glyph::Not));
     }
