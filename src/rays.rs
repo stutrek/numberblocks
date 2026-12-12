@@ -237,7 +237,11 @@ pub fn ride_rays(
                 ("rows", "tall")
             };
             let why = Say::new(
-                vec![ray_glyph(ray.k, ray.vertical()), Glyph::piece(piece.value), Glyph::Not],
+                vec![
+                    ray_glyph(ray.k, ray.vertical()),
+                    Glyph::piece(piece.value),
+                    Glyph::Not,
+                ],
                 format!(
                     "A {k}-ray needs {k} {way}: {v} can't be {k} {part}.",
                     k = ray.k,

@@ -5,10 +5,10 @@ use bevy::prelude::*;
 
 use super::colors::{INK, RED, WHITE, block_style, ray_color};
 use crate::game::Game;
+use crate::game::Phase;
 use crate::physics::TILE;
 use crate::piece::actions::plan_split;
 use crate::piece::shape::Shape;
-use crate::game::Phase;
 use crate::piece::{Body, Intent, Leader, Mood, Piece};
 use crate::rocket::Rocket;
 
@@ -286,8 +286,7 @@ fn face(
     let mut bar = |at: Vec2, size: Vec2, turn: f32, color: Color| {
         c.spawn((
             Sprite::from_color(color, size),
-            Transform::from_translation(at.extend(0.1))
-                .with_rotation(Quat::from_rotation_z(turn)),
+            Transform::from_translation(at.extend(0.1)).with_rotation(Quat::from_rotation_z(turn)),
         ));
     };
     let mouth = Vec2::new(eyes.x, mouth_y);
@@ -494,6 +493,7 @@ pub fn animate_outline(time: Res<Time>, mut glows: Query<&mut Sprite, With<Outli
 
 pub fn sync_piece_transforms(
     time: Res<Time>,
+    game: Res<Game>,
     mut q: Query<(
         &Body,
         &Piece,
@@ -516,7 +516,13 @@ pub fn sync_piece_transforms(
         } else {
             0.0
         };
-        tf.translation = (body.rect.min + Vec2::new(wobble, bob)).extend(10.0);
+        // A level done: everyone dances, hopping one after another.
+        let dance = if game.phase == Phase::Complete && p.riding.is_none() {
+            (t * 7.0 - p.order as f32 * 0.9).sin().max(0.0) * 14.0
+        } else {
+            0.0
+        };
+        tf.translation = (body.rect.min + Vec2::new(wobble, bob + dance)).extend(10.0);
         let blink = p.invulnerable > 0.0 && (t * 12.0).sin() < 0.0;
         *vis = if blink {
             Visibility::Hidden

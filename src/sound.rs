@@ -29,6 +29,14 @@ pub enum Sound {
     Plate,
     /// A Terrible Two (or Octonaughty) being cheeky.
     Giggle,
+    /// A crowd going "yay!" for a finished level.
+    Cheer,
+    /// A firework bursting.
+    Pop,
+    /// A checkpoint flag going up.
+    Chime,
+    /// A gold star, twinkling.
+    Star,
 }
 
 #[derive(Resource, Default)]
@@ -58,6 +66,10 @@ pub struct SoundBank {
     complete: Handle<AudioSource>,
     plate: Handle<AudioSource>,
     giggle: Handle<AudioSource>,
+    cheer: Handle<AudioSource>,
+    pop: Handle<AudioSource>,
+    chime: Handle<AudioSource>,
+    star: Handle<AudioSource>,
 }
 
 /// One note of a C major scale, counting up from middle C.
@@ -203,6 +215,26 @@ pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSourc
             tone(Wave::Sine, 0.0, 0.0, 0.03, 0.0),
             tone(Wave::Triangle, 1060.0, 1500.0, 0.1, 0.35),
         ])),
+        // A rush of noise like clapping, under two rising "yay!"s.
+        cheer: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 1.1, 0.16),
+            concat(&[
+                tone(Wave::Triangle, 520.0, 880.0, 0.22, 0.4),
+                tone(Wave::Sine, 0.0, 0.0, 0.05, 0.0),
+                tone(Wave::Triangle, 620.0, 1180.0, 0.4, 0.4),
+            ]),
+        )),
+        pop: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.1, 0.35),
+            tone(Wave::Sine, 900.0, 180.0, 0.16, 0.3),
+        )),
+        chime: add(concat(&[note(14, 0.09), note(16, 0.09), note(18, 0.3)])),
+        star: add(concat(&[
+            note(14, 0.06),
+            note(16, 0.06),
+            note(18, 0.06),
+            note(21, 0.35),
+        ])),
     };
     commands.insert_resource(bank);
 }
@@ -224,6 +256,10 @@ pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<Sound
             Sound::Complete => &bank.complete,
             Sound::Plate => &bank.plate,
             Sound::Giggle => &bank.giggle,
+            Sound::Cheer => &bank.cheer,
+            Sound::Pop => &bank.pop,
+            Sound::Chime => &bank.chime,
+            Sound::Star => &bank.star,
         };
         commands.spawn((
             AudioPlayer(handle.clone()),

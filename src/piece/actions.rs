@@ -90,7 +90,11 @@ pub fn leader_control(
 
     // On a ray your shape is set by the ray.
     if let Some(r) = lead.pieces.get(leader).ok().and_then(|(_, p, ..)| p.riding) {
-        let ray = if r.vertical { Pic::RayUp } else { Pic::RayAcross };
+        let ray = if r.vertical {
+            Pic::RayUp
+        } else {
+            Pic::RayAcross
+        };
         for (a, pic) in [
             (Action::Reshape, Pic::Shape),
             (Action::Split, Pic::Split),

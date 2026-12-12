@@ -320,8 +320,15 @@ pub fn visit_planets(
             piece.feel(crate::piece::Mood::Happy, 1.5);
             sfx.play(Sound::Planet);
             fx.add(Burst::confetti(planet.center));
+            fx.add(Burst::firework(
+                planet.center,
+                ray_color(planet.number % 10),
+            ));
             game.toast(Say::new(
-                vec![Glyph::tagged(Pic::Planet, planet.number), Glyph::icon(Pic::Star)],
+                vec![
+                    Glyph::tagged(Pic::Planet, planet.number),
+                    Glyph::icon(Pic::Star),
+                ],
                 format!("You visited planet {}!", planet.number),
             ));
             for c in children.iter() {

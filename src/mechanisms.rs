@@ -437,11 +437,15 @@ pub fn show_doors(
     }
 }
 
+/// Touching a checkpoint flag saves your place there. It turns green with a
+/// chime and a sparkle, and whoever touched it smiles.
 pub fn checkpoints(
     mut game: ResMut<Game>,
+    mut sfx: ResMut<crate::sound::Sfx>,
+    mut fx: ResMut<crate::fx::Fx>,
     mut flags: Query<(&mut CheckpointFlag, &Children)>,
     mut cloth: Query<&mut Sprite, With<FlagCloth>>,
-    pieces: Query<(&Piece, &Body)>,
+    mut pieces: Query<(&mut Piece, &Body)>,
 ) {
     let total: u32 = pieces.iter().map(|(p, _)| p.value).sum();
     let mut activated = None;
@@ -458,6 +462,18 @@ pub fn checkpoints(
                 anchor: bottom_center(&flag.rect),
                 value: total.max(1),
             };
+            sfx.play(crate::sound::Sound::Chime);
+            let top = Vec2::new(flag.rect.center().x, flag.rect.max.y);
+            fx.add(crate::fx::Burst::sparkle(
+                top,
+                Color::srgb(0.24, 0.71, 0.29),
+            ));
+            fx.add(crate::fx::Burst::sparkle(top, Color::srgb(1.0, 0.8, 0.1)));
+            for (mut p, b) in &mut pieces {
+                if b.rect.overlaps(&flag.rect) {
+                    p.feel(crate::piece::Mood::Happy, 1.0);
+                }
+            }
         }
         for c in children.iter() {
             if let Ok(mut s) = cloth.get_mut(c) {

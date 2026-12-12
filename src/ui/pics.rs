@@ -125,7 +125,9 @@ fn paint(p: Pic) -> Canvas {
                 }
             }
             // The next step: an outline waiting for its number.
-            cv.fill(INK, |q| rbox(q, v(51.0, 36.0), v(11.0, 27.0), 2.0).abs() - 1.5);
+            cv.fill(INK, |q| {
+                rbox(q, v(51.0, 36.0), v(11.0, 27.0), 2.0).abs() - 1.5
+            });
         }
         Pic::RayUp | Pic::RayAcross => {
             // White strands, tinted to the ray's colour when shown.
@@ -140,7 +142,9 @@ fn paint(p: Pic) -> Canvas {
             }
         }
         Pic::Planet => {
-            cv.fill(Color::srgb(0.85, 0.85, 0.85), |q| circle(q, v(32.0, 32.0), 26.0));
+            cv.fill(Color::srgb(0.85, 0.85, 0.85), |q| {
+                circle(q, v(32.0, 32.0), 26.0)
+            });
             cv.fill(Color::WHITE, |q| circle(q, v(32.0, 32.0), 22.0));
             cv.fill(Color::srgba(0.0, 0.0, 0.0, 0.08), |q| {
                 circle(q, v(24.0, 22.0), 5.0).min(circle(q, v(44.0, 42.0), 4.0))
@@ -151,20 +155,32 @@ fn paint(p: Pic) -> Canvas {
             cv.fill(STONE, |q| rbox(q, v(32.0, 51.0), v(27.0, 5.0), 2.0));
             for y in [12.0, 26.0] {
                 cv.fill(GOLD, |q| {
-                    segment(q, v(18.0, y + 10.0), v(32.0, y), 3.5)
-                        .min(segment(q, v(32.0, y), v(46.0, y + 10.0), 3.5))
+                    segment(q, v(18.0, y + 10.0), v(32.0, y), 3.5).min(segment(
+                        q,
+                        v(32.0, y),
+                        v(46.0, y + 10.0),
+                        3.5,
+                    ))
                 });
             }
         }
         Pic::Rocket => {
-            cv.fill(FLAME, |q| triangle(q, v(25.0, 52.0), v(39.0, 52.0), v(32.0, 64.0)));
+            cv.fill(FLAME, |q| {
+                triangle(q, v(25.0, 52.0), v(39.0, 52.0), v(32.0, 64.0))
+            });
             cv.fill(FIN, |q| {
-                triangle(q, v(18.0, 54.0), v(24.0, 34.0), v(24.0, 54.0))
-                    .min(triangle(q, v(46.0, 54.0), v(40.0, 34.0), v(40.0, 54.0)))
+                triangle(q, v(18.0, 54.0), v(24.0, 34.0), v(24.0, 54.0)).min(triangle(
+                    q,
+                    v(46.0, 54.0),
+                    v(40.0, 34.0),
+                    v(40.0, 54.0),
+                ))
             });
             cv.fill(STONE_DARK, |q| rbox(q, v(32.0, 32.0), v(10.0, 22.0), 9.0));
             cv.fill(Color::WHITE, |q| rbox(q, v(32.0, 32.0), v(8.0, 20.0), 7.5));
-            cv.fill(FIN, |q| triangle(q, v(24.0, 16.0), v(40.0, 16.0), v(32.0, 2.0)));
+            cv.fill(FIN, |q| {
+                triangle(q, v(24.0, 16.0), v(40.0, 16.0), v(32.0, 2.0))
+            });
         }
         Pic::Split => return paint_action(Do::Split),
         Pic::Shape => return paint_action(Do::Reshape),
@@ -217,8 +233,12 @@ fn sparkle(q: Vec2, c: Vec2, r: f32) -> f32 {
 fn paint_then() -> Canvas {
     let mut cv = Canvas::new(48, 40);
     cv.fill(INK, |q| {
-        rbox(q, v(17.0, 20.0), v(13.0, 6.0), 2.0)
-            .min(triangle(q, v(46.0, 20.0), v(26.0, 4.0), v(26.0, 36.0)))
+        rbox(q, v(17.0, 20.0), v(13.0, 6.0), 2.0).min(triangle(
+            q,
+            v(46.0, 20.0),
+            v(26.0, 4.0),
+            v(26.0, 36.0),
+        ))
     });
     cv
 }
@@ -282,11 +302,7 @@ pub fn spawn_say(c: &mut ChildSpawnerCommands, say: &Say, pics: &Pics, size: f32
 
 fn spawn_glyph(c: &mut ChildSpawnerCommands, g: &Glyph, pics: &Pics, size: f32) {
     let text = |c: &mut ChildSpawnerCommands, s: String, h: f32| {
-        c.spawn((
-            Text::new(s),
-            TextFont::from_font_size(h),
-            TextColor(INK),
-        ));
+        c.spawn((Text::new(s), TextFont::from_font_size(h), TextColor(INK)));
     };
     match *g {
         Glyph::Piece { value, cols, rows } => {

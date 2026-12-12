@@ -124,7 +124,8 @@ pub fn update_hud(
     };
     let picking = game.split_select.is_some() || game.shape_select.is_some();
     let msg = match (game.phase, picking) {
-        (Phase::Complete, _) => complete_say(&game, game.is_last_level(&levels)),
+        // The party has its own panel (see `ui::party`).
+        (Phase::Complete, _) => Say::default(),
         // The split and shape choosers show themselves (see `ui::split`
         // and `ui::shape_chooser`).
         (_, true) => Say::default(),
@@ -171,45 +172,6 @@ pub fn update_hud(
             text.0 = new;
         }
     }
-}
-
-/// What the banner says when the level is done: the flag, then how it
-/// went (a race's number and star, or the hidden blocks found).
-fn complete_say(game: &Game, last: bool) -> Say {
-    let mut glyphs = vec![Glyph::icon(Pic::Flag)];
-    let found = if let Some(r) = game.race {
-        glyphs.push(Glyph::piece(r.made));
-        if game.all_found() {
-            glyphs.push(Glyph::icon(Pic::Star));
-        }
-        match (r.star, r.made) {
-            (0, n) => format!("You made {n}!"),
-            (_, n) if game.all_found() => format!("You made {n}! Gold star!"),
-            (star, n) => format!("You made {n}. Make {star} for a gold star!"),
-        }
-    } else if game.hidden == 0 {
-        glyphs.push(Glyph::icon(Pic::Star));
-        String::new()
-    } else {
-        glyphs.extend([
-            Glyph::icon(Pic::Collect),
-            Glyph::Num(game.found),
-            Glyph::Op('/'),
-            Glyph::Num(game.hidden),
-        ]);
-        if game.all_found() {
-            glyphs.push(Glyph::icon(Pic::Star));
-            format!("You found all {} blocks!", game.hidden)
-        } else {
-            format!("You found {} of {} blocks.", game.found, game.hidden)
-        }
-    };
-    let head = if last {
-        "You finished every level!"
-    } else {
-        "Level complete!"
-    };
-    Say::new(glyphs, format!("{head} {found}").trim_end().to_string())
 }
 
 /// On the level-complete screen, Jump moves on.

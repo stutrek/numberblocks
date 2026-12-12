@@ -28,6 +28,8 @@ pub(crate) enum Do {
     Drop,
     Confirm,
     Cancel,
+    /// On to the next level: a green arrow.
+    Next,
 }
 
 #[derive(Resource)]
@@ -83,7 +85,7 @@ impl ControlIcons {
         let d = match (a, mode) {
             (Action::Left, _) => return (self.arrow.clone(), false),
             (Action::Right, _) => return (self.arrow.clone(), true),
-            (Action::Jump | Action::Split | Action::Menu, Complete) => Do::Confirm,
+            (Action::Jump | Action::Split | Action::Menu, Complete) => Do::Next,
             (Action::Jump | Action::Split, Choosing) => Do::Confirm,
             (Action::Menu | Action::Switch | Action::Sleep, Choosing) => Do::Cancel,
             (Action::Jump, Rocket) => Do::Thrust,
@@ -118,6 +120,7 @@ pub fn paint_control_icons(mut commands: Commands, mut images: ResMut<Assets<Ima
         Do::Drop,
         Do::Confirm,
         Do::Cancel,
+        Do::Next,
     ];
     let actions = all.iter().map(|&d| (d, add(paint_action(d)))).collect();
     let icons = ControlIcons {
@@ -399,6 +402,17 @@ pub(crate) fn paint_action(d: Do) -> Canvas {
                 ))
             });
         }
+        Do::Next => {
+            cv.fill(OK, |p| circle(p, v(32.0, 32.0), 30.0));
+            cv.fill(Color::WHITE, |p| {
+                rbox(p, v(25.0, 32.0), v(12.0, 6.0), 2.0).min(triangle(
+                    p,
+                    v(52.0, 32.0),
+                    v(34.0, 15.0),
+                    v(34.0, 49.0),
+                ))
+            });
+        }
         Do::Cancel => {
             cv.fill(NO, |p| {
                 segment(p, v(14.0, 14.0), v(50.0, 50.0), 4.5).min(segment(
@@ -519,6 +533,7 @@ mod tests {
             Do::Sleep,
             Do::Rays,
             Do::Confirm,
+            Do::Next,
         ] {
             let cv = paint_action(d);
             assert!(cv.px.iter().any(|p| p[3] > 0.9), "{d:?} is blank");

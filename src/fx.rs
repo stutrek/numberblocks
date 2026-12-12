@@ -1,5 +1,5 @@
 //! Little particle bursts: sparkles when collecting, puffs when hurt,
-//! smoke at blast-off, confetti when a level is done.
+//! smoke at blast-off, confetti and fireworks when a level is done.
 
 use bevy::prelude::*;
 
@@ -24,6 +24,8 @@ pub struct Burst {
     pub drift: Vec2,
     pub life: f32,
     pub size: f32,
+    /// Every particle at full speed, so the burst opens as a ring.
+    pub ring: bool,
 }
 
 impl Burst {
@@ -36,6 +38,7 @@ impl Burst {
             drift: Vec2::ZERO,
             life: 0.5,
             size: 7.0,
+            ring: false,
         }
     }
 
@@ -48,6 +51,7 @@ impl Burst {
             drift: Vec2::new(0.0, 60.0),
             life: 0.45,
             size: 9.0,
+            ring: false,
         }
     }
 
@@ -60,6 +64,7 @@ impl Burst {
             drift: Vec2::new(0.0, -120.0),
             life: 1.0,
             size: 14.0,
+            ring: false,
         }
     }
 
@@ -72,6 +77,35 @@ impl Burst {
             drift: Vec2::new(0.0, 100.0),
             life: 1.2,
             size: 8.0,
+            ring: false,
+        }
+    }
+
+    /// Confetti shot out of a cannon, towards `dir`.
+    pub fn cannon(pos: Vec2, dir: Vec2) -> Self {
+        Self {
+            pos,
+            color: Color::WHITE,
+            count: 60,
+            speed: 260.0,
+            drift: dir * 560.0,
+            life: 2.0,
+            size: 10.0,
+            ring: false,
+        }
+    }
+
+    /// A firework bursting: a ring of sparks.
+    pub fn firework(pos: Vec2, color: Color) -> Self {
+        Self {
+            pos,
+            color,
+            count: 36,
+            speed: 420.0,
+            drift: Vec2::ZERO,
+            life: 1.1,
+            size: 8.0,
+            ring: true,
         }
     }
 }
@@ -174,7 +208,11 @@ pub fn spawn_bursts(mut commands: Commands, mut fx: ResMut<Fx>, mut rng: Local<X
         let confetti = b.color == Color::WHITE && b.count >= 40;
         for i in 0..b.count {
             let angle = rand() * std::f32::consts::TAU;
-            let speed = b.speed * (0.4 + 0.6 * rand());
+            let speed = if b.ring {
+                b.speed * (0.92 + 0.08 * rand())
+            } else {
+                b.speed * (0.4 + 0.6 * rand())
+            };
             let vel = Vec2::from_angle(angle) * speed + b.drift;
             let color = if confetti {
                 CONFETTI[(i as usize) % CONFETTI.len()]

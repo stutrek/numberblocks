@@ -202,7 +202,12 @@ pub fn collect_pickups(
             piece.shape = s;
             body.rect = rect;
             if pickup.placed {
+                // A hidden block found: a twinkle of gold as well.
                 game.found += pickup.value;
+                fx.add(crate::fx::Burst::sparkle(
+                    prect.center(),
+                    Color::srgb(1.0, 0.8, 0.1),
+                ));
             }
             piece.feel(crate::piece::Mood::Happy, 0.8);
             sfx.play(crate::sound::Sound::Collect(new_value));

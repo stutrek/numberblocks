@@ -74,6 +74,11 @@ use badges::{gamepad_badge, keyboard_badge};
 pub use layout::*;
 use ring::{RING_STEPS, RayRing, paint_ring};
 
+/// Something on screen that presses `0` when touched or clicked: every
+/// toolbar button, and the big Next arrow when a level is done.
+#[derive(Component)]
+pub struct Tap(pub Action);
+
 /// A button on the toolbar.
 #[derive(Component)]
 pub struct ToolButton {
@@ -95,7 +100,7 @@ pub type ButtonLayout<'w, 's> = Query<
     'w,
     's,
     (
-        &'static ToolButton,
+        &'static Tap,
         &'static Node,
         &'static ComputedNode,
         &'static UiGlobalTransform,
@@ -115,7 +120,7 @@ pub fn hit(buttons: &ButtonLayout, p: Vec2) -> Option<Action> {
         let centre = tf.translation * scale;
         let half = computed.size() * scale / 2.0 + SLACK;
         let d = (p - centre).abs();
-        (d.x <= half.x && d.y <= half.y).then_some(b.action)
+        (d.x <= half.x && d.y <= half.y).then_some(b.0)
     })
 }
 
@@ -297,6 +302,7 @@ fn spawn_button(commands: &mut Commands, action: Action, size: f32) -> Entity {
                 badge,
                 badge_shown: None,
             },
+            Tap(action),
             Node {
                 width: px(size),
                 height: px(size),

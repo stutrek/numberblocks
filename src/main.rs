@@ -24,8 +24,8 @@ mod progress;
 mod race;
 mod rays;
 mod render;
-mod say;
 mod rocket;
+mod say;
 mod sound;
 mod stairs;
 mod ui;
@@ -87,6 +87,7 @@ fn main() {
         .insert_resource(script)
         .insert_resource(menu)
         .init_resource::<ui::menu::MenuPage>()
+        .init_resource::<ui::party::Party>()
         .add_systems(
             Startup,
             (
@@ -101,6 +102,8 @@ fn main() {
                     .chain(),
                 ui::controls::paint_control_icons,
                 ui::pics::paint_pics,
+                ui::party::paint_party,
+                ui::party::spawn_party,
                 ui::menu::spawn_menu,
                 ui::split::spawn_split_modal,
                 ui::shape_chooser::spawn_shape_modal,
@@ -135,6 +138,8 @@ fn main() {
             (
                 render::rebuild_piece_visuals,
                 naughty::draw_naughty,
+                ui::party::run_party,
+                ui::party::animate_party,
                 fx::spawn_bursts,
                 fx::update_particles,
             )
