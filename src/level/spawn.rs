@@ -135,6 +135,7 @@ pub fn load_pending_level(
                 let rule = crate::numbers::DoorRule::parse(
                     &e.string("Rule"),
                     e.int("Number", 2).max(1) as u32,
+                    e.int("Cols", 0).max(0) as u32,
                 );
                 crate::mechanisms::NumberDoor::spawn(&mut commands, rect, rule);
             }

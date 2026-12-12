@@ -320,7 +320,7 @@ pub fn move_pieces(
         let Ok((_, mut piece, mut body, mut intent, rocket, leader)) = q.get_mut(e) else {
             continue;
         };
-        let mut extra = game.solids_for(piece.value);
+        let mut extra = game.solids_for(piece.shape);
         extra.extend(rects.iter().filter(|r| r.0 != e).map(|r| Solid {
             rect: r.1,
             one_way: true,

@@ -106,7 +106,7 @@ pub fn follow_leader(
         if far > TELEPORT_DISTANCE
             && piece.lost > STUCK_TIME
             && game
-                .door_between(piece.value, here.x, target.x, here.y)
+                .door_between(piece.shape, here.x, target.x, here.y)
                 .is_none()
             && let Some(rect) = place_near(&game.level.grid, target, piece.shape, &game.gate_solids)
         {
@@ -147,7 +147,7 @@ pub fn follow_leader(
         if intent.dir != 0.0
             && game
                 .door_between(
-                    piece.value,
+                    piece.shape,
                     here.x,
                     here.x + intent.dir * (half + TILE * 0.5),
                     here.y,

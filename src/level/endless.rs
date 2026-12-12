@@ -877,9 +877,11 @@ impl Builder {
                 x + w + 4
             }
             Beat::Door(rule) => {
-                let (number, kind) = match rule {
-                    DoorRule::Equal(k) => (*k, "Equal"),
-                    DoorRule::Club(k) => (*k, "Club"),
+                let (number, kind, cols) = match rule {
+                    DoorRule::Equal(k) => (*k, "Equal", 0),
+                    DoorRule::Club(k) => (*k, "Club", 0),
+                    DoorRule::Array { cols, rows } => (cols * rows, "Array", *cols),
+                    DoorRule::Square => (0, "Square", 0),
                 };
                 self.ent(
                     "NumberDoor",
@@ -887,7 +889,15 @@ impl Builder {
                     f,
                     1,
                     self.height - f,
-                    &[("Number", json!(number)), ("Rule", json!(kind))],
+                    &if cols > 0 {
+                        vec![
+                            ("Number", json!(number)),
+                            ("Rule", json!(kind)),
+                            ("Cols", json!(cols)),
+                        ]
+                    } else {
+                        vec![("Number", json!(number)), ("Rule", json!(kind))]
+                    },
                 );
                 x + lead + 3
             }
@@ -1582,7 +1592,10 @@ mod tests {
             for (beat, after) in &p.beats {
                 // Doors only take what you have, or less after a split.
                 if let Beat::Door(rule) = beat {
-                    assert!(rule.admits(*after), "Trail {n}: {rule:?} refuses {after}");
+                    assert!(
+                        shapes_for(*after).iter().any(|s| rule.admits(*s)),
+                        "Trail {n}: {rule:?} refuses {after}"
+                    );
                     assert!(*after <= v, "Trail {n}: a door can't make you bigger");
                 }
                 match beat {

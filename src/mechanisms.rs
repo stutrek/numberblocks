@@ -161,6 +161,42 @@ impl NumberDoor {
                         Transform::from_xyz(0.0, 0.0, 0.01),
                     )],
                 ));
+                // An array door shows the rectangle it wants above its sign,
+                // in that number's colours; the Square Club shows a 3 x 3.
+                let grid = match rule {
+                    DoorRule::Array { cols, rows } => Some((cols, rows)),
+                    DoorRule::Square => Some((3, 3)),
+                    _ => None,
+                };
+                if let Some((cols, rows)) = grid {
+                    let cell = (40.0 / cols.max(rows) as f32).min(9.0);
+                    let card = Vec2::new(cols as f32, rows as f32) * cell + 8.0;
+                    let card_y = sign_y + plaque.y / 2.0 + card.y / 2.0 + 4.0;
+                    c.spawn((
+                        Sprite::from_color(Color::WHITE, card),
+                        Transform::from_xyz(0.0, card_y, 0.02),
+                    ))
+                    .with_children(|g| {
+                        for r in 0..rows {
+                            for col in 0..cols {
+                                let (fill, edge) =
+                                    crate::render::block_style(cols * rows, r * cols + col);
+                                let at = Vec2::new(
+                                    (col as f32 - (cols as f32 - 1.0) / 2.0) * cell,
+                                    (r as f32 - (rows as f32 - 1.0) / 2.0) * cell,
+                                );
+                                g.spawn((
+                                    Sprite::from_color(edge, Vec2::splat(cell - 1.0)),
+                                    Transform::from_translation(at.extend(0.01)),
+                                    children![(
+                                        Sprite::from_color(fill, Vec2::splat(cell - 3.0)),
+                                        Transform::from_xyz(0.0, 0.0, 0.01),
+                                    )],
+                                ));
+                            }
+                        }
+                    });
+                }
             });
     }
 }
@@ -413,10 +449,10 @@ pub fn door_refusals(
         body.rect.min.x
     };
     let probe = front + intent.dir * 4.0;
-    let Some(rule) = game.door_between(piece.value, front, probe, body.rect.min.y) else {
+    let Some(rule) = game.door_between(piece.shape, front, probe, body.rect.min.y) else {
         return;
     };
-    let why = rule.refusal(piece.value);
+    let why = rule.refusal(piece.shape);
     game.refuse_once(&mut sfx, &mut piece, why);
 }
 
@@ -426,9 +462,9 @@ pub fn show_doors(
     doors: Query<(&NumberDoor, &Children)>,
     mut panels: Query<&mut Sprite, With<DoorPanel>>,
 ) {
-    let value = leader.single().map(|p| p.value).ok();
+    let shape = leader.single().map(|p| p.shape).ok();
     for (door, children) in &doors {
-        let open = value.is_some_and(|v| door.rule.admits(v));
+        let open = shape.is_some_and(|s| door.rule.admits(s));
         for c in children.iter() {
             if let Ok(mut s) = panels.get_mut(c) {
                 s.color.set_alpha(if open { 0.3 } else { 0.8 });

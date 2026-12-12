@@ -230,16 +230,16 @@ impl Game {
         }
     }
 
-    /// The solids in the way of a moving piece worth `value`: everything in
+    /// The solids in the way of a moving piece of this shape: everything in
     /// `gate_solids` except number doors that let it through.
-    pub fn solids_for(&self, value: u32) -> Vec<Solid> {
+    pub fn solids_for(&self, shape: Shape) -> Vec<Solid> {
         self.gate_solids
             .iter()
             .filter(|s| {
                 !self
                     .doors
                     .iter()
-                    .any(|(r, rule)| *r == s.rect && rule.admits(value))
+                    .any(|(r, rule)| *r == s.rect && rule.admits(shape))
             })
             .copied()
             .collect()
@@ -247,12 +247,12 @@ impl Game {
 
     /// A number door that won't let `value` through, lying across the way
     /// between two x positions at height `y`.
-    pub fn door_between(&self, value: u32, x0: f32, x1: f32, y: f32) -> Option<DoorRule> {
+    pub fn door_between(&self, shape: Shape, x0: f32, x1: f32, y: f32) -> Option<DoorRule> {
         let (lo, hi) = (x0.min(x1), x0.max(x1));
         self.doors
             .iter()
             .find(|(r, rule)| {
-                !rule.admits(value)
+                !rule.admits(shape)
                     && r.max.x > lo
                     && r.min.x < hi
                     && y >= r.min.y - crate::physics::TILE

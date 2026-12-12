@@ -28,9 +28,11 @@ Project schema the game reads (keep these names if you edit in LDtk):
     LaunchPad  stand on it as 10 and jump to count down and blast off
     Planet     resizable (a circle); Number:Int, visit by arriving as exactly that number
     Asteroid   resizable (a circle); DX, DY:Float (tiles to drift), Speed:Float (tiles/s)
-    NumberDoor resizable; Number:Int, Rule:String (Equal: only exactly Number gets
-               through; Club: any multiple of Number, "the 2s club"). Solid to the rest,
-               so make it reach the ceiling.
+    NumberDoor resizable; Number:Int, Rule:String, Cols:Int (Equal: only exactly
+               Number gets through; Club: any multiple of Number, "the 2s club";
+               Array: only Number shaped Cols wide, so Number 12 Cols 3 is 3 x 4;
+               Square: any number shaped as a square). Solid to the rest, so make
+               it reach the ceiling.
     Stairs     resizable; where a staircase level's steps go. Step 1 is at its
                bottom-left and they climb to the right; its width is the number of
                steps. Walk into the next step as exactly its number to become it.
@@ -734,7 +736,8 @@ def build():
         entity_def("Asteroid", "#80766E", w=2, h=2, resizable=True,
                    fields=[("DX", "Float", 0.0), ("DY", "Float", 0.0), ("Speed", "Float", 2.0)]),
         entity_def("NumberDoor", "#F7931E", h=4, resizable=True,
-                   fields=[("Number", "Int", 2), ("Rule", "String", "Equal")]),
+                   fields=[("Number", "Int", 2), ("Rule", "String", "Equal"),
+                           ("Cols", "Int", 0)]),
         entity_def("Race", "#D94C59", w=20, h=6, resizable=True,
                    fields=[("Mode", "String", "High"), ("Speed", "Float", 5.0),
                            ("Star", "Int", 0), ("Seed", "Int", 0),

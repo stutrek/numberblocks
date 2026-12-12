@@ -3,6 +3,7 @@
 //!
 //! Text uses plain ASCII ("x", "-") because the built-in font has nothing else.
 
+use crate::piece::shape::Shape;
 use crate::say::{Glyph, Pic, Say, wants};
 use crate::util::XorShift;
 
@@ -13,28 +14,52 @@ pub enum DoorRule {
     Equal(u32),
     /// Any multiple of this number: "the 2s club" is 2, 4, 6, 8...
     Club(u32),
+    /// Exactly this rectangle: 12 as 3 x 4, not 2 x 6.
+    Array { cols: u32, rows: u32 },
+    /// The Square Club: any number shaped as a square (4 as 2 x 2).
+    Square,
+}
+
+/// The side of the square `n` makes, if it makes one: 16 is 4 x 4.
+pub fn square_root(n: u32) -> Option<u32> {
+    let r = (n as f64).sqrt().round() as u32;
+    (r * r == n).then_some(r)
 }
 
 impl DoorRule {
-    /// Read a door's `Rule` and `Number` fields from the level file.
-    pub fn parse(rule: &str, n: u32) -> Self {
+    /// Read a door's `Rule`, `Number` and `Cols` fields from the level file.
+    /// An array door is `Number` blocks, `Cols` wide.
+    pub fn parse(rule: &str, n: u32, cols: u32) -> Self {
         let n = n.max(1);
         match rule.to_ascii_lowercase().as_str() {
             "club" => DoorRule::Club(n),
+            "square" => DoorRule::Square,
+            "array" if cols > 0 && n.is_multiple_of(cols) => DoorRule::Array {
+                cols,
+                rows: n / cols,
+            },
             _ => DoorRule::Equal(n),
         }
     }
 
+    /// The number on the door, which sets its colour (0 for the Square
+    /// Club, which is for many numbers).
     pub fn number(self) -> u32 {
         match self {
             DoorRule::Equal(n) | DoorRule::Club(n) => n,
+            DoorRule::Array { cols, rows } => cols * rows,
+            DoorRule::Square => 0,
         }
     }
 
-    pub fn admits(self, value: u32) -> bool {
+    /// Whether a piece of this shape may come in.
+    pub fn admits(self, shape: Shape) -> bool {
+        let value = shape.value();
         match self {
             DoorRule::Equal(n) => value == n,
             DoorRule::Club(n) => value > 0 && value.is_multiple_of(n),
+            DoorRule::Array { cols, rows } => shape == Shape::new(cols, rows),
+            DoorRule::Square => value > 0 && shape.cols == shape.rows,
         }
     }
 
@@ -44,12 +69,67 @@ impl DoorRule {
             DoorRule::Equal(n) => format!("= {n}"),
             // Its times table, for children who can't read "club" yet.
             DoorRule::Club(n) => format!("{n} {} {}...", n * 2, n * 3),
+            DoorRule::Array { cols, rows } => format!("{cols} x {rows}"),
+            DoorRule::Square => "4 9 16...".into(),
         }
     }
 
-    /// Why a piece worth `value` can't come in, for a young child.
-    pub fn refusal(self, value: u32) -> Say {
+    /// Why a piece of this shape can't come in, for a young child.
+    pub fn refusal(self, shape: Shape) -> Say {
+        let value = shape.value();
+        let me = Glyph::shaped(value, shape.cols, shape.rows);
         match self {
+            DoorRule::Array { cols, rows } if value == cols * rows => Say::new(
+                vec![
+                    Glyph::shaped(value, cols, rows),
+                    me,
+                    Glyph::Not,
+                    Glyph::Then,
+                    Glyph::icon(Pic::Shape),
+                ],
+                format!("This door wants {value} as {cols} x {rows}. Try SHAPE!"),
+            ),
+            DoorRule::Array { cols, rows } => {
+                let n = cols * rows;
+                wants(
+                    Glyph::shaped(n, cols, rows),
+                    n,
+                    value,
+                    if value > n {
+                        format!(
+                            "This door is for {n}, as {cols} x {rows}. You are {value}: that's {} too many!",
+                            value - n
+                        )
+                    } else {
+                        format!(
+                            "This door is for {n}, as {cols} x {rows}. You are {value}: you need {} more!",
+                            n - value
+                        )
+                    },
+                )
+            }
+            DoorRule::Square => match square_root(value) {
+                Some(r) => Say::new(
+                    vec![
+                        me,
+                        Glyph::Not,
+                        Glyph::Then,
+                        Glyph::icon(Pic::Shape),
+                        Glyph::shaped(value, r, r),
+                    ],
+                    format!("{value} can make a square! Try SHAPE: {r} x {r}."),
+                ),
+                None => Say::new(
+                    vec![
+                        Glyph::shaped(4, 2, 2),
+                        Glyph::shaped(9, 3, 3),
+                        Glyph::shaped(16, 4, 4),
+                        me,
+                        Glyph::Not,
+                    ],
+                    format!("Only squares get in: 1, 4, 9, 16, 25... You are {value}!"),
+                ),
+            },
             DoorRule::Equal(n) if value > n => wants(
                 Glyph::tagged(Pic::Door, n),
                 n,
@@ -445,29 +525,67 @@ mod tests {
     #[test]
     fn equal_doors_take_one_number() {
         let d = DoorRule::Equal(7);
-        assert!(d.admits(7));
-        assert!(!d.admits(6) && !d.admits(8) && !d.admits(14));
-        assert!(d.refusal(9).caption.contains("2 too many"));
-        assert!(d.refusal(4).caption.contains("3 more"));
+        assert!(d.admits(tall(7)));
+        assert!(!d.admits(tall(6)) && !d.admits(tall(8)) && !d.admits(tall(14)));
+        assert!(d.refusal(tall(9)).caption.contains("2 too many"));
+        assert!(d.refusal(tall(4)).caption.contains("3 more"));
+    }
+
+    fn tall(n: u32) -> Shape {
+        Shape::new(1, n)
+    }
+
+    #[test]
+    fn array_doors_want_one_rectangle() {
+        let d = DoorRule::Array { cols: 3, rows: 4 };
+        assert!(d.admits(Shape::new(3, 4)));
+        assert!(!d.admits(Shape::new(4, 3)) && !d.admits(Shape::new(2, 6)));
+        assert!(!d.admits(Shape::new(3, 5)));
+        assert_eq!(d.label(), "3 x 4");
+        assert_eq!(d.number(), 12);
+        let wrong_shape = d.refusal(Shape::new(2, 6));
+        assert!(wrong_shape.caption.contains("12 as 3 x 4"), "{}", wrong_shape.caption);
+        assert_eq!(wrong_shape.glyphs.last(), Some(&Glyph::icon(Pic::Shape)));
+        assert!(d.refusal(Shape::new(2, 7)).caption.contains("2 too many"));
+        assert!(d.refusal(Shape::new(2, 5)).caption.contains("2 more"));
+    }
+
+    #[test]
+    fn square_club_wants_squares() {
+        let d = DoorRule::Square;
+        assert!(d.admits(Shape::new(1, 1)) && d.admits(Shape::new(4, 4)));
+        assert!(!d.admits(Shape::new(2, 8)) && !d.admits(Shape::new(3, 4)));
+        assert!(d.refusal(Shape::new(2, 8)).caption.contains("Try SHAPE: 4 x 4"));
+        assert!(d.refusal(Shape::new(3, 4)).caption.contains("Only squares"));
+        assert_eq!(square_root(25), Some(5));
+        assert_eq!(square_root(24), None);
+        assert_eq!(square_root(1), Some(1));
     }
 
     #[test]
     fn clubs_take_multiples() {
         let twos = DoorRule::Club(2);
-        assert!(twos.admits(2) && twos.admits(6) && twos.admits(12));
-        assert!(!twos.admits(1) && !twos.admits(7));
-        assert!(!twos.admits(0));
-        assert!(DoorRule::Club(3).admits(9));
+        assert!(twos.admits(tall(2)) && twos.admits(tall(6)) && twos.admits(Shape::new(3, 4)));
+        assert!(!twos.admits(tall(1)) && !twos.admits(tall(7)));
+        assert!(!twos.admits(tall(0)));
+        assert!(DoorRule::Club(3).admits(tall(9)));
         assert_eq!(twos.label(), "2 4 6...");
-        assert!(twos.refusal(7).caption.contains("2, 4, 6, 8, 10"));
-        assert_eq!(twos.refusal(7).glyphs.last(), Some(&Glyph::Not));
+        assert!(twos.refusal(tall(7)).caption.contains("2, 4, 6, 8, 10"));
+        assert_eq!(twos.refusal(tall(7)).glyphs.last(), Some(&Glyph::Not));
     }
 
     #[test]
     fn parsing_door_fields() {
-        assert_eq!(DoorRule::parse("Club", 3), DoorRule::Club(3));
-        assert_eq!(DoorRule::parse("Equal", 5), DoorRule::Equal(5));
-        assert_eq!(DoorRule::parse("", 0), DoorRule::Equal(1));
+        assert_eq!(DoorRule::parse("Club", 3, 0), DoorRule::Club(3));
+        assert_eq!(DoorRule::parse("Equal", 5, 0), DoorRule::Equal(5));
+        assert_eq!(DoorRule::parse("", 0, 0), DoorRule::Equal(1));
+        assert_eq!(DoorRule::parse("Square", 0, 0), DoorRule::Square);
+        assert_eq!(
+            DoorRule::parse("Array", 12, 3),
+            DoorRule::Array { cols: 3, rows: 4 }
+        );
+        // An array that can't be made is an = door.
+        assert_eq!(DoorRule::parse("Array", 12, 5), DoorRule::Equal(12));
     }
 
     #[test]
