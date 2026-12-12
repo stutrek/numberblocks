@@ -121,7 +121,6 @@ fn main() {
                 ui::menu::show_progress,
                 ui::menu::show_menu_page,
                 level::spawn::dev_keys,
-                ui::hud::complete_screen,
                 level::spawn::load_pending_level,
             )
                 .chain(),
@@ -172,6 +171,9 @@ fn main() {
                     stairs::build_stairs,
                     mechanisms::fall_out,
                     mechanisms::ensure_leader,
+                    // Must run before `clear_presses`: a press is latched in
+                    // PreUpdate and the fixed tick clears it before Update.
+                    ui::hud::complete_screen,
                     input::clear_presses,
                 )
                     .chain(),
