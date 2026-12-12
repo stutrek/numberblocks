@@ -7,7 +7,7 @@ use crate::hazards::FireBar;
 use crate::input::{Action, Actions};
 use crate::mechanisms::{CheckpointFlag, ExitFlag, Gate, Plate};
 use crate::physics::TILE;
-use crate::pickups::Pickup;
+use crate::pickups::{Bundle, Pickup};
 use crate::piece::{first_fit, shape, spawn_piece};
 use crate::render::{Art, spawn_tiles};
 
@@ -57,6 +57,7 @@ pub fn load_pending_level(
     game.next_order = 1;
     game.toast = None;
     game.found = 0;
+    game.bundles.clear();
     game.race = None;
     game.hidden = level
         .entities
@@ -88,6 +89,15 @@ pub fn load_pending_level(
             "Block" if e.is_doubler() => {
                 Pickup::spawn_double(&mut commands, rect.min);
             }
+            "Block" if e.int("Bundle", 0) > 0 => Pickup::spawn_bundle(
+                &mut commands,
+                e.value(),
+                Bundle {
+                    id: e.int("Bundle", 0) as u32,
+                    of: e.int("Of", 1).max(1) as u32,
+                },
+                rect.min,
+            ),
             "Block" => {
                 let value = e.value();
                 Pickup::spawn(&mut commands, value, rect.min, None);

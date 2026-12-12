@@ -20,6 +20,16 @@ pub struct Pickup {
     pub placed: bool,
     /// A "x2" pickup: doubles the piece instead of adding `value`.
     pub double: bool,
+    /// One of a row of blocks worth the same, taken one after another to
+    /// skip count: "3, 6, 9", then "3 x 3 = 9".
+    pub bundle: Option<Bundle>,
+}
+
+/// Which row of bundle blocks a block belongs to, and how many are in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bundle {
+    pub id: u32,
+    pub of: u32,
 }
 
 const PICKUP_SIZE: f32 = TILE * 0.8;
@@ -34,18 +44,23 @@ impl Pickup {
     /// Spawn a pickup with its tile's bottom-left at `pos`. With `vel`, it's
     /// a popped block that flies out and falls.
     pub fn spawn(commands: &mut Commands, value: u32, pos: Vec2, vel: Option<Vec2>) {
-        Self::spawn_kind(commands, value, false, vel.is_none(), pos, vel);
+        Self::spawn_kind(commands, value, false, vel.is_none(), pos, vel, None);
+    }
+
+    /// Spawn one block of a bundle: a row of blocks worth `value` each.
+    pub fn spawn_bundle(commands: &mut Commands, value: u32, bundle: Bundle, pos: Vec2) {
+        Self::spawn_kind(commands, value, false, true, pos, None, Some(bundle));
     }
 
     /// Spawn a block that doesn't count toward "found them all" (one that
     /// comes back every round of a staircase level).
     pub fn spawn_uncounted(commands: &mut Commands, value: u32, double: bool, pos: Vec2) {
-        Self::spawn_kind(commands, value, double, false, pos, None);
+        Self::spawn_kind(commands, value, double, false, pos, None, None);
     }
 
     /// Spawn a "x2" pickup placed in the level: it doubles whoever takes it.
     pub fn spawn_double(commands: &mut Commands, pos: Vec2) {
-        Self::spawn_kind(commands, 2, true, false, pos, None);
+        Self::spawn_kind(commands, 2, true, false, pos, None, None);
     }
 
     fn spawn_kind(
@@ -55,13 +70,23 @@ impl Pickup {
         placed: bool,
         pos: Vec2,
         vel: Option<Vec2>,
+        bundle: Option<Bundle>,
     ) {
         let rect = Self::rect_at(pos);
         // A doubler is gold, so it doesn't look like a block of some number.
+        // A bundle block is a white card with its number's blocks on it.
         let (fill, border) = if double {
             (Color::srgb(1.0, 0.84, 0.2), Color::srgb(0.75, 0.5, 0.05))
+        } else if bundle.is_some() {
+            (Color::WHITE, crate::render::darker(crate::render::ray_color(value), 0.8))
         } else {
             block_style(value, 0)
+        };
+        // Its label sits above it, off the blocks.
+        let label_y = if bundle.is_some() {
+            PICKUP_SIZE / 2.0 + 9.0
+        } else {
+            0.0
         };
         let label = if double {
             "x2".to_string()
@@ -76,6 +101,7 @@ impl Pickup {
                 pos: rect.min,
                 placed,
                 double,
+                bundle,
             },
             Transform::from_translation(rect.center().extend(5.0)),
             Visibility::default(),
@@ -89,10 +115,38 @@ impl Pickup {
                     Text2d::new(label),
                     TextFont::from_font_size(14.0),
                     TextColor(INK),
-                    Transform::from_xyz(0.0, 0.0, 0.02),
+                    Transform::from_xyz(0.0, label_y, 0.02),
                 ),
             ],
         ));
+        if bundle.is_some() {
+            // Its blocks as the flattest near-square shape: 6 is 3 x 2.
+            let s = crate::piece::shape::shapes_for(value)
+                .into_iter()
+                .filter(|s| s.cols >= s.rows)
+                .min_by_key(|s| s.cols - s.rows)
+                .unwrap_or(crate::piece::shape::Shape::new(value, 1));
+            let cell = (PICKUP_SIZE - 8.0) / s.cols.max(s.rows) as f32;
+            e.with_children(|c| {
+                for r in 0..s.rows {
+                    for col in 0..s.cols {
+                        let (f, b) = block_style(value, r * s.cols + col);
+                        let at = Vec2::new(
+                            (col as f32 - (s.cols as f32 - 1.0) / 2.0) * cell,
+                            (r as f32 - (s.rows as f32 - 1.0) / 2.0) * cell,
+                        );
+                        c.spawn((
+                            Sprite::from_color(b, Vec2::splat(cell - 0.5)),
+                            Transform::from_translation(at.extend(0.015)),
+                            children![(
+                                Sprite::from_color(f, Vec2::splat(cell - 2.5)),
+                                Transform::from_xyz(0.0, 0.0, 0.001),
+                            )],
+                        ));
+                    }
+                }
+            });
+        }
         if let Some(v) = vel {
             let mut body = Body::new(rect);
             body.vel = v;
@@ -150,6 +204,29 @@ pub fn animate_pickups(time: Res<Time>, mut q: Query<(&Pickup, &mut Transform, H
     }
 }
 
+/// What taking a bundle block says, and the run of them kept up to date: a
+/// skip count while the piece takes them ("3, 6"), and with the last the
+/// times sum and what it adds up to ("3 x 3 = 9, 4 + 9 = 13"). A run starts
+/// again if another piece takes one.
+fn bundle_sum(game: &mut Game, b: Bundle, who: Entity, value: u32, each: u32) -> String {
+    let run = game.bundles.entry(b.id).or_insert((who, 0, value));
+    if run.0 != who {
+        *run = (who, 0, value);
+    }
+    run.1 += 1;
+    let (taken, before) = (run.1, run.2);
+    if taken < b.of {
+        crate::numbers::skip_count(each, taken)
+    } else {
+        let all = each * taken;
+        format!(
+            "{}, {}",
+            crate::numbers::times(taken, each),
+            crate::numbers::plus(before, all)
+        )
+    }
+}
+
 /// A piece touching a pickup grows by its value, if the new shape fits.
 pub fn collect_pickups(
     mut commands: Commands,
@@ -159,7 +236,7 @@ pub fn collect_pickups(
     pickups: Query<(Entity, &Pickup)>,
     // A racer only grows at race gates (`race::run_race`).
     mut pieces: Query<
-        (&mut Piece, &mut Body, Has<crate::rocket::Rocket>),
+        (Entity, &mut Piece, &mut Body, Has<crate::rocket::Rocket>),
         (Without<Pickup>, Without<crate::race::Racer>),
     >,
 ) {
@@ -168,7 +245,7 @@ pub fn collect_pickups(
             continue;
         }
         let prect = Aabb::new(pickup.pos, Vec2::splat(PICKUP_SIZE));
-        for (mut piece, mut body, rocket) in &mut pieces {
+        for (who, mut piece, mut body, rocket) in &mut pieces {
             if !body.rect.overlaps(&prect) {
                 continue;
             }
@@ -194,6 +271,8 @@ pub fn collect_pickups(
             };
             let sum = if pickup.double {
                 crate::numbers::times(piece.value, 2)
+            } else if let Some(b) = pickup.bundle {
+                bundle_sum(&mut game, b, who, piece.value, pickup.value)
             } else {
                 crate::numbers::plus(piece.value, pickup.value)
             };

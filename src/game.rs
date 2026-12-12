@@ -148,6 +148,9 @@ pub struct Game {
     /// Blocks placed in this level, and how many of them were collected.
     pub hidden: u32,
     pub found: u32,
+    /// Runs of bundle blocks: bundle id -> (piece taking them, how many
+    /// it has taken, what it was before the first).
+    pub bundles: std::collections::HashMap<u32, (Entity, u32, u32)>,
     /// How a finished race went.
     pub race: Option<RaceResult>,
 }
@@ -192,6 +195,7 @@ impl Game {
             toast: None,
             hidden: 0,
             found: 0,
+            bundles: Default::default(),
             race: None,
         }
     }

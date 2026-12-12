@@ -233,6 +233,14 @@ pub fn times(cols: u32, rows: u32) -> String {
 }
 
 /// A number split in two: "7 = 4 + 3".
+/// Counting in `k`s up to the `taken`th: "3, 6, 9".
+pub fn skip_count(k: u32, taken: u32) -> String {
+    (1..=taken)
+        .map(|i| (k * i).to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 pub fn split(keep: u32, off: u32) -> String {
     format!("{} = {keep} + {off}", keep + off)
 }
@@ -622,5 +630,7 @@ mod tests {
         assert_eq!(times(2, 3), "2 x 3 = 6");
         assert_eq!(split(4, 3), "7 = 4 + 3");
         assert_eq!(parts(2, 4), "8 = 2 + 2 + 2 + 2");
+        assert_eq!(skip_count(3, 3), "3, 6, 9");
+        assert_eq!(skip_count(5, 1), "5");
     }
 }

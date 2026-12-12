@@ -14,7 +14,9 @@ Project schema the game reads (keep these names if you edit in LDtk):
   Entities layer "Entities":
     Start      Value:Int (starting number)
     Block      Value:Int (pickup worth this many blocks); Op:String ("Double": a x2
-               pickup that doubles whoever takes it; Value is ignored)
+               pickup that doubles whoever takes it; Value is ignored); Bundle:Int,
+               Of:Int (one of a row of Of blocks with the same Bundle id, taken
+               one after another to skip count: "3, 6, 9", then "3 x 3 = 9")
     Checkpoint
     Exit       (2 tiles tall); Number:Int (finish only as exactly this number; 0 = any)
     FireBar    Length:Int (fireballs), Speed:Float (degrees/second, - = anticlockwise)
