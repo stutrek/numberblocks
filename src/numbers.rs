@@ -274,8 +274,14 @@ pub fn race_gates(rng: &mut XorShift, value: u32, goal: Option<u32>) -> [RaceOp;
         Some(goal) if value < goal => {
             let step = rng.range(1, (goal - value).min(3));
             let room = RACE_MAX - value;
-            let bigger = if value > step && value * 2 <= RACE_MAX && rng.range(0, 2) == 0 {
-                RaceOp::Mul(2)
+            // A times gate, when one lands short of double the goal (which
+            // would start you again from 1).
+            let times: Vec<u32> = [2, 3, 5]
+                .into_iter()
+                .filter(|k| value * k <= RACE_MAX && value * k < goal * 2)
+                .collect();
+            let bigger = if value > step && !times.is_empty() && rng.range(0, 1) == 0 {
+                RaceOp::Mul(times[rng.range(0, times.len() as u32 - 1) as usize])
             } else {
                 RaceOp::Add(rng.range(step + 1, step + 4).min(room).max(step + 1))
             };
@@ -305,14 +311,18 @@ pub fn race_gates(rng: &mut XorShift, value: u32, goal: Option<u32>) -> [RaceOp;
 }
 
 /// A random gate that works for `value`: mostly adding, sometimes taking
-/// away, and sometimes times 2 or 3 while that stays in range.
+/// away, and sometimes times 2, 3 or 5 while that stays in range, or times
+/// 10 while you are 5 or less.
 fn any_gate(rng: &mut XorShift, value: u32) -> RaceOp {
     for _ in 0..20 {
-        let op = match rng.range(0, 9) {
+        let op = match rng.range(0, 11) {
             0..=4 => RaceOp::Add(rng.range(1, 9)),
             5..=6 => RaceOp::Sub(rng.range(1, 5)),
             7..=8 => RaceOp::Mul(2),
-            _ => RaceOp::Mul(3),
+            9 => RaceOp::Mul(3),
+            10 => RaceOp::Mul(5),
+            _ if value <= 5 => RaceOp::Mul(10),
+            _ => RaceOp::Mul(2),
         };
         if op.apply(value).is_ok() {
             return op;
@@ -362,6 +372,24 @@ mod tests {
         let big = big.caption;
         assert!(big.starts_with("50 x 3 is too big"), "{big}");
         assert_eq!(RaceOp::Add(50).apply(50).map(|r| r.0), Ok(100));
+        assert_eq!(RaceOp::Mul(10).apply(4).map(|r| r.0), Ok(40));
+        assert!(RaceOp::Mul(5).apply(30).is_err());
+    }
+
+    #[test]
+    fn big_races_sometimes_times_big() {
+        let mut seen = std::collections::HashSet::new();
+        for seed in 1..400 {
+            let mut rng = XorShift::new(seed);
+            for g in race_gates(&mut rng, 3, None) {
+                if let RaceOp::Mul(k) = g {
+                    seen.insert(k);
+                }
+            }
+        }
+        for k in [2, 3, 5, 10] {
+            assert!(seen.contains(&k), "never saw x{k}: {seen:?}");
+        }
     }
 
     #[test]
@@ -382,9 +410,17 @@ mod tests {
                         .any(|&v| v != value && (lo..=hi).contains(&v)),
                     "{value} -> {goal}: {gates:?}"
                 );
-                // Below the goal, both make you bigger, and one makes you bigger still.
+                // Below the goal, both make you bigger, and one makes you
+                // bigger still, but never to double the goal.
                 if value < goal {
                     assert!(results.iter().all(|&v| v > value), "{value}: {gates:?}");
+                    assert!(
+                        gates
+                            .iter()
+                            .zip(&results)
+                            .all(|(g, &v)| !matches!(g, RaceOp::Mul(_)) || v < goal * 2),
+                        "{value}: {gates:?}"
+                    );
                     assert_ne!(results[0], results[1], "{value}: {gates:?}");
                 }
             }
