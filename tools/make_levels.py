@@ -20,6 +20,8 @@ Project schema the game reads (keep these names if you edit in LDtk):
     Checkpoint
     Exit       (2 tiles tall); Number:Int (finish only as exactly this number; 0 = any)
     FireBar    Length:Int (fireballs), Speed:Float (degrees/second, - = anticlockwise)
+    CopyPad    (2 wide, on the ground); Times:Int. Stand on it and copies of you
+               stamp out beside you: 4 on an x3 pad becomes 3 x 4 = 12. Once only.
     Plate      resizable width; Weight:Int, Target:String (gate id), Group:String
                (balance pans: plates sharing a Group press together when they all
                hold the same weight, and Weight is ignored)
@@ -109,7 +111,7 @@ class Level:
         marks = {"Start": "S", "Block": None, "Checkpoint": "C", "Exit": "E",
                  "FireBar": "F", "Plate": "p", "Gate": "g", "Ray": "|",
                  "LaunchPad": "_", "Planet": "O", "Asteroid": "@",
-                 "NumberDoor": "D", "Octonaughty": "8", "Stairs": "s", "Scenery": None,
+                 "NumberDoor": "D", "CopyPad": "X", "Octonaughty": "8", "Stairs": "s", "Scenery": None,
                  "Race": None}
         for kind, x, y, w, h, f in self.ents:
             if kind in ("Scenery", "Race") or f.get("Round", rnd) != rnd:
@@ -720,13 +722,16 @@ def build():
     edefs = {d["identifier"]: d for d in [
         entity_def("Start", "#E8262B", fields=[("Value", "Int", 1)]),
         entity_def("Block", "#FFD21F",
-                   fields=[("Value", "Int", 1), ("Op", "String", ""), ("Round", "Int", 0)]),
+                   fields=[("Value", "Int", 1), ("Op", "String", ""), ("Round", "Int", 0),
+                           ("Bundle", "Int", 0), ("Of", "Int", 0)]),
         entity_def("Stairs", "#E8262B", w=6, h=6, resizable=True),
         entity_def("Scenery", "#7A5230", resizable=True,
                    fields=[("Round", "Int", 1), ("Tile", "String", "Solid")]),
         entity_def("Checkpoint", "#3DB54A"),
         entity_def("Exit", "#FFFFFF", h=2, fields=[("Number", "Int", 0)]),
         entity_def("FireBar", "#FF8C00", fields=[("Length", "Int", 4), ("Speed", "Float", 90.0)]),
+        entity_def("CopyPad", "#FFD633", w=2, resizable=True,
+                   fields=[("Times", "Int", 2)]),
         entity_def("Plate", "#2EB7E8", resizable=True,
                    fields=[("Weight", "Int", 2), ("Target", "String", "A"),
                            ("Group", "String", "")]),

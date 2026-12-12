@@ -141,6 +141,11 @@ pub fn load_pending_level(
                     e.float("Speed", 2.0) as f32,
                 );
             }
+            "CopyPad" => crate::copy_pad::CopyPad::spawn(
+                &mut commands,
+                rect,
+                e.int("Times", 2).clamp(2, 10) as u32,
+            ),
             "NumberDoor" => {
                 let rule = crate::numbers::DoorRule::parse(
                     &e.string("Rule"),

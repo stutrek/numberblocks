@@ -8,6 +8,7 @@
 //! blocks, reshape to fit through gaps, and split into a team.
 
 mod camera;
+mod copy_pad;
 mod dev;
 mod fx;
 mod game;
@@ -170,6 +171,8 @@ fn main() {
                 (
                     pickups::pickup_physics,
                     pickups::collect_pickups,
+                    copy_pad::copy_pads,
+                    copy_pad::run_copying,
                     hazards::spin_fire_bars,
                     rocket::move_asteroids,
                     hazards::hazard_damage,

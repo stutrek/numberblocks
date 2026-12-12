@@ -181,6 +181,7 @@ pub fn paint(level: &LevelData) -> Image {
             }
             "Gate" => tile_box(&mut c, &v, Gate::COLOR, x, y, w, h),
             "Plate" => tile_box(&mut c, &v, Plate::COLOR, x, y, w, 0.3),
+            "CopyPad" => tile_box(&mut c, &v, rgb(255, 214, 51), x, y, w, 0.3),
             "NumberDoor" => tile_box(&mut c, &v, rgb(150, 98, 60), x, y, w, h),
             "LaunchPad" => {
                 tile_box(&mut c, &v, rgb(140, 145, 158), x, y, w, 0.35);

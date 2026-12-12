@@ -90,6 +90,19 @@ pub fn resize_candidates(old: Shape, new_value: u32) -> Vec<Shape> {
     out
 }
 
+/// Candidate shapes for a piece of `old` shape copied `k` times on a copy
+/// pad, best first: the copies side by side (a 1 x 4 times 3 is 3 x 4),
+/// then stacked, then whatever else the new number makes.
+pub fn copy_candidates(old: Shape, k: u32) -> Vec<Shape> {
+    let mut out = vec![Shape::new(old.cols * k, old.rows), Shape::new(old.cols, old.rows * k)];
+    for s in resize_candidates(old, old.value() * k) {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    }
+    out
+}
+
 /// Candidate shapes for a fresh piece of value `n` (after a split or merge),
 /// best first: the default shape, then the others from most to least square.
 pub fn fresh_candidates(n: u32) -> Vec<Shape> {
@@ -227,5 +240,14 @@ mod tests {
             all.sort_by_key(|s| s.cols);
             assert_eq!(c_sorted, all, "n = {n}");
         }
+    }
+
+    #[test]
+    fn copies_go_side_by_side() {
+        let c = copy_candidates(Shape::new(1, 4), 3);
+        assert_eq!(c[0], Shape::new(3, 4));
+        assert_eq!(c[1], Shape::new(1, 12));
+        assert!(c.iter().all(|s| s.value() == 12));
+        assert_eq!(c.len(), shapes_for(12).len());
     }
 }

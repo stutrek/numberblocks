@@ -1906,6 +1906,7 @@ mod tests {
                                 "Checkpoint" => 'C',
                                 "NumberDoor" => 'D',
                                 "Plate" => 'p',
+                                "CopyPad" => 'X',
                                 "Gate" => 'G',
                                 "FireBar" => 'F',
                                 "Octonaughty" => '8',
