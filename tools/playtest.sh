@@ -41,8 +41,15 @@ SOLUTIONS=(
   "Trail 7|1420|10*,50*R,1*RJj,40*RJ,80*R,20*,1*j,250*,150*@12.5:13,250*@38:17,150*@31.5:27,120*@36.5:27,300*@6:31"
   # Stand tall (1x5) to reach a high block, split 1 off at the = 6 door, go flat under the roof.
   "Trail 8|940|10*,25*R,1*RJj,40*RJ,123*R,1*Jj,40*J,20*,100*R,1*s,1*<,1*<,1*s,30*,110*R,1*r,1*>,1*r,20*,280*R,1*RJj,40*RJ,150*R"
-  # Thin (1x8) down the tube, flat (8x1) through the cave, over the lava lake, under the window and the fire.
-  "Trail 21|1220|10*,20*R,1*RJj,40*RJ,20*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,1*RJj,40*RJ,10*,1*r,1*<,1*<,1*r,20*,60*R,1*r,1*>,1*r,10*,100*R,1*RJj,40*RJ,530*R,1*RJj,40*RJ,250*R"
+  # The 2s club, a bundle of 2s (12 + 6 = 14), flat (7x2) under the window, tall (1x14) for the high block, flat (15x1) through the tunnel, blast off.
+  "Trail 21|2210|10*,25*R,1*RJj,12*RJ,30*R,1*RJj,40*RJ,280*R,1*RJj,40*RJ,160*R,1*r,1*r,20*,350*R,1*r,5*,1*<,5*,1*<,5*,1*<,5*,1*j,20*,40*R,1*Jj,40*J,40*,1*r,5*,1*>,5*,1*>,5*,1*j,20*,420*R,1*RJj,40*RJ,200*R,30*,1*j,400*"
+  # A bundle of 3s (6 + 6 = 12), split 3 off at the = 9 door, tall (1x9) for the high block.
+  "Trail 15|1050|10*,22*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,160*R,1*RJj,40*RJ,180*R,1*s,1*<,1*<,1*<,1*s,30*,170*R,1*r,1*<,1*<,1*j,20*,20*R,1*Jj,40*J,30*,300*R"
+  # 3 on the x4 copy pad is 12; flat through the tunnel, 2 x 6 for the array door, flat under the window,
+  # a bundle of 3s to 21, split 2 off as a step up the wall, blast off as 19.
+  "Trail 37|2360|10*,25*R,1*RJj,12*RJ,30*R,100*R,60*,100*R,1*r,1*r,10*,450*R,20*,1*r,5*,1*<,5*,1*<,5*,1*<,5*,1*<,5*,1*j,20*,180*R,1*r,5*,1*>,5*,1*>,5*,1*j,20*,560*R,1*s,1*<,1*<,1*<,1*<,1*<,1*<,1*<,1*<,1*s,30*,1*LJj,12*LJ,20*J,10*,1*RJj,40*RJ,250*R,30*,1*j,500*"
+  # 3 x 2 under the window and through the array door, 9 as 3 x 3 into the Square Club, x2 to 18, flat (18x1) through the tunnel.
+  "Trail 61|1510|10*,25*R,1*RJj,12*RJ,30*R,1*RJj,40*RJ,60*R,1*r,1*r,20*,800*R,1*RJj,40*RJ,20*R,1*r,5*,1*>,5*,1*>,5*,1*j,20*,600*R"
 )
 
 only=("$@")
