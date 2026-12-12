@@ -188,7 +188,7 @@ pub fn paint(level: &LevelData) -> Image {
             }
             "Planet" => {
                 let n = e.int("Number", 11).max(1) as u32;
-                let color = ray_color(n % 10).mix(&Color::WHITE, 0.15);
+                let color = ray_color(n).mix(&Color::WHITE, 0.15);
                 dot(&mut c, &v, color, x + w / 2.0, y + h / 2.0, w.min(h) / 2.0);
             }
             "Asteroid" => dot(

@@ -66,20 +66,79 @@ fn small_number_color(n: u32, j: u32) -> Color {
     }
 }
 
-/// (fill, border) for block `i` of a piece worth `value`. Numbers above 10
-/// are tens in the 10 style (white with red borders) plus the remainder in
-/// its own colours.
+/// Border of the `group`th ten in a number whose tens digit is `digit`. As
+/// in the show, tens are white and the border is the colour of the tens
+/// digit: 10s red, 20s orange, 30s yellow ... 70 a rainbow (one colour per
+/// ten), 90 three greys.
+fn tens_border(digit: u32, group: u32) -> Color {
+    match digit {
+        7 => RAINBOW[(group % 7) as usize],
+        9 => GREYS[((group / 3) % 3) as usize],
+        d => small_number_color(d, 0),
+    }
+}
+
+/// (fill, border) for block `i` of a piece worth `value`. Numbers of 10 and
+/// up are white blocks bordered in the colour of their tens digit (a
+/// hundred is red, like a ten), plus the remainder in its own colours.
 pub fn block_style(value: u32, i: u32) -> (Color, Color) {
-    let tens = value / 10 * 10;
-    if i < tens {
+    let hundreds = value / 100 * 100;
+    if i < hundreds {
         return (WHITE, RED);
     }
-    let rem = value - tens;
-    let fill = small_number_color(rem, i - tens);
+    let tens = (value - hundreds) / 10 * 10;
+    if i < hundreds + tens {
+        return (WHITE, tens_border(tens / 10, (i - hundreds) / 10));
+    }
+    let rem = value - hundreds - tens;
+    let fill = small_number_color(rem, i - hundreds - tens);
     (fill, darker(fill, 0.72))
+}
+
+/// One colour for a whole number, for rays, gates, planets and sparkles:
+/// below 10 its own colour, a whole number of tens the colour of their
+/// border (20 orange, 100 red), and otherwise the colour of what's left
+/// over (23 is yellow).
+pub fn number_color(n: u32) -> Color {
+    match n {
+        0 => WHITE,
+        1..=9 => small_number_color(n, 0),
+        _ if n.is_multiple_of(100) => RED,
+        _ if n.is_multiple_of(10) => tens_border(n % 100 / 10, 0),
+        _ => small_number_color(n % 10, 0),
+    }
 }
 
 /// The colour of a ray, or a set of rays: the colour of that number.
 pub fn ray_color(n: u32) -> Color {
-    if n == 0 { WHITE } else { block_style(n, 0).0 }
+    number_color(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tens_are_bordered_in_the_tens_digit_colour() {
+        assert_eq!(block_style(10, 9), (WHITE, RED));
+        assert_eq!(block_style(15, 3), (WHITE, RED));
+        assert_eq!(block_style(20, 19), (WHITE, ORANGE));
+        assert_eq!(block_style(34, 0), (WHITE, YELLOW));
+        assert_eq!(block_style(34, 30).0, GREEN);
+        assert_eq!(block_style(70, 0).1, RAINBOW[0]);
+        assert_eq!(block_style(70, 69).1, RAINBOW[6]);
+        assert_eq!(block_style(90, 89).1, GREYS[2]);
+        assert_eq!(block_style(100, 99), (WHITE, RED));
+        assert_eq!(block_style(121, 105), (WHITE, ORANGE));
+        assert_eq!(block_style(121, 120).0, RED);
+    }
+
+    #[test]
+    fn one_colour_per_number() {
+        assert_eq!(number_color(4), GREEN);
+        assert_eq!(number_color(10), RED);
+        assert_eq!(number_color(20), ORANGE);
+        assert_eq!(number_color(23), YELLOW);
+        assert_eq!(number_color(100), RED);
+    }
 }

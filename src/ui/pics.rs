@@ -344,7 +344,7 @@ fn spawn_glyph(c: &mut ChildSpawnerCommands, g: &Glyph, pics: &Pics, size: f32) 
                 image.color = ray_color(k);
             }
             if let (Pic::Planet, Some(k)) = (pic, n) {
-                image.color = ray_color(k % 10).mix(&Color::WHITE, 0.15);
+                image.color = ray_color(k).mix(&Color::WHITE, 0.15);
             }
             c.spawn((
                 Node {

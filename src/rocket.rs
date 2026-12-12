@@ -117,7 +117,7 @@ pub fn spawn_planet(
     number: u32,
 ) {
     let radius = rect.size().min_element() / 2.0;
-    let color = ray_color(number % 10).mix(&Color::WHITE, 0.15);
+    let color = ray_color(number).mix(&Color::WHITE, 0.15);
     let ring = if number >= 10 { Color::WHITE } else { color };
     commands.spawn((
         LevelEntity,
@@ -319,7 +319,7 @@ pub fn visit_planets(
             fx.add(Burst::confetti(planet.center));
             fx.add(Burst::firework(
                 planet.center,
-                ray_color(planet.number % 10),
+                ray_color(planet.number),
             ));
             game.toast(Say::new(
                 vec![
