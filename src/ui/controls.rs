@@ -30,6 +30,10 @@ pub(crate) enum Do {
     Cancel,
     /// On to the next level: a green arrow.
     Next,
+    /// Back to the menu: a little house.
+    Home,
+    /// A world not open yet: a padlock.
+    Lock,
 }
 
 #[derive(Resource)]
@@ -400,6 +404,27 @@ pub(crate) fn paint_action(d: Do) -> Canvas {
                     v(54.0, 16.0),
                     4.5,
                 ))
+            });
+        }
+        Do::Lock => {
+            let metal = Color::srgb(1.0, 0.78, 0.2);
+            cv.fill(INK, |p| arc(p, v(32.0, 28.0), 13.0, -3.15, 0.0, 4.5));
+            cv.fill(INK, |p| {
+                segment(p, v(19.0, 28.0), v(19.0, 34.0), 4.5)
+                    .min(segment(p, v(45.0, 28.0), v(45.0, 34.0), 4.5))
+            });
+            cv.fill(INK, |p| rbox(p, v(32.0, 45.0), v(22.0, 16.0), 5.0));
+            cv.fill(metal, |p| rbox(p, v(32.0, 45.0), v(18.5, 12.5), 3.5));
+            cv.fill(INK, |p| {
+                circle(p, v(32.0, 42.0), 4.0).min(rbox(p, v(32.0, 49.0), v(1.8, 5.0), 1.0))
+            });
+        }
+        Do::Home => {
+            let roof = Color::srgb(0.91, 0.15, 0.17);
+            cv.fill(roof, |p| triangle(p, v(32.0, 4.0), v(2.0, 30.0), v(62.0, 30.0)));
+            cv.fill(INK, |p| rbox(p, v(32.0, 44.0), v(21.0, 17.0), 3.0));
+            cv.fill(Color::srgb(1.0, 0.85, 0.3), |p| {
+                rbox(p, v(32.0, 49.0), v(6.0, 11.0), 2.0)
             });
         }
         Do::Next => {

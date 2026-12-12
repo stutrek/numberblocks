@@ -6,11 +6,14 @@ use bevy::prelude::*;
 
 use crate::piece::shape::Shape;
 use crate::render::block_style;
+use crate::say::Say;
+use crate::ui::pics::{Pics, caption, spawn_say};
 use crate::ui::theme::{GOLD, INK};
 
 /// Spawn a hidden chooser panel. `modal`, `title` and `cards` are the
-/// chooser's own markers for the panel, its title text and its row of
-/// cards; `align` lines the cards up (`FlexEnd` puts their bottoms level).
+/// chooser's own markers for the panel, its title (a picture sentence: see
+/// `set_title`) and its row of cards; `align` lines the cards up (`FlexEnd`
+/// puts their bottoms level).
 pub fn spawn_panel(
     commands: &mut Commands,
     modal: impl Bundle,
@@ -44,9 +47,12 @@ pub fn spawn_panel(
             children![
                 (
                     title,
-                    Text::new(""),
-                    TextFont::from_font_size(24.0),
-                    TextColor(INK),
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: px(2),
+                        ..default()
+                    },
                 ),
                 (
                     cards,
@@ -73,11 +79,13 @@ pub fn show(modal: &mut Node, open: bool) {
     }
 }
 
-/// Set a panel's title, touching it only when it changes.
-pub fn set_title(title: &mut Text, want: String) {
-    if title.0 != want {
-        title.0 = want;
-    }
+/// Set a panel's title: pictures, with the words small underneath.
+pub fn set_title(commands: &mut Commands, title: Entity, say: &Say, pics: &Pics) {
+    commands.entity(title).despawn_children();
+    commands.entity(title).with_children(|c| {
+        spawn_say(c, say, pics, 44.0);
+        c.spawn(caption(say.caption.clone()));
+    });
 }
 
 /// A blank card: white, rounded, with room for a gold border. `gap` is the

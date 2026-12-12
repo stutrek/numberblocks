@@ -198,23 +198,28 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
                 ..default()
             },
             children![
+                // The name and hint are words, for grown-ups: small and
+                // soft. The team underneath is pictures.
                 (
                     HudText::Title,
                     Text::new(""),
-                    TextFont::from_font_size(20.0),
-                    TextColor(INK)
+                    TextFont::from_font_size(17.0),
+                    TextColor(INK.with_alpha(0.7))
                 ),
                 (
                     HudText::Hint,
                     Text::new(""),
-                    TextFont::from_font_size(15.0),
-                    TextColor(INK)
+                    TextFont::from_font_size(14.0),
+                    TextColor(INK.with_alpha(0.55))
                 ),
                 (
                     HudText::Pieces,
-                    Text::new(""),
-                    TextFont::from_font_size(16.0),
-                    TextColor(INK)
+                    Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::FlexEnd,
+                        column_gap: px(10),
+                        ..default()
+                    },
                 ),
             ],
         ))
@@ -239,7 +244,8 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
         .id();
     commands.entity(info).add_children(&[text, goal]);
 
-    // The X: close the level, back to the menu.
+    // A little house: close the level, back to the menu.
+    let home = images.add(crate::ui::controls::paint_action(crate::ui::controls::Do::Home).into_image());
     commands
         .spawn((
             Node {
@@ -258,9 +264,12 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
             BorderColor::all(INK.with_alpha(0.35)),
             GlobalZIndex(10),
             children![(
-                Text::new("X"),
-                TextFont::from_font_size(28.0),
-                TextColor(INK)
+                ImageNode::new(home),
+                Node {
+                    width: px(CLOSE * 0.66),
+                    height: px(CLOSE * 0.66),
+                    ..default()
+                },
             )],
         ))
         .observe(|_: On<PointerClick>, mut menu: ResMut<MenuOpen>| menu.0 = true);

@@ -12,6 +12,8 @@ use crate::piece::actions::plan_split;
 use crate::piece::shape::{self, Shape};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
+use crate::say::{Glyph, Pic, Say};
+use crate::ui::pics::Pics;
 use crate::ui::chooser::{self, mini_piece};
 
 #[derive(Component)]
@@ -86,7 +88,8 @@ pub fn update_split_modal(
     leader: Query<(&Piece, &Body), (With<Leader>, Without<Rocket>)>,
     mut modal: Single<&mut Node, With<SplitModal>>,
     cards_row: Single<Entity, With<SplitCards>>,
-    mut title: Single<&mut Text, With<SplitTitle>>,
+    title: Single<Entity, With<SplitTitle>>,
+    pics: Option<Res<Pics>>,
     mut cards: Query<(&SplitCard, &mut BorderColor, &mut BackgroundColor)>,
     mut shown: Local<Vec<Choice>>,
 ) {
@@ -99,7 +102,13 @@ pub fn update_split_modal(
 
     let now = choices(&game, piece, body);
     if *shown != now {
-        chooser::set_title(&mut title, format!("Split {}!", piece.value));
+        if let Some(pics) = &pics {
+            let say = Say::new(
+                vec![Glyph::piece(piece.value), Glyph::icon(Pic::Split)],
+                format!("Split {}!", piece.value),
+            );
+            chooser::set_title(&mut commands, *title, &say, pics);
+        }
         commands.entity(*cards_row).despawn_children();
         let block = block_size(&now);
         commands.entity(*cards_row).with_children(|row| {

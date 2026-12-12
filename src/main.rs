@@ -219,6 +219,7 @@ fn main() {
                     ui::toolbar::apply_layout,
                     ui::tip::update_tip,
                     ui::hud::update_goal,
+                    ui::hud::update_team,
                 ),
             )
                 .before(TransformSystems::Propagate),

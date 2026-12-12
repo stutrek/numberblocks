@@ -1,6 +1,6 @@
 //! The actions menu: one button opens a row of cards, one for each thing the
 //! piece you control can do (change shape, split, join, sleep). Each card is
-//! a picture with a word under it. < > (or the arrow buttons) move between
+//! a picture, with no words. < > (or the arrow buttons) move between
 //! them and Jump picks one; tapping or clicking a card picks it straight
 //! away. Cards for things that won't work right now are faded, and picking
 //! one says why.
@@ -14,7 +14,9 @@ use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
 use crate::ui::chooser;
+use crate::say::{Glyph, Pic, Say};
 use crate::ui::controls::ControlIcons;
+use crate::ui::pics::Pics;
 
 #[derive(Component)]
 pub struct ActionsModal;
@@ -47,17 +49,18 @@ pub fn update_actions_menu(
     mut commands: Commands,
     game: Res<Game>,
     icons: Option<Res<ControlIcons>>,
+    pics: Option<Res<Pics>>,
     leader: Query<(Entity, &Piece, &Body), (With<Leader>, Without<Rocket>)>,
     others: Query<(Entity, &Body), With<Piece>>,
     mut modal: Single<&mut Node, With<ActionsModal>>,
     cards_row: Single<Entity, With<ActionsCards>>,
-    mut title: Single<&mut Text, With<ActionsTitle>>,
+    title: Single<Entity, With<ActionsTitle>>,
     mut cards: Query<(&ActionCard, &mut BorderColor, &mut BackgroundColor)>,
     mut shown: Local<Vec<(MenuItem, bool)>>,
 ) {
     let open = game.action_menu.zip(leader.single().ok());
     chooser::show(&mut modal, open.is_some());
-    let (Some((selected, (me, piece, body))), Some(icons)) = (open, icons) else {
+    let (Some((selected, (me, piece, body))), Some(icons), Some(pics)) = (open, icons, pics) else {
         shown.clear();
         return;
     };
@@ -72,7 +75,11 @@ pub fn update_actions_menu(
         .map(|m| (m, item_ready(m, riding, touching)))
         .collect();
     if *shown != now {
-        chooser::set_title(&mut title, format!("What can {} do?", piece.value));
+        let say = Say::new(
+            vec![Glyph::piece(piece.value), Glyph::icon(Pic::Think)],
+            format!("What can {} do?", piece.value),
+        );
+        chooser::set_title(&mut commands, *title, &say, &pics);
         commands.entity(*cards_row).despawn_children();
         commands.entity(*cards_row).with_children(|row| {
             for (i, &(item, ready)) in now.iter().enumerate() {
@@ -109,7 +116,6 @@ fn spawn_card(
                 ..default()
             },
         ));
-        card.spawn(chooser::label(item.label()));
     })
     .observe(
         move |_: On<PointerClick>, mut game: ResMut<Game>, mut actions: ResMut<Actions>| {

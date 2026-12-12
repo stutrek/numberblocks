@@ -1,7 +1,11 @@
-//! The level picker: a tab for each world, and big buttons for the levels in
-//! the world being shown, each with a picture of the level, framed in its
-//! kind's colour and ticked once it's done. Open at the start, and
-//! again with Escape or the X in the top-right corner.
+//! The level picker: a tab for each world (a picture of its first level, and
+//! a padlock while it's locked), and big buttons for the levels in the world
+//! being shown, each with a picture of the level, framed in its kind's
+//! colour and ticked once it's done. Open at the start, and again with
+//! Escape or the house in the top-right corner.
+//!
+//! Children pick by the pictures; the names and the line under the tabs are
+//! small, for grown-ups.
 //!
 //! Worlds after the first two open once the world before is finished (its
 //! last level is done).
@@ -14,6 +18,7 @@ use crate::input::{MenuAction, MenuInput};
 use crate::level::{LevelKind, endless};
 use crate::progress::Progress;
 use crate::sound::{Sfx, Sound};
+use crate::ui::controls::{Do, paint_action};
 use crate::ui::preview;
 use crate::ui::scroll::{self, GridScroll, ScrollContent, Scroller};
 use crate::ui::theme::{GOLD, INK};
@@ -54,13 +59,24 @@ const GAP: f32 = 16.0;
 pub struct BadgeArt {
     tick: Handle<Image>,
     star: Handle<Image>,
+    /// The big green arrow on the Number Trail's button.
+    play: Handle<Image>,
 }
+
+/// The size of the picture on a world's tab.
+const TAB_PIC: Vec2 = Vec2::new(92.0, 40.0);
 /// A world's tab along the top.
 #[derive(Component)]
 pub struct WorldTab(u32);
 /// The line under the tabs: the world's name, or why it's locked.
 #[derive(Component)]
 pub struct PageTitle;
+/// The padlock on a world's tab, shown while it's locked.
+#[derive(Component)]
+pub struct TabLock(u32);
+/// The big padlock shown in place of a locked world's levels.
+#[derive(Component)]
+pub struct LockedPage;
 
 const TAB: Color = Color::srgba(1.0, 1.0, 1.0, 0.55);
 const TAB_ON: Color = Color::srgb(1.0, 1.0, 1.0);
@@ -106,7 +122,18 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
     commands.insert_resource(BadgeArt {
         tick: images.add(preview::paint_tick()),
         star: images.add(preview::paint_star()),
+        play: images.add(paint_action(Do::Next).into_image()),
     });
+    let lock = images.add(paint_action(Do::Lock).into_image());
+    // Each world's tab shows a little picture of its first level.
+    let tab_pictures: Vec<(u32, Option<Handle<Image>>)> = levels
+        .worlds()
+        .into_iter()
+        .map(|w| {
+            let first = levels.in_world(w).first().map(|&i| &levels.0[i]);
+            (w, first.map(|l| images.add(preview::paint(l))))
+        })
+        .collect();
     let root = commands
         .spawn((
             MenuRoot,
@@ -141,23 +168,60 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
             ..default()
         })
         .with_children(|tabs| {
-            for world in levels.worlds() {
+            for (world, picture) in tab_pictures {
                 tabs.spawn((
                     WorldTab(world),
                     Node {
-                        padding: UiRect::axes(px(18), px(10)),
+                        flex_direction: FlexDirection::Column,
+                        align_items: AlignItems::Center,
+                        row_gap: px(3),
+                        padding: UiRect::axes(px(8), px(6)),
                         border_radius: BorderRadius::all(px(14)),
                         border: UiRect::all(px(3)),
                         ..default()
                     },
                     BackgroundColor(TAB),
                     BorderColor::all(Color::WHITE),
-                    children![(
-                        Text::new(world_name(world)),
-                        TextFont::from_font_size(20.0),
-                        TextColor(INK)
-                    )],
                 ))
+                .with_children(|tab| {
+                    tab.spawn(Node {
+                        width: px(TAB_PIC.x),
+                        height: px(TAB_PIC.y),
+                        justify_content: JustifyContent::Center,
+                        align_items: AlignItems::Center,
+                        border_radius: BorderRadius::all(px(8)),
+                        overflow: Overflow::clip(),
+                        ..default()
+                    })
+                    .with_children(|pic| {
+                        if let Some(p) = picture {
+                            pic.spawn((
+                                ImageNode::new(p),
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    width: px(TAB_PIC.x),
+                                    height: px(TAB_PIC.y),
+                                    ..default()
+                                },
+                            ));
+                        }
+                        pic.spawn((
+                            TabLock(world),
+                            ImageNode::new(lock.clone()),
+                            Node {
+                                width: px(TAB_PIC.y),
+                                height: px(TAB_PIC.y),
+                                display: Display::None,
+                                ..default()
+                            },
+                        ));
+                    });
+                    tab.spawn((
+                        Text::new(world_name(world)),
+                        TextFont::from_font_size(13.0),
+                        TextColor(INK.with_alpha(0.7)),
+                    ));
+                })
                 .observe(
                     move |_: On<PointerClick>, mut page: ResMut<MenuPage>, mut sfx: ResMut<Sfx>| {
                         go_to_world(&mut page, world, &mut sfx);
@@ -168,8 +232,19 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
         c.spawn((
             PageTitle,
             Text::new(""),
-            TextFont::from_font_size(22.0),
-            TextColor(INK),
+            TextFont::from_font_size(15.0),
+            TextColor(INK.with_alpha(0.6)),
+        ));
+        c.spawn((
+            LockedPage,
+            ImageNode::new(lock.clone()),
+            Node {
+                width: px(160),
+                height: px(160),
+                margin: UiRect::top(px(40)),
+                display: Display::None,
+                ..default()
+            },
         ));
         // The level buttons: three to a row, scrolling when there are
         // more than fit.
@@ -294,6 +369,8 @@ pub fn show_menu_page(
     progress: Res<Progress>,
     mut tiles: Query<(&MenuTile, &mut Node), Without<WorldTab>>,
     mut tabs: Query<(&WorldTab, &mut BackgroundColor, &mut BorderColor)>,
+    mut locks: Query<(&TabLock, &mut Node), (Without<MenuTile>, Without<LockedPage>)>,
+    mut locked_page: Single<&mut Node, (With<LockedPage>, Without<MenuTile>)>,
     mut title: Single<&mut Text, With<PageTitle>>,
     mut scroll: ResMut<GridScroll>,
 ) {
@@ -321,6 +398,11 @@ pub fn show_menu_page(
             .all(|&i| progress.is_done(&levels.0[i].name));
         *border = BorderColor::all(if done { GOLD } else { Color::WHITE });
     }
+    let shown = |on: bool| if on { Display::Flex } else { Display::None };
+    for (lock, mut node) in &mut locks {
+        node.display = shown(world_locked(lock.0, &levels, &progress));
+    }
+    locked_page.display = shown(locked);
     let worlds = levels.worlds();
     let pos = worlds.iter().position(|&w| w == page.0).unwrap_or(0);
     title.0 = if page.0 == endless::WORLD {
@@ -387,11 +469,8 @@ pub fn build_level_tiles(
             let level = &levels.0[i];
             // The Number Trail has one big button: carry on along it.
             let trail = level.world == endless::WORLD;
-            let label = match (trail, level.name.strip_prefix("Trail ")) {
-                (true, Some("1")) => format!("Start the Trail!\n{}", level.name),
-                (true, _) => format!("Continue!\n{}", level.name),
-                _ => level.name.clone(),
-            };
+            // The name is for grown-ups; children go by the picture.
+            let label = level.name.clone();
             let color = kind_color(level.kind);
             let picture = images.add(preview::paint(level));
             grid.spawn((
@@ -419,10 +498,24 @@ pub fn build_level_tiles(
                         ..default()
                     },
                 ));
+                if trail {
+                    // Off you go: the same green arrow as after a level.
+                    t.spawn((
+                        ImageNode::new(art.play.clone()),
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: px(TILE_W / 2.0 - 48.0),
+                            top: px(preview::H as f32 / 4.0 - 40.0),
+                            width: px(84),
+                            height: px(84),
+                            ..default()
+                        },
+                    ));
+                }
                 t.spawn((
                     Text::new(label),
-                    TextFont::from_font_size(if trail { 30.0 } else { 19.0 }),
-                    TextColor(INK),
+                    TextFont::from_font_size(16.0),
+                    TextColor(INK.with_alpha(0.75)),
                     TextLayout::justify(Justify::Center),
                 ));
                 // The level's number, on the picture's top-left corner.

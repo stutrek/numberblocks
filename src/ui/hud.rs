@@ -89,7 +89,6 @@ pub fn update_hud(
     mut game: ResMut<Game>,
     levels: Res<Levels>,
     pics: Res<Pics>,
-    pieces: Query<(&Piece, Has<Leader>)>,
     countdown: Query<&Countdown>,
     mut texts: Query<(&HudText, &mut Text), Without<BannerCaption>>,
     banner: Single<(&mut Banner, &mut Node, &mut UiTransform)>,
@@ -102,26 +101,6 @@ pub fn update_hud(
             game.toast = None;
         }
     }
-    let mut list: Vec<_> = pieces.iter().collect();
-    list.sort_by_key(|(p, _)| p.order);
-    let total: u32 = list.iter().map(|(p, _)| p.value).sum();
-    let pieces_line = if list.len() > 1 {
-        let parts: Vec<String> = list
-            .iter()
-            .map(|(p, leader)| {
-                let mut s = p.value.to_string();
-                if *leader {
-                    s = format!("[{s}]");
-                } else if p.parked {
-                    s.push_str(" (asleep)");
-                }
-                s
-            })
-            .collect();
-        format!("Blocks: {total}   Pieces: {}", parts.join(", "))
-    } else {
-        format!("Blocks: {total}")
-    };
     let picking = game.split_select.is_some() || game.shape_select.is_some();
     let msg = match (game.phase, picking) {
         // The party has its own panel (see `ui::party`).
@@ -166,12 +145,70 @@ pub fn update_hud(
             }
             HudText::Title => format!("{}. {}", levels.place(game.index), game.level.name),
             HudText::Hint => game.level.hint.clone(),
-            HudText::Pieces => pieces_line.clone(),
+            // A row of pictures (see `update_team`).
+            HudText::Pieces => continue,
         };
         if text.0 != new {
             text.0 = new;
         }
     }
+}
+
+/// What the team row was last drawn for: each piece's number, shape,
+/// whether it's the leader and whether it's asleep.
+type TeamKey = Vec<(u32, crate::piece::shape::Shape, bool, bool)>;
+
+/// The team in the toolbar, as pictures: each piece small, in follow order,
+/// the one you control marked with a diamond and sleeping ones with Zs.
+pub fn update_team(
+    mut commands: Commands,
+    pics: Option<Res<Pics>>,
+    pieces: Query<(&Piece, Has<Leader>)>,
+    slots: Query<(Entity, &HudText)>,
+    mut shown: Local<Option<TeamKey>>,
+) {
+    let Some(pics) = pics else { return };
+    let Some((row, _)) = slots.iter().find(|(_, t)| **t == HudText::Pieces) else {
+        return;
+    };
+    let mut list: Vec<_> = pieces.iter().collect();
+    list.sort_by_key(|(p, _)| p.order);
+    let key: TeamKey = list
+        .iter()
+        .map(|(p, l)| (p.value, p.shape, *l, p.parked))
+        .collect();
+    if shown.as_ref() == Some(&key) {
+        return;
+    }
+    let (zzz, _) = pics.get(Pic::Zzz);
+    commands.entity(row).despawn_children();
+    commands.entity(row).with_children(|c| {
+        let several = key.len() > 1;
+        for &(value, shape, leader, parked) in &key {
+            let block = (34.0 / shape.rows as f32)
+                .min(48.0 / shape.cols as f32)
+                .clamp(3.0, 9.0);
+            c.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::FlexEnd,
+                ..default()
+            })
+            .with_children(|one| {
+                crate::ui::chooser::mini_piece(one, value, shape, block, leader && several);
+                if parked {
+                    one.spawn((
+                        ImageNode::new(zzz.clone()),
+                        Node {
+                            width: px(20),
+                            height: px(20),
+                            ..default()
+                        },
+                    ));
+                }
+            });
+        }
+    });
+    *shown = Some(key);
 }
 
 /// On the level-complete screen, Jump moves on.
@@ -192,6 +229,7 @@ pub struct GoalPanel;
 pub fn update_goal(
     mut commands: Commands,
     game: Res<Game>,
+    pics: Option<Res<Pics>>,
     leader: Query<&Piece, With<Leader>>,
     panel: Single<(Entity, &mut Node, &mut BorderColor), With<GoalPanel>>,
     mut shown: Local<Option<u32>>,
@@ -204,9 +242,11 @@ pub fn update_goal(
     } else {
         Color::WHITE
     });
+    let Some(pics) = pics else { return };
     if *shown == Some(goal) {
         return;
     }
+    let (flag, _) = pics.get(Pic::Flag);
     *shown = Some(goal);
     commands.entity(e).despawn_related::<Children>();
     node.display = if goal == 0 {
@@ -227,10 +267,14 @@ pub fn update_goal(
             ..default()
         })
         .with_children(|label| {
+            // The flag the goal number is for.
             label.spawn((
-                Text::new("Goal"),
-                TextFont::from_font_size(15.0),
-                TextColor(INK),
+                ImageNode::new(flag.clone()),
+                Node {
+                    width: px(30),
+                    height: px(30),
+                    ..default()
+                },
             ));
             label.spawn((
                 Text::new(goal.to_string()),

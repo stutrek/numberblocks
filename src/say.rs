@@ -40,6 +40,8 @@ pub enum Pic {
     /// Asleep, waiting.
     Zzz,
     Star,
+    /// A piece wondering what to do: a thought bubble.
+    Think,
 }
 
 /// One thing in a picture sentence.

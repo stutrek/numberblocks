@@ -13,6 +13,8 @@ use crate::piece::actions::reshape_rect;
 use crate::piece::shape::{self, Shape};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
+use crate::say::{Glyph, Pic, Say};
+use crate::ui::pics::Pics;
 use crate::ui::chooser::{self, mini_piece};
 
 #[derive(Component)]
@@ -68,7 +70,8 @@ pub fn update_shape_modal(
     leader: Query<(&Piece, &Body), (With<Leader>, Without<Rocket>)>,
     mut modal: Single<&mut Node, With<ShapeModal>>,
     cards_row: Single<Entity, With<ShapeCards>>,
-    mut title: Single<&mut Text, With<ShapeTitle>>,
+    title: Single<Entity, With<ShapeTitle>>,
+    pics: Option<Res<Pics>>,
     mut cards: Query<(&ShapeCard, &mut BorderColor, &mut BackgroundColor)>,
     bars: Query<&FireBar>,
     mut shown: Local<Vec<Choice>>,
@@ -82,7 +85,13 @@ pub fn update_shape_modal(
 
     let now = choices(&game, piece, body, &fireballs(&bars));
     if *shown != now {
-        chooser::set_title(&mut title, format!("Shape {}!", piece.value));
+        if let Some(pics) = &pics {
+            let say = Say::new(
+                vec![Glyph::piece(piece.value), Glyph::icon(Pic::Shape)],
+                format!("Shape {}!", piece.value),
+            );
+            chooser::set_title(&mut commands, *title, &say, pics);
+        }
         commands.entity(*cards_row).despawn_children();
         let block = block_size(piece.value);
         let value = piece.value;

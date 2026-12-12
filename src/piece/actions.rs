@@ -426,15 +426,6 @@ impl MenuItem {
             Self::Sleep => Action::Sleep,
         }
     }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Reshape => "Shape",
-            Self::Split => "Split",
-            Self::Join => "Join",
-            Self::Sleep => "Sleep",
-        }
-    }
 }
 
 /// What the actions menu offers a leader worth `value`, with `count` pieces

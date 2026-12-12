@@ -10,7 +10,7 @@ use crate::ui::controls::{Canvas, Do, circle, paint_action, rbox, segment, trian
 use crate::ui::theme::{FAINT, INK};
 
 /// Every picture a sentence can use.
-pub const ALL: [Pic; 17] = [
+pub const ALL: [Pic; 18] = [
     Pic::Door,
     Pic::Club,
     Pic::Flag,
@@ -28,6 +28,7 @@ pub const ALL: [Pic; 17] = [
     Pic::Two,
     Pic::Zzz,
     Pic::Star,
+    Pic::Think,
 ];
 
 #[derive(Resource)]
@@ -186,6 +187,7 @@ fn paint(p: Pic) -> Canvas {
         Pic::Shape => return paint_action(Do::Reshape),
         Pic::Join => return paint_action(Do::Merge),
         Pic::Zzz => return paint_action(Do::Sleep),
+        Pic::Think => return paint_action(Do::Menu),
         Pic::Collect => {
             cv.piece(v(20.0, 22.0), 1, 1, 24.0, 1);
             for (c, r) in [
