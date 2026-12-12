@@ -43,9 +43,6 @@ pub struct Planet {
 }
 
 #[derive(Component)]
-pub struct PlanetLabel;
-
-#[derive(Component)]
 pub struct Asteroid {
     pub from: Vec2,
     pub to: Vec2,
@@ -144,7 +141,6 @@ pub fn spawn_planet(
                 Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(radius)),
             ),
             (
-                PlanetLabel,
                 Text2d::new(number.to_string()),
                 TextFont::from_font_size(30.0),
                 TextColor(INK),
@@ -290,11 +286,12 @@ pub fn move_asteroids(time: Res<Time>, mut q: Query<(&mut Asteroid, &mut Transfo
 /// planet finishes a rocket level. A level with no planets (a land level
 /// ending at a launch pad) finishes a moment after blast-off.
 pub fn visit_planets(
+    mut commands: Commands,
     mut game: ResMut<Game>,
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
-    mut planets: Query<(&mut Planet, &Children)>,
-    mut labels: Query<&mut Text2d, With<PlanetLabel>>,
+    pics: Option<Res<crate::ui::pics::Pics>>,
+    mut planets: Query<(Entity, &mut Planet)>,
     mut rockets: Query<(&mut Piece, &mut Body, &Rocket), With<Leader>>,
 ) {
     if game.phase != Phase::Playing {
@@ -311,7 +308,7 @@ pub fn visit_planets(
         }
         return;
     }
-    for (mut planet, children) in &mut planets {
+    for (pe, mut planet) in &mut planets {
         if planet.visited || !body.rect.overlaps_circle(planet.center, planet.radius) {
             continue;
         }
@@ -331,10 +328,19 @@ pub fn visit_planets(
                 ],
                 format!("You visited planet {}!", planet.number),
             ));
-            for c in children.iter() {
-                if let Ok(mut t) = labels.get_mut(c) {
-                    t.0 = format!("{} *", planet.number);
-                }
+            // A gold star stays over a planet you've visited.
+            if let Some(pics) = &pics {
+                let radius = planet.radius;
+                commands.entity(pe).with_children(|c| {
+                    c.spawn((
+                        Sprite {
+                            image: pics.get(Pic::Star).0,
+                            custom_size: Some(Vec2::splat(40.0)),
+                            ..default()
+                        },
+                        Transform::from_xyz(0.0, radius + 26.0, 0.3),
+                    ));
+                });
             }
         } else {
             let (more, verb) = if piece.value < planet.number {
@@ -357,7 +363,7 @@ pub fn visit_planets(
             body.vel = away * 320.0;
         }
     }
-    if !planets.is_empty() && planets.iter().all(|(p, _)| p.visited) {
+    if !planets.is_empty() && planets.iter().all(|(_, p)| p.visited) {
         game.phase = Phase::Complete;
         sfx.play(Sound::Complete);
     }

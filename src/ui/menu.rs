@@ -152,11 +152,33 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
         ))
         .id();
     commands.entity(root).with_children(|c| {
-        c.spawn((
-            Text::new("Number Blocks"),
-            TextFont::from_font_size(46.0),
-            TextColor(INK),
-        ));
+        // The title, with 1 to 5 standing in a row beside it, waiting to
+        // play.
+        c.spawn(Node {
+            flex_direction: FlexDirection::Row,
+            align_items: AlignItems::FlexEnd,
+            column_gap: px(18),
+            ..default()
+        })
+        .with_children(|row| {
+            row.spawn((
+                Text::new("Number Blocks"),
+                TextFont::from_font_size(46.0),
+                TextColor(INK),
+            ));
+            row.spawn(Node {
+                flex_direction: FlexDirection::Row,
+                align_items: AlignItems::FlexEnd,
+                column_gap: px(6),
+                ..default()
+            })
+            .with_children(|team| {
+                for n in 1..=5 {
+                    let s = crate::piece::shape::Shape::new(1, n);
+                    crate::ui::chooser::mini_piece(team, n, s, 11.0, false);
+                }
+            });
+        });
         // World tabs.
         c.spawn(Node {
             flex_direction: FlexDirection::Row,
