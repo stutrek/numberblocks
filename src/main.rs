@@ -24,6 +24,7 @@ mod progress;
 mod race;
 mod rays;
 mod render;
+mod say;
 mod rocket;
 mod sound;
 mod stairs;
@@ -99,6 +100,7 @@ fn main() {
                 )
                     .chain(),
                 ui::controls::paint_control_icons,
+                ui::pics::paint_pics,
                 ui::menu::spawn_menu,
                 ui::split::spawn_split_modal,
                 ui::shape_chooser::spawn_shape_modal,

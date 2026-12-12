@@ -3,6 +3,7 @@ pub mod chooser;
 pub mod controls;
 pub mod hud;
 pub mod menu;
+pub mod pics;
 pub mod preview;
 pub mod scroll;
 pub mod shape_chooser;

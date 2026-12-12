@@ -12,6 +12,7 @@ use crate::physics::{Aabb, TILE, fits};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
 use crate::render::{Art, INK, ray_color};
+use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
 use crate::util::XorShift;
 
@@ -204,7 +205,12 @@ pub fn try_launch(
         return false;
     }
     if piece.value < 10 {
-        let why = format!("You're {}. Grow to 10 to become a rocket!", piece.value);
+        let why = crate::say::wants(
+            Glyph::tagged(Pic::LaunchPad, 10),
+            10,
+            piece.value,
+            format!("You're {}. Grow to 10 to become a rocket!", piece.value),
+        );
         game.refuse_once(sfx, piece, why);
         return false;
     }
@@ -312,7 +318,10 @@ pub fn visit_planets(
             planet.visited = true;
             sfx.play(Sound::Planet);
             fx.add(Burst::confetti(planet.center));
-            game.toast(format!("You visited planet {}!", planet.number));
+            game.toast(Say::new(
+                vec![Glyph::tagged(Pic::Planet, planet.number), Glyph::icon(Pic::Star)],
+                format!("You visited planet {}!", planet.number),
+            ));
             for c in children.iter() {
                 if let Ok(mut t) = labels.get_mut(c) {
                     t.0 = format!("{} *", planet.number);
@@ -324,9 +333,14 @@ pub fn visit_planets(
             } else {
                 (piece.value - planet.number, "Drop (Split)")
             };
-            let why = format!(
-                "Planet {} needs exactly {}. You're {}: {verb} {more}!",
-                planet.number, planet.number, piece.value
+            let why = crate::say::wants(
+                Glyph::tagged(Pic::Planet, planet.number),
+                planet.number,
+                piece.value,
+                format!(
+                    "Planet {} needs exactly {}. You're {}: {verb} {more}!",
+                    planet.number, planet.number, piece.value
+                ),
             );
             game.refuse(&mut sfx, &mut piece, why);
             // Bounce off.
@@ -351,11 +365,15 @@ pub fn jettison(
     body: &Body,
 ) {
     if !lose_booster(commands, game, fx, rng, piece, body) {
-        game.refuse(
-            sfx,
-            piece,
+        let why = Say::new(
+            vec![
+                Glyph::tagged(Pic::Rocket, 10),
+                Glyph::icon(Pic::Split),
+                Glyph::Not,
+            ],
             "A rocket needs 10 blocks to fly. Keep them all!",
         );
+        game.refuse(sfx, piece, why);
     }
 }
 

@@ -12,6 +12,7 @@ use crate::piece::shape::{Shape, ray_shape};
 use crate::piece::{Body, Leader, Piece, Riding, bottom_center, place_near};
 use crate::render::{INK, ray_color};
 use crate::rocket::Rocket;
+use crate::say::{Glyph, Pic, Say};
 
 #[derive(Component)]
 pub struct Ray {
@@ -235,10 +236,13 @@ pub fn ride_rays(
             } else {
                 ("rows", "tall")
             };
-            let why = format!(
-                "A {k}-ray needs {k} {way}: {v} can't be {k} {part}.",
-                k = ray.k,
-                v = piece.value
+            let why = Say::new(
+                vec![ray_glyph(ray.k, ray.vertical()), Glyph::piece(piece.value), Glyph::Not],
+                format!(
+                    "A {k}-ray needs {k} {way}: {v} can't be {k} {part}.",
+                    k = ray.k,
+                    v = piece.value
+                ),
             );
             game.refuse(&mut sfx, &mut piece, why);
             piece.ray_cooldown = 1.0;
@@ -295,8 +299,20 @@ pub fn ride_rays(
     }
 }
 
-/// Why some followers stay behind when the leader gets on a k-ray.
-fn wait_message(values: &[u32], k: u32, vertical: bool) -> String {
+/// A k-ray in a picture sentence.
+fn ray_glyph(k: u32, vertical: bool) -> Glyph {
+    Glyph::tagged(if vertical { Pic::RayUp } else { Pic::RayAcross }, k)
+}
+
+/// Why some followers stay behind when the leader gets on a k-ray: who
+/// waits, asleep, and the ray they can't ride.
+fn wait_message(values: &[u32], k: u32, vertical: bool) -> Say {
+    let mut glyphs: Vec<Glyph> = values.iter().map(|&v| Glyph::piece(v)).collect();
+    glyphs.extend([Glyph::icon(Pic::Zzz), ray_glyph(k, vertical), Glyph::Not]);
+    Say::new(glyphs, wait_words(values, k, vertical))
+}
+
+fn wait_words(values: &[u32], k: u32, vertical: bool) -> String {
     let (way, part) = if vertical {
         ("columns", "wide")
     } else {
@@ -348,12 +364,21 @@ mod tests {
     #[test]
     fn wait_message_names_who_waits() {
         assert_eq!(
-            wait_message(&[3], 2, true),
+            wait_message(&[3], 2, true).caption,
             "3 waits here: a 2-ray needs 2 columns, and 3 can't be 2 wide."
         );
         assert_eq!(
-            wait_message(&[1, 3, 5], 2, false),
+            wait_message(&[1, 3, 5], 2, false).caption,
             "1, 3 and 5 wait here: a 2-ray needs 2 rows, and they can't be 2 tall."
+        );
+        assert_eq!(
+            wait_message(&[3], 2, true).glyphs,
+            vec![
+                Glyph::piece(3),
+                Glyph::icon(Pic::Zzz),
+                Glyph::tagged(Pic::RayUp, 2),
+                Glyph::Not
+            ]
         );
     }
 

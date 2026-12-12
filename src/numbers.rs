@@ -1,8 +1,9 @@
-//! Number rules and sentences, with no Bevy: which numbers a door lets
+//! Number rules and sentences (in words and pictures), with no Bevy: which numbers a door lets
 //! through, and the little sums shown when a piece's number changes.
 //!
 //! Text uses plain ASCII ("x", "-") because the built-in font has nothing else.
 
+use crate::say::{Glyph, Pic, Say, wants};
 use crate::util::XorShift;
 
 /// Who a number door lets through.
@@ -46,21 +47,37 @@ impl DoorRule {
     }
 
     /// Why a piece worth `value` can't come in, for a young child.
-    pub fn refusal(self, value: u32) -> String {
+    pub fn refusal(self, value: u32) -> Say {
         match self {
-            DoorRule::Equal(n) if value > n => format!(
-                "This door is for {n}. You are {value}: that's {} too many! Try SPLIT.",
-                value - n
+            DoorRule::Equal(n) if value > n => wants(
+                Glyph::tagged(Pic::Door, n),
+                n,
+                value,
+                format!(
+                    "This door is for {n}. You are {value}: that's {} too many! Try SPLIT.",
+                    value - n
+                ),
             ),
-            DoorRule::Equal(n) => format!(
-                "This door is for {n}. You are {value}: you need {} more!",
-                n - value
+            DoorRule::Equal(n) => wants(
+                Glyph::tagged(Pic::Door, n),
+                n,
+                value,
+                format!(
+                    "This door is for {n}. You are {value}: you need {} more!",
+                    n - value
+                ),
             ),
             DoorRule::Club(n) => {
                 let members: Vec<String> = (1..=5).map(|i| (n * i).to_string()).collect();
-                format!(
-                    "Only the {n}s club: {}... You are {value}!",
-                    members.join(", ")
+                let mut glyphs = vec![Glyph::tagged(Pic::Club, n)];
+                glyphs.extend((1..=4).map(|i| Glyph::Num(n * i)));
+                glyphs.extend([Glyph::piece(value), Glyph::Not]);
+                Say::new(
+                    glyphs,
+                    format!(
+                        "Only the {n}s club: {}... You are {value}!",
+                        members.join(", ")
+                    ),
                 )
             }
         }
@@ -68,8 +85,8 @@ impl DoorRule {
 }
 
 /// Why a flag that wants exactly `goal` won't finish the level for `value`.
-pub fn goal_refusal(goal: u32, value: u32) -> String {
-    if value > goal {
+pub fn goal_refusal(goal: u32, value: u32) -> Say {
+    let caption = if value > goal {
         format!(
             "This flag wants {goal}. You are {value}: that's {} too many! Try SPLIT.",
             value - goal
@@ -79,12 +96,13 @@ pub fn goal_refusal(goal: u32, value: u32) -> String {
             "This flag wants {goal}. You are {value}: find {} more!",
             goal - value
         )
-    }
+    };
+    wants(Glyph::tagged(Pic::Flag, goal), goal, value, caption)
 }
 
 /// Why a staircase step won't take `value`: it needs exactly `step`.
-pub fn step_refusal(step: u32, value: u32) -> String {
-    if value > step {
+pub fn step_refusal(step: u32, value: u32) -> Say {
+    let caption = if value > step {
         format!(
             "This step needs {step}. You are {value}: that's {} too many! Try SPLIT.",
             value - step
@@ -94,7 +112,8 @@ pub fn step_refusal(step: u32, value: u32) -> String {
             "This step needs {step}. You are {value}: find {} more!",
             step - value
         )
-    }
+    };
+    wants(Glyph::tagged(Pic::Step, step), step, value, caption)
 }
 
 /// How many blocks in a staircase of `k` steps: 1 + 2 + ... + k, the
@@ -144,13 +163,24 @@ pub fn parts(part: u32, count: u32) -> String {
 }
 
 /// Why an exact racer starts again: it got to double the goal or more.
-pub fn race_too_big(value: u32, goal: u32) -> String {
+pub fn race_too_big(value: u32, goal: u32) -> Say {
     let what = if value == goal * 2 {
         "double"
     } else {
         "more than double"
     };
-    format!("{value} is {what} {goal}! Too big. Start again from 1.")
+    Say::new(
+        vec![
+            Glyph::piece(value),
+            Glyph::Op('>'),
+            Glyph::Num(goal),
+            Glyph::Op('x'),
+            Glyph::Num(2),
+            Glyph::Then,
+            Glyph::piece(1),
+        ],
+        format!("{value} is {what} {goal}! Too big. Start again from 1."),
+    )
 }
 
 /// The biggest number a racer can be: past this there are too many blocks
@@ -184,15 +214,25 @@ impl RaceOp {
 
     /// Run `value` through the gate: the new value and the sum to show, or
     /// why it can't be done.
-    pub fn apply(self, value: u32) -> Result<(u32, String), String> {
+    pub fn apply(self, value: u32) -> Result<(u32, String), Say> {
         let (new, sum) = match self {
             Self::Add(n) => (value + n, plus(value, n)),
             Self::Sub(n) if n >= value => {
-                return Err(if n == value {
-                    format!("{value} - {n} = 0. You can't be nothing! You stay {value}.")
-                } else {
-                    format!("You can't take {n} away from {value}! You stay {value}.")
-                });
+                return Err(Say::new(
+                    vec![
+                        Glyph::Num(value),
+                        Glyph::Op('-'),
+                        Glyph::Num(n),
+                        Glyph::Not,
+                        Glyph::Then,
+                        Glyph::piece(value),
+                    ],
+                    if n == value {
+                        format!("{value} - {n} = 0. You can't be nothing! You stay {value}.")
+                    } else {
+                        format!("You can't take {n} away from {value}! You stay {value}.")
+                    },
+                ));
             }
             Self::Sub(n) => (value - n, minus(value, n)),
             Self::Mul(n) => (value * n, format!("{value} x {n} = {}", value * n)),
@@ -200,8 +240,21 @@ impl RaceOp {
         if new > RACE_MAX {
             // The sum without its answer: "50 x 3".
             let question = sum.split(" = ").next().unwrap_or_default();
-            return Err(format!(
-                "{question} is too big! {RACE_MAX} is the most. You stay {value}."
+            let (op, n) = match self {
+                Self::Add(n) => ('+', n),
+                Self::Sub(n) => ('-', n),
+                Self::Mul(n) => ('x', n),
+            };
+            return Err(Say::new(
+                vec![
+                    Glyph::Num(value),
+                    Glyph::Op(op),
+                    Glyph::Num(n),
+                    Glyph::Op('>'),
+                    Glyph::Num(RACE_MAX),
+                    Glyph::Not,
+                ],
+                format!("{question} is too big! {RACE_MAX} is the most. You stay {value}."),
             ));
         }
         Ok((new, sum))
@@ -275,10 +328,10 @@ mod tests {
     #[test]
     fn race_too_big_explains() {
         assert_eq!(
-            race_too_big(20, 10),
+            race_too_big(20, 10).caption,
             "20 is double 10! Too big. Start again from 1."
         );
-        assert!(race_too_big(23, 10).contains("more than double"));
+        assert!(race_too_big(23, 10).caption.contains("more than double"));
     }
 
     #[test]
@@ -293,10 +346,19 @@ mod tests {
             RaceOp::Sub(5)
                 .apply(3)
                 .unwrap_err()
+                .caption
                 .contains("take 5 away from 3")
         );
-        assert!(RaceOp::Sub(3).apply(3).unwrap_err().contains("nothing"));
+        assert!(
+            RaceOp::Sub(3)
+                .apply(3)
+                .unwrap_err()
+                .caption
+                .contains("nothing")
+        );
         let big = RaceOp::Mul(3).apply(50).unwrap_err();
+        assert_eq!(big.glyphs[4], Glyph::Num(RACE_MAX));
+        let big = big.caption;
         assert!(big.starts_with("50 x 3 is too big"), "{big}");
         assert_eq!(RaceOp::Add(50).apply(50).map(|r| r.0), Ok(100));
     }
@@ -348,8 +410,8 @@ mod tests {
         let d = DoorRule::Equal(7);
         assert!(d.admits(7));
         assert!(!d.admits(6) && !d.admits(8) && !d.admits(14));
-        assert!(d.refusal(9).contains("2 too many"));
-        assert!(d.refusal(4).contains("3 more"));
+        assert!(d.refusal(9).caption.contains("2 too many"));
+        assert!(d.refusal(4).caption.contains("3 more"));
     }
 
     #[test]
@@ -360,7 +422,8 @@ mod tests {
         assert!(!twos.admits(0));
         assert!(DoorRule::Club(3).admits(9));
         assert_eq!(twos.label(), "2s club");
-        assert!(twos.refusal(7).contains("2, 4, 6, 8, 10"));
+        assert!(twos.refusal(7).caption.contains("2, 4, 6, 8, 10"));
+        assert_eq!(twos.refusal(7).glyphs.last(), Some(&Glyph::Not));
     }
 
     #[test]
@@ -372,8 +435,10 @@ mod tests {
 
     #[test]
     fn goal_flags_explain() {
-        assert!(goal_refusal(5, 7).contains("2 too many"));
-        assert!(goal_refusal(10, 6).contains("find 4 more"));
+        assert!(goal_refusal(5, 7).caption.contains("2 too many"));
+        assert!(goal_refusal(10, 6).caption.contains("find 4 more"));
+        assert_eq!(goal_refusal(10, 6).glyphs[0], Glyph::tagged(Pic::Flag, 10));
+        assert_eq!(goal_refusal(5, 7).glyphs[3], Glyph::icon(Pic::Split));
     }
 
     #[test]
@@ -382,8 +447,8 @@ mod tests {
         assert_eq!(staircase_terms(3), "1 + 2 + 3");
         assert_eq!(triangle(6), 21);
         assert_eq!(triangle(10), 55);
-        assert!(step_refusal(4, 3).contains("find 1 more"));
-        assert!(step_refusal(4, 6).contains("2 too many"));
+        assert!(step_refusal(4, 3).caption.contains("find 1 more"));
+        assert!(step_refusal(4, 6).caption.contains("2 too many"));
     }
 
     #[test]

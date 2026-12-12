@@ -163,7 +163,7 @@ fn paint_hopper() -> Canvas {
 
 /// A Terrible Two running left, dressed as in the game (see
 /// `naughty::build_two`): pink mask, purple legs, pink shoes.
-fn paint_two() -> Canvas {
+pub(crate) fn paint_two() -> Canvas {
     let mut cv = Canvas::new(40, 76);
     for x in [13.0, 27.0] {
         cv.fill(TWO_PURPLE, |p| rbox(p, v(x, 67.0), v(2.5, 4.0), 1.0));

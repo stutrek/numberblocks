@@ -7,6 +7,7 @@ use crate::numbers::DoorRule;
 use crate::physics::{Aabb, Solid};
 use crate::piece::Piece;
 use crate::piece::shape::Shape;
+use crate::say::Say;
 use crate::sound::{Sfx, Sound};
 
 /// How long a toast stays up.
@@ -143,7 +144,7 @@ pub struct Game {
     /// through (see `solids_for`).
     pub doors: Vec<(Aabb, DoorRule)>,
     /// A short message for the player, and how long to show it.
-    pub toast: Option<(String, f32)>,
+    pub toast: Option<(Say, f32)>,
     /// Blocks placed in this level, and how many of them were collected.
     pub hidden: u32,
     pub found: u32,
@@ -204,13 +205,13 @@ impl Game {
         }
     }
 
-    pub fn toast(&mut self, msg: impl Into<String>) {
+    pub fn toast(&mut self, msg: impl Into<Say>) {
         self.toast = Some((msg.into(), TOAST_SECS));
     }
 
     /// Say no, the way the game always does: the piece wobbles, the Nope
     /// sound plays, and a toast says why.
-    pub fn refuse(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<String>) {
+    pub fn refuse(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<Say>) {
         piece.wobble = 0.3;
         sfx.play(Sound::Nope);
         self.toast(why);
@@ -219,7 +220,7 @@ impl Game {
     /// `refuse`, for something the player keeps doing every tick (pushing
     /// on a door, standing on the wrong step): it says no again only once
     /// the same message has been up for a while.
-    pub fn refuse_once(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<String>) {
+    pub fn refuse_once(&mut self, sfx: &mut Sfx, piece: &mut Piece, why: impl Into<Say>) {
         let why = why.into();
         let fresh =
             matches!(&self.toast, Some((m, t)) if *m == why && *t > TOAST_SECS - REPEAT_SECS);

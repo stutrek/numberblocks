@@ -14,7 +14,7 @@ use crate::ui::theme::{FAINT, INK};
 
 /// Something there is a picture of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Do {
+pub(crate) enum Do {
     Jump,
     Reshape,
     Split,
@@ -206,7 +206,7 @@ impl Canvas {
         }
     }
 
-    fn arrow(&mut self, color: Color, from: Vec2, to: Vec2, width: f32, head: f32) {
+    pub(crate) fn arrow(&mut self, color: Color, from: Vec2, to: Vec2, width: f32, head: f32) {
         let dir = (to - from).normalize();
         let side = Vec2::new(-dir.y, dir.x) * head * 0.6;
         let base = to - dir * head;
@@ -223,6 +223,17 @@ impl Canvas {
         let tip = end + tangent * head * 0.8;
         let base = end - tangent * head * 0.2;
         self.fill(color, |p| triangle(p, tip, base + side, base - side));
+    }
+
+    /// Width over height.
+    pub(crate) fn aspect(&self) -> f32 {
+        self.w as f32 / self.h as f32
+    }
+
+    /// How much of the canvas is painted, 0 to 1.
+    #[cfg(test)]
+    pub(crate) fn coverage(&self) -> f32 {
+        self.px.iter().filter(|p| p[3] > 0.5).count() as f32 / self.px.len() as f32
     }
 
     pub(crate) fn into_image(self) -> Image {
@@ -296,7 +307,7 @@ const OK: Color = Color::srgb(0.24, 0.71, 0.29);
 const NO: Color = Color::srgb(0.91, 0.15, 0.17);
 
 /// The picture of an action, 64 px square.
-fn paint_action(d: Do) -> Canvas {
+pub(crate) fn paint_action(d: Do) -> Canvas {
     let mut cv = Canvas::new(64, 64);
     match d {
         Do::Jump => {

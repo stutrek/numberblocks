@@ -258,7 +258,6 @@ pub fn apply_layout(
         let show = match t {
             HudText::Title | HudText::Hint => l.details,
             HudText::Pieces => true,
-            HudText::Banner => continue,
         };
         if let Ok(mut n) = nodes.get_mut(e) {
             n.display = if show { Display::Flex } else { Display::None };

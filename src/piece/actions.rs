@@ -12,6 +12,7 @@ use crate::hazards::{FireBar, fireballs};
 use crate::input::{Action, Actions};
 use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
+use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
 use crate::util::XorShift;
 
@@ -88,14 +89,19 @@ pub fn leader_control(
     }
 
     // On a ray your shape is set by the ray.
-    if lead
-        .pieces
-        .get(leader)
-        .is_ok_and(|(_, p, ..)| p.riding.is_some())
-    {
-        for a in [Action::Reshape, Action::Split, Action::Merge] {
+    if let Some(r) = lead.pieces.get(leader).ok().and_then(|(_, p, ..)| p.riding) {
+        let ray = if r.vertical { Pic::RayUp } else { Pic::RayAcross };
+        for (a, pic) in [
+            (Action::Reshape, Pic::Shape),
+            (Action::Split, Pic::Split),
+            (Action::Merge, Pic::Join),
+        ] {
             if actions.take(a) {
-                lead.refuse(leader, "The ray holds your shape. Get off first!");
+                let why = Say::new(
+                    vec![Glyph::tagged(ray, r.k), Glyph::icon(pic), Glyph::Not],
+                    "The ray holds your shape. Get off first!",
+                );
+                lead.refuse(leader, why);
             }
         }
     }
@@ -106,7 +112,17 @@ pub fn leader_control(
         if value >= 2 {
             lead.game.split_select = Some(value / 2);
         } else {
-            lead.refuse(leader, "1 can't split. Collect more blocks!");
+            let why = Say::new(
+                vec![
+                    Glyph::piece(1),
+                    Glyph::icon(Pic::Split),
+                    Glyph::Not,
+                    Glyph::Then,
+                    Glyph::icon(Pic::Collect),
+                ],
+                "1 can't split. Collect more blocks!",
+            );
+            lead.refuse(leader, why);
         }
     }
     if actions.take(Action::Merge) {
@@ -122,7 +138,7 @@ pub fn leader_control(
 
 impl Lead<'_, '_> {
     /// Say no to the leader (see `Game::refuse`).
-    fn refuse(&mut self, leader: Entity, why: &str) {
+    fn refuse(&mut self, leader: Entity, why: impl Into<Say>) {
         if let Ok((_, mut p, ..)) = self.pieces.get_mut(leader) {
             self.game.refuse(&mut self.sfx, &mut p, why);
         }
@@ -206,11 +222,20 @@ impl Lead<'_, '_> {
                 let top = self.top(leader);
                 self.fx.say(top, crate::numbers::split(value - k, k));
             } else {
-                let why = format!(
-                    "There's no room here to split {value} into {} + {k}.",
-                    value - k
+                let why = Say::new(
+                    vec![
+                        Glyph::Num(value - k),
+                        Glyph::Op('+'),
+                        Glyph::Num(k),
+                        Glyph::Not,
+                        Glyph::icon(Pic::Wall),
+                    ],
+                    format!(
+                        "There's no room here to split {value} into {} + {k}.",
+                        value - k
+                    ),
                 );
-                self.refuse(leader, &why);
+                self.refuse(leader, why);
             }
         } else {
             self.game.split_select = Some(k);
@@ -255,11 +280,18 @@ impl Lead<'_, '_> {
                 self.fx
                     .say(top, crate::numbers::times(want.cols, want.rows));
             } else {
-                let why = format!(
-                    "There's no safe room here to be {} x {}.",
-                    want.cols, want.rows
+                let why = Say::new(
+                    vec![
+                        Glyph::shaped(value, want.cols, want.rows),
+                        Glyph::Not,
+                        Glyph::icon(Pic::Wall),
+                    ],
+                    format!(
+                        "There's no safe room here to be {} x {}.",
+                        want.cols, want.rows
+                    ),
                 );
-                self.refuse(leader, &why);
+                self.refuse(leader, why);
             }
         } else {
             self.game.shape_select = Some(all[i]);
@@ -275,7 +307,10 @@ impl Lead<'_, '_> {
         let Some(i) = self.game.action_menu else {
             if actions.take(Action::Menu) {
                 if menu_items(value, count).is_empty() {
-                    let why = "Collect more blocks, then you can change shape and split!";
+                    let why = Say::new(
+                        vec![Glyph::piece(value), Glyph::Then, Glyph::icon(Pic::Collect)],
+                        "Collect more blocks, then you can change shape and split!",
+                    );
                     self.refuse(leader, why);
                 } else {
                     self.game.action_menu = Some(0);
@@ -313,7 +348,11 @@ impl Lead<'_, '_> {
     /// Open the shape chooser on the next shape that fits here.
     fn open_shapes(&mut self, leader: Entity, value: u32, danger: &[(Vec2, f32)]) {
         if value < 2 {
-            self.refuse(leader, "1 is one block: it only has one shape.");
+            let why = Say::new(
+                vec![Glyph::piece(1), Glyph::icon(Pic::Shape), Glyph::Not],
+                "1 is one block: it only has one shape.",
+            );
+            self.refuse(leader, why);
         } else if let Ok((_, p, body, _)) = self.pieces.get(leader) {
             self.game.shape_select = next_fitting_shape(&self.game, p.shape, body.rect, danger);
             self.sfx.play(Sound::Beep);
@@ -350,7 +389,12 @@ impl Lead<'_, '_> {
             }
             self.sfx.play(Sound::Beep);
         } else {
-            self.refuse(leader, "There's only one of you. Split first!");
+            let value = self.pieces.get(leader).map_or(1, |(_, p, ..)| p.value);
+            let why = Say::new(
+                vec![Glyph::piece(value), Glyph::Then, Glyph::icon(Pic::Split)],
+                "There's only one of you. Split first!",
+            );
+            self.refuse(leader, why);
         }
     }
 }
@@ -608,9 +652,10 @@ fn merge(
     game: &Game,
     leader: Entity,
     pieces: &mut PieceQuery,
-) -> Result<u32, &'static str> {
+) -> Result<u32, Say> {
+    let nobody = |caption: &str| Say::new(vec![Glyph::icon(Pic::Join), Glyph::Not], caption);
     let Ok((_, _, lbody, _)) = pieces.get(leader) else {
-        return Err("There's nobody to join.");
+        return Err(nobody("There's nobody to join."));
     };
     let lrect = lbody.rect;
     let other = pieces
@@ -623,10 +668,10 @@ fn merge(
         })
         .map(|(e, p, ..)| (e, p.value));
     let Ok((_, mut piece, mut body, _)) = pieces.get_mut(leader) else {
-        return Err("There's nobody to join.");
+        return Err(nobody("There's nobody to join."));
     };
     let Some((other, other_value)) = other else {
-        return Err("To join, stand right next to another piece.");
+        return Err(nobody("To join, stand right next to another piece."));
     };
     let total = piece.value + other_value;
     match refit(game, piece.shape, body.rect, total) {
@@ -637,7 +682,10 @@ fn merge(
             commands.entity(other).despawn();
             Ok(total)
         }
-        None => Err("There's no room here to join up."),
+        None => Err(Say::new(
+            vec![Glyph::icon(Pic::Join), Glyph::Not, Glyph::icon(Pic::Wall)],
+            "There's no room here to join up.",
+        )),
     }
 }
 

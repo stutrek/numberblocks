@@ -1,5 +1,6 @@
 //! On-screen text: level name and hint, pieces, goal (all in the toolbar),
-//! and the banner for toasts and level complete.
+//! and the banner: a bubble that pops up with a picture sentence (see
+//! `say`) for toasts, the rocket countdown and level complete.
 
 use bevy::prelude::*;
 
@@ -7,6 +8,8 @@ use crate::game::{Game, Levels, Phase};
 use crate::input::{Action, Actions};
 use crate::piece::{Leader, Piece};
 use crate::rocket::Countdown;
+use crate::say::{Glyph, Pic, Say};
+use crate::ui::pics::{Pics, caption, spawn_say};
 use crate::ui::theme::INK;
 
 /// Which line of HUD text this is.
@@ -15,48 +18,83 @@ pub enum HudText {
     Title,
     Hint,
     Pieces,
-    Banner,
 }
+
+/// The banner bubble, which pops in when its message changes.
+#[derive(Component, Default)]
+pub struct Banner {
+    shown: Say,
+    /// Seconds since the message changed.
+    age: f32,
+}
+
+/// The row the banner's picture sentence goes in.
+#[derive(Component)]
+pub struct BannerRow;
+
+/// The banner's words, for grown-ups.
+#[derive(Component)]
+pub struct BannerCaption;
 
 /// The level's name, hint and goal in the toolbar (see `ui::toolbar`); the
 /// moving tip goes at its end.
 #[derive(Component)]
 pub struct HudColumn;
 
-/// The banner for toasts and level complete, centred over the open area.
+/// The banner for toasts and level complete, at the top of the screen so
+/// it doesn't hide the pieces.
 pub fn spawn_hud(mut commands: Commands) {
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
             left: px(0),
             right: px(0),
-            top: percent(38),
+            top: px(18),
             justify_content: JustifyContent::Center,
             ..default()
         },
         children![(
-            HudText::Banner,
-            Text::new(""),
-            TextFont::from_font_size(34.0),
-            TextColor(INK),
-            TextLayout::default().with_justify(Justify::Center),
+            Banner::default(),
             Node {
+                display: Display::None,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::Center,
+                row_gap: px(8),
                 padding: UiRect::axes(px(24), px(14)),
-                border_radius: BorderRadius::all(px(16)),
+                border_radius: BorderRadius::all(px(24)),
+                border: UiRect::all(px(4)),
+                max_width: percent(92),
                 ..default()
             },
-            BackgroundColor(Color::NONE),
+            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.92)),
+            BorderColor::all(Color::srgb(1.0, 0.8, 0.1)),
+            UiTransform::default(),
+            children![(BannerRow, Node::default()), (BannerCaption, caption(""))],
         )],
     ));
 }
 
+/// How big the banner is `age` seconds after its message changed: it pops
+/// past full size and settles.
+fn pop(age: f32) -> f32 {
+    let t = (age / 0.35).min(1.0);
+    let overshoot = (t * std::f32::consts::PI).sin() * 0.15 * (1.0 - t);
+    0.6 + 0.4 * (1.0 - (1.0 - t).powi(3)) + overshoot
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn update_hud(
+    mut commands: Commands,
     time: Res<Time>,
     mut game: ResMut<Game>,
     levels: Res<Levels>,
+    pics: Res<Pics>,
     pieces: Query<(&Piece, Has<Leader>)>,
     countdown: Query<&Countdown>,
-    mut texts: Query<(&HudText, &mut Text, Option<&mut BackgroundColor>)>,
+    mut texts: Query<(&HudText, &mut Text), Without<BannerCaption>>,
+    banner: Single<(&mut Banner, &mut Node, &mut UiTransform)>,
+    row: Single<Entity, With<BannerRow>>,
+    mut words: Single<&mut Text, With<BannerCaption>>,
 ) {
     if let Some((_, t)) = &mut game.toast {
         *t -= time.delta_secs();
@@ -84,35 +122,42 @@ pub fn update_hud(
     } else {
         format!("Blocks: {total}")
     };
-    let found = if let Some(r) = game.race {
-        match (r.star, r.made) {
-            (0, n) => format!("You made {n}!\n"),
-            (_, n) if game.all_found() => format!("You made {n}! Gold star!\n"),
-            (star, n) => format!("You made {n}. Make {star} for a gold star!\n"),
-        }
-    } else if game.hidden == 0 {
-        String::new()
-    } else if game.all_found() {
-        format!("You found all {} blocks!\n", game.hidden)
-    } else {
-        format!("You found {} of {} blocks.\n", game.found, game.hidden)
-    };
     let picking = game.split_select.is_some() || game.shape_select.is_some();
     let msg = match (game.phase, picking) {
-        (Phase::Complete, _) if game.is_last_level(&levels) => {
-            format!("You finished every level!\n{found}Press Jump to play again")
-        }
-        (Phase::Complete, _) => format!("Level complete!\n{found}Press Jump for the next one"),
+        (Phase::Complete, _) => complete_say(&game, game.is_last_level(&levels)),
         // The split and shape choosers show themselves (see `ui::split`
         // and `ui::shape_chooser`).
-        (_, true) => String::new(),
+        (_, true) => Say::default(),
         _ => match (countdown.iter().next(), &game.toast) {
-            (Some(c), _) => format!("{}...", c.n),
+            (Some(c), _) => Say::new(
+                vec![Glyph::icon(Pic::Rocket), Glyph::Num(c.n)],
+                format!("{}...", c.n),
+            ),
             (None, Some((toast, _))) => toast.clone(),
-            _ => String::new(),
+            _ => Say::default(),
         },
     };
-    for (slot, mut text, bg) in &mut texts {
+    let (mut banner, mut node, mut scale) = banner.into_inner();
+    if banner.shown != msg {
+        commands.entity(*row).despawn_related::<Children>();
+        commands
+            .entity(*row)
+            .with_children(|c| spawn_say(c, &msg, &pics, 64.0));
+        words.0.clone_from(&msg.caption);
+        banner.age = 0.0;
+        node.display = if msg.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        banner.shown = msg;
+    }
+    banner.age += time.delta_secs();
+    let s = pop(banner.age);
+    if scale.scale.x != s {
+        scale.scale = Vec2::splat(s);
+    }
+    for (slot, mut text) in &mut texts {
         let new = match slot {
             // Trail levels are numbered in their name already.
             HudText::Title if game.level.world == crate::level::endless::WORLD => {
@@ -121,21 +166,50 @@ pub fn update_hud(
             HudText::Title => format!("{}. {}", levels.place(game.index), game.level.name),
             HudText::Hint => game.level.hint.clone(),
             HudText::Pieces => pieces_line.clone(),
-            HudText::Banner => msg.clone(),
         };
         if text.0 != new {
             text.0 = new;
         }
-        if *slot == HudText::Banner
-            && let Some(mut bg) = bg
-        {
-            bg.0 = if msg.is_empty() {
-                Color::NONE
-            } else {
-                Color::srgba(1.0, 1.0, 1.0, 0.8)
-            };
-        }
     }
+}
+
+/// What the banner says when the level is done: the flag, then how it
+/// went (a race's number and star, or the hidden blocks found).
+fn complete_say(game: &Game, last: bool) -> Say {
+    let mut glyphs = vec![Glyph::icon(Pic::Flag)];
+    let found = if let Some(r) = game.race {
+        glyphs.push(Glyph::piece(r.made));
+        if game.all_found() {
+            glyphs.push(Glyph::icon(Pic::Star));
+        }
+        match (r.star, r.made) {
+            (0, n) => format!("You made {n}!"),
+            (_, n) if game.all_found() => format!("You made {n}! Gold star!"),
+            (star, n) => format!("You made {n}. Make {star} for a gold star!"),
+        }
+    } else if game.hidden == 0 {
+        glyphs.push(Glyph::icon(Pic::Star));
+        String::new()
+    } else {
+        glyphs.extend([
+            Glyph::icon(Pic::Collect),
+            Glyph::Num(game.found),
+            Glyph::Op('/'),
+            Glyph::Num(game.hidden),
+        ]);
+        if game.all_found() {
+            glyphs.push(Glyph::icon(Pic::Star));
+            format!("You found all {} blocks!", game.hidden)
+        } else {
+            format!("You found {} of {} blocks.", game.found, game.hidden)
+        }
+    };
+    let head = if last {
+        "You finished every level!"
+    } else {
+        "Level complete!"
+    };
+    Say::new(glyphs, format!("{head} {found}").trim_end().to_string())
 }
 
 /// On the level-complete screen, Jump moves on.

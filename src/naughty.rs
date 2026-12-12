@@ -16,6 +16,7 @@ use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
 use crate::piece::{Body, GRAVITY, JUMP_SPEED, Leader, MAX_FALL, Piece, top_center};
 use crate::render::{INK, MAGENTA, WHITE, block_style, darker};
+use crate::say::{Glyph, Pic};
 use crate::sound::{Sfx, Sound};
 
 const MASK_GREEN: Color = Color::srgb(0.49, 0.80, 0.56);
@@ -279,7 +280,16 @@ pub fn run_twos(
             sfx.play(Sound::Giggle);
             if !*told {
                 *told = true;
-                game.toast("A Terrible Two took 2 blocks! Grab them back!");
+                game.toast(crate::say::Say::new(
+                    vec![
+                        Glyph::icon(Pic::Two),
+                        Glyph::Op('-'),
+                        Glyph::Num(2),
+                        Glyph::Then,
+                        Glyph::icon(Pic::Collect),
+                    ],
+                    "A Terrible Two took 2 blocks! Grab them back!",
+                ));
             }
             break;
         }
