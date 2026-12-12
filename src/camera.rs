@@ -28,6 +28,7 @@ pub fn spawn_camera(mut commands: Commands) {
 
 pub fn follow_camera(
     time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
     game: Res<Game>,
     layout: Res<ScreenLayout>,
     window: Single<&Window, With<PrimaryWindow>>,
@@ -72,10 +73,14 @@ pub fn follow_camera(
     }
     let Ok(body) = leader.single() else { return };
     let view = Vec2::new(view_h * aspect, view_h);
-    let mut target = body.rect.center() + Vec2::new(0.0, TILE * 1.5);
+    // Follow where the leader is drawn, not where the last tick put it, so
+    // the camera glides as smoothly as the piece does.
+    let drawn = body.drawn_min(fixed.overstep_fraction());
+    let size = body.rect.size();
+    let mut target = drawn + size / 2.0 + Vec2::new(0.0, TILE * 1.5);
     // A racer needs to see the gates coming, so look ahead.
     if game.level.kind == crate::level::LevelKind::Race {
-        target.x = body.rect.max.x + view.x * 0.15;
+        target.x = drawn.x + size.x + view.x * 0.15;
     }
     // How far past each end of the level the camera may look, in world units.
     let past = Vec2::new(side * scale, 0.0);

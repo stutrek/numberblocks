@@ -142,7 +142,14 @@ pub struct Body {
     pub vel: Vec2,
     pub grounded: bool,
     pub blocked_x: bool,
+    /// Where `rect.min` was at the start of this fixed tick, so drawing can
+    /// blend between ticks (see `drawn_min`).
+    pub prev: Vec2,
 }
+
+/// Further than this between two ticks is a jump (respawn, a race track
+/// looping back), drawn at once rather than slid across.
+const TELEPORT: f32 = 3.0 * TILE;
 
 impl Body {
     pub fn new(rect: Aabb) -> Self {
@@ -151,7 +158,27 @@ impl Body {
             vel: Vec2::ZERO,
             grounded: false,
             blocked_x: false,
+            prev: rect.min,
         }
+    }
+
+    /// Where to draw the bottom-left corner, `a` (0..1) of the way from the
+    /// last fixed tick to the next. Gameplay runs at a fixed 60 Hz but the
+    /// screen draws whenever it likes; without this, a frame that falls
+    /// between ticks (or gets two) makes moving pieces stutter.
+    pub fn drawn_min(&self, a: f32) -> Vec2 {
+        if self.prev.distance(self.rect.min) > TELEPORT {
+            self.rect.min
+        } else {
+            self.prev.lerp(self.rect.min, a)
+        }
+    }
+}
+
+/// First thing each fixed tick: remember where every body was.
+pub fn remember_positions(mut bodies: Query<&mut Body>) {
+    for mut b in &mut bodies {
+        b.prev = b.rect.min;
     }
 }
 

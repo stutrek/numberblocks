@@ -150,6 +150,7 @@ fn main() {
             FixedUpdate,
             (
                 (
+                    piece::remember_positions,
                     dev::play_script,
                     piece::tick_timers,
                     piece::actions::leader_control,

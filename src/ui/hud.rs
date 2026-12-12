@@ -118,6 +118,15 @@ pub fn update_hud(
         },
     };
     let (mut banner, mut node, mut scale) = banner.into_inner();
+    // An exact race's goal sign is at the top: the bubble goes under it.
+    let drop = if game.level.kind == crate::level::LevelKind::Race && game.level.goal > 0 {
+        px(160)
+    } else {
+        px(0)
+    };
+    if node.margin.top != drop {
+        node.margin.top = drop;
+    }
     if banner.shown != msg {
         commands.entity(*row).despawn_related::<Children>();
         commands

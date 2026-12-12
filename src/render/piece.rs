@@ -498,6 +498,7 @@ pub fn animate_outline(time: Res<Time>, mut glows: Query<&mut Sprite, With<Outli
 
 pub fn sync_piece_transforms(
     time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
     game: Res<Game>,
     mut q: Query<(
         &Body,
@@ -527,7 +528,8 @@ pub fn sync_piece_transforms(
         } else {
             0.0
         };
-        tf.translation = (body.rect.min + Vec2::new(wobble, bob + dance)).extend(10.0);
+        let at = body.drawn_min(fixed.overstep_fraction());
+        tf.translation = (at + Vec2::new(wobble, bob + dance)).extend(10.0);
         let blink = p.invulnerable > 0.0 && (t * 12.0).sin() < 0.0;
         *vis = if blink {
             Visibility::Hidden

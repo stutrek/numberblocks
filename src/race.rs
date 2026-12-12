@@ -34,9 +34,13 @@ use crate::physics::{Aabb, TILE};
 use crate::piece::shape::race_shape;
 use crate::piece::{Body, Intent, Leader, Piece, shape_size, top_center};
 use crate::render::{INK, ray_color};
+use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
 use crate::util::XorShift;
 
+/// Races run this much faster than the level's `Speed` says (they felt
+/// slow; scaling here leaves the level data, and its golden hashes, alone).
+const SPEED_UP: f32 = 1.25;
 /// Seconds to hop from one lane to the other.
 const HOP_TIME: f32 = 0.35;
 /// Seconds to wait at the start before running.
@@ -138,7 +142,7 @@ pub fn spawn_race(commands: &mut Commands, level: &LevelData, rect: Aabb) {
             goal: None,
             start_front,
             start_value,
-            speed: race_e.float("Speed", 5.0) as f32 * TILE,
+            speed: race_e.float("Speed", 5.0) as f32 * TILE * SPEED_UP,
             star: race_e.int("Star", 0).max(0) as u32,
             seed: race_e.int("Seed", 0).max(0) as u32,
             rng: XorShift::default(),
@@ -178,8 +182,20 @@ fn spawn_finish_line(commands: &mut Commands, x: f32, bottom: f32, top: f32) {
         });
 }
 
-/// A gate: a see-through panel in the colour of its number, with its sign.
-fn spawn_gate(commands: &mut Commands, race: &Race, op: RaceOp, x: f32, lane: usize) {
+/// A gate: a see-through panel in the colour of its number, with its sign
+/// and what you'd be after it ("= 9"). In an exact race, the gate that
+/// makes you exactly the goal wears the goal's flag.
+fn spawn_gate(
+    commands: &mut Commands,
+    race: &Race,
+    op: RaceOp,
+    x: f32,
+    lane: usize,
+    result: Option<u32>,
+    flag: Option<Handle<Image>>,
+) {
+    let hits_goal = result.is_some() && result == race.goal;
+    let too_big = matches!((result, race.goal), (Some(r), Some(g)) if r > g);
     let color = ray_color(op.number().max(1));
     // Up to the underside of the high lane's road.
     let h = (race.gap as f32 - 1.0) * TILE - 4.0;
@@ -215,8 +231,32 @@ fn spawn_gate(commands: &mut Commands, race: &Race, op: RaceOp, x: f32, lane: us
                 Text2d::new(op.label()),
                 TextFont::from_font_size(34.0),
                 TextColor(INK),
-                Transform::from_xyz(0.0, h / 2.0, 0.02),
+                Transform::from_xyz(0.0, h / 2.0 + 12.0, 0.02),
             ));
+            if let Some(r) = result {
+                // Past the goal shows in red: too big.
+                let ink = if too_big {
+                    Color::srgb(0.85, 0.1, 0.1)
+                } else {
+                    INK
+                };
+                c.spawn((
+                    Text2d::new(format!("= {r}")),
+                    TextFont::from_font_size(24.0),
+                    TextColor(ink),
+                    Transform::from_xyz(0.0, h / 2.0 - 20.0, 0.02),
+                ));
+            }
+            if hits_goal && let Some(flag) = flag {
+                c.spawn((
+                    Sprite {
+                        image: flag,
+                        custom_size: Some(Vec2::splat(44.0)),
+                        ..default()
+                    },
+                    Transform::from_xyz(0.0, h + 26.0, 0.03),
+                ));
+            }
         });
 }
 
@@ -250,6 +290,7 @@ pub fn run_race(
     mut game: ResMut<Game>,
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
+    pics: Option<Res<crate::ui::pics::Pics>>,
     mut races: Query<&mut Race>,
     mut gates: Query<(Entity, &mut RaceGate, &mut Transform, &mut Visibility)>,
     mut leader: Query<
@@ -292,6 +333,22 @@ pub fn run_race(
             hop_from: race.lanes[0],
             hop: 1.0,
         });
+        // Say what an exact race wants: from where you start to exactly
+        // the goal.
+        if let Some(goal) = race.goal {
+            game.toast(Say::new(
+                vec![
+                    Glyph::piece(race.start_value),
+                    Glyph::Then,
+                    Glyph::tagged(Pic::Flag, goal),
+                ],
+                format!(
+                    "Make exactly {goal}! Too big? Look for a take-away gate. \
+                     At {} you start again.",
+                    goal * 2
+                ),
+            ));
+        }
         return;
     };
 
@@ -430,8 +487,10 @@ pub fn run_race(
             pair[0].label(),
             pair[1].label()
         );
+        let flag = pics.as_ref().map(|p| p.get(Pic::Flag).0);
         for (lane, op) in pair.into_iter().enumerate() {
-            spawn_gate(&mut commands, &race, op, x, lane);
+            let result = op.apply(value).ok().map(|r| r.0);
+            spawn_gate(&mut commands, &race, op, x, lane, result, flag.clone());
         }
         race.next_gates = x;
     }
@@ -458,6 +517,12 @@ pub struct GoalNumber;
 pub struct GoalFlag;
 #[derive(Component)]
 pub struct GoalFill;
+/// Your number on the goal sign, and how far it is from the goal ("+5"
+/// more to find, "-2" too many, or "=" when you're there).
+#[derive(Component)]
+pub struct GoalYou;
+#[derive(Component)]
+pub struct GoalNeed;
 
 const SIGN_INK: Color = Color::srgb(0.12, 0.12, 0.2);
 const BAR_W: f32 = 360.0;
@@ -493,6 +558,18 @@ fn spawn_goal_sign(commands: &mut Commands) {
                         ..default()
                     },
                     children![
+                        (
+                            GoalYou,
+                            Text::new(""),
+                            TextFont::from_font_size(56.0),
+                            TextColor(SIGN_INK),
+                        ),
+                        (
+                            GoalNeed,
+                            Text::new(""),
+                            TextFont::from_font_size(40.0),
+                            TextColor(SIGN_INK),
+                        ),
                         (
                             GoalFlag,
                             ImageNode::default(),
@@ -567,15 +644,21 @@ pub fn show_goal_sign(
     leader: Query<&Piece, With<Leader>>,
     pics: Option<Res<crate::ui::pics::Pics>>,
     mut flag: Query<&mut ImageNode, With<GoalFlag>>,
-    mut number: Query<&mut Text, With<GoalNumber>>,
+    mut number: Query<&mut Text, (With<GoalNumber>, Without<GoalYou>, Without<GoalNeed>)>,
+    mut you: Query<&mut Text, (With<GoalYou>, Without<GoalNumber>, Without<GoalNeed>)>,
+    mut need: Query<
+        (&mut Text, &mut TextColor),
+        (With<GoalNeed>, Without<GoalNumber>, Without<GoalYou>),
+    >,
     mut fill: Query<(&mut Node, &mut BackgroundColor), With<GoalFill>>,
 ) {
     let Ok(race) = races.single() else { return };
     let Some(goal) = race.goal else { return };
-    if let (Ok(mut img), Some(pics)) = (flag.single_mut(), pics)
-        && img.image == Handle::default()
-    {
-        img.image = pics.get(crate::say::Pic::Flag).0;
+    if let (Ok(mut img), Some(pics)) = (flag.single_mut(), pics) {
+        let want = pics.get(Pic::Flag).0;
+        if img.image != want {
+            img.image = want;
+        }
     }
     if let Ok(mut n) = number.single_mut() {
         let text = goal.to_string();
@@ -584,6 +667,26 @@ pub fn show_goal_sign(
         }
     }
     let value = leader.single().map_or(0, |p| p.value);
+    if let Ok(mut t) = you.single_mut() {
+        let text = value.to_string();
+        if t.0 != text {
+            t.0 = text;
+        }
+    }
+    if let Ok((mut t, mut color)) = need.single_mut() {
+        // Green: find this many more. Red: this many too many.
+        let (text, ink) = match value.cmp(&goal) {
+            std::cmp::Ordering::Less => (format!("+{}", goal - value), Color::srgb(0.15, 0.6, 0.2)),
+            std::cmp::Ordering::Greater => {
+                (format!("-{}", value - goal), Color::srgb(0.85, 0.1, 0.1))
+            }
+            std::cmp::Ordering::Equal => ("=".to_string(), SIGN_INK),
+        };
+        if t.0 != text {
+            t.0 = text;
+        }
+        color.0 = ink;
+    }
     if let Ok((mut node, mut bg)) = fill.single_mut() {
         let part = (value as f32 / (goal * 2) as f32).clamp(0.0, 1.0);
         node.width = percent(part * 100.0);
