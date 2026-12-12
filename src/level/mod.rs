@@ -369,9 +369,10 @@ pub(crate) mod tests {
 
     /// Pins every hand-made level and Trail 1..=300 to the hashes in
     /// `golden.txt`, so a refactor can't change a level by accident. Trail
-    /// levels must never change: players' progress is saved against them.
-    /// After a deliberate change to a hand-made level, rewrite the file with
-    /// `NB_BLESS=1 cargo test levels_match_golden`.
+    /// levels change only in a deliberate rebuild of the generator (players'
+    /// progress is saved against their names, so finished levels stay
+    /// finished but play differently). After a deliberate change, rewrite
+    /// the file with `NB_BLESS=1 cargo test levels_match_golden`.
     #[test]
     fn levels_match_golden() {
         let mut levels = parse_project(EMBEDDED_PROJECT).unwrap();
@@ -395,8 +396,9 @@ pub(crate) mod tests {
             .collect();
         assert!(
             changed.is_empty() && now.lines().count() == want.lines().count(),
-            "levels changed: {changed:?} (if a hand-made change is meant, \
-             NB_BLESS=1 cargo test levels_match_golden; Trail levels must not change)"
+            "levels changed: {changed:?} (if the change is meant, \
+             NB_BLESS=1 cargo test levels_match_golden; Trail levels should only \
+             change in a deliberate rebuild)"
         );
     }
 }

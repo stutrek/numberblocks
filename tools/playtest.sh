@@ -32,11 +32,17 @@ SOLUTIONS=(
   "Ten Friends|1270|10*,200*R,1*s,1*>,1*s,20*,60*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,40*R,120*R,1*r,1*r,20*,350*R,1*j,300*"
   # Number Trail (made by code). The golden test in src/level/mod.rs pins
   # the generator; these check the levels can still be finished.
-  "Trail 1|300|10*,85*R,1*RJj,30*RJ,70*R,1*RJj,30*RJ,150*R"
-  "Trail 3|1110|10*,60*L,20*,200*R,20*,220*L,20*,50*R,1*RJj,40*RJ,108*R,1*RJj,40*RJ,30*R,20*,1*LJj,40*LJ,95*L,1*LJj,40*LJ,150*L,60*"
-  "Trail 5|700|10*"
-  "Trail 17|900|10*,25*R,1*RJj,40*RJ,100*R,1*r,1*>,1*r,20*,800*R"
-  "Trail 21|1250|10*,20*R,1*RJj,8*RJ,30*J,20*R,1*r,1*r,10*,420*R,20*,1*s,20*,1*s,40*,1*LJj,6*LJ,30*J,10*,1*RJj,40*RJ,250*R,1*s,20*,1*s,30*,60*R,1*RJj,40*RJ,250*R"
+  "Trail 1|440|10*,40*R,1*RJj,40*RJ,60*R,1*RJj,40*RJ,50*R,1*RJj,40*RJ,200*R"
+  # Rays: a 2-ray up a tower, the = 6 door, a 3-ray over a chasm.
+  "Trail 3|1460|10*,55*R,1*RJj,40*RJ,10*R,1*RJj,40*RJ,400*R,56*R,1*RJj,40*RJ,570*R,1*RJj,40*RJ,20*R,1*RJj,40*RJ,200*R"
+  # Rays: split for the = 3 door, a 3-ray over a chasm, leave 1 behind so 6 fits the 2-ray up the tower.
+  "Trail 9|1620|10*,25*R,1*RJj,40*RJ,5*R,1*RJj,40*RJ,110*R,1*s,1*s,30*,60*R,1*RJj,40*RJ,570*R,1*s,1*<,1*<,1*s,30*,430*R,1*RJj,40*RJ,250*R"
+  # Rocket: make 10, blast off, collect blocks for planets 11 and 14.
+  "Trail 7|1420|10*,50*R,1*RJj,40*RJ,80*R,20*,1*j,250*,150*@12.5:13,250*@38:17,150*@31.5:27,120*@36.5:27,300*@6:31"
+  # Stand tall (1x5) to reach a high block, split 1 off at the = 6 door, go flat under the roof.
+  "Trail 8|940|10*,25*R,1*RJj,40*RJ,123*R,1*Jj,40*J,20*,100*R,1*s,1*<,1*<,1*s,30*,110*R,1*r,1*>,1*r,20*,280*R,1*RJj,40*RJ,150*R"
+  # Thin (1x8) down the tube, flat (8x1) through the cave, over the lava lake, under the window and the fire.
+  "Trail 21|1220|10*,20*R,1*RJj,40*RJ,20*R,1*RJj,40*RJ,30*R,1*RJj,40*RJ,1*RJj,40*RJ,10*,1*r,1*<,1*<,1*r,20*,60*R,1*r,1*>,1*r,10*,100*R,1*RJj,40*RJ,530*R,1*RJj,40*RJ,250*R"
 )
 
 only=("$@")
