@@ -17,6 +17,10 @@ for page in games/*/index.html; do
     echo "web/index.html has no link to $game/, so nobody could open it" >&2
     exit 1
   fi
+  if ! grep -q 'web/offline.js"' "$page"; then
+    echo "$page doesn't have web/offline.js, so opening it wouldn't save the site for offline" >&2
+    exit 1
+  fi
   games+=("$game")
 done
 
@@ -26,8 +30,21 @@ done
 
 rm -rf dist
 mkdir dist
-cp web/index.html dist/
+cp web/index.html web/manifest.webmanifest dist/
 for game in "${games[@]}"; do
   cp -R "games/$game/dist" "dist/$game"
 done
+
+# The script that makes the site work offline starts with a list of every file
+# and its hash. A page is listed as its folder, the address it's opened by.
+{
+  echo "const FILES = {"
+  (cd dist && find . -type f ! -name '.*' | LC_ALL=C sort | while read -r file; do
+    path="${file#./}"
+    echo "  \"${path%index.html}\": \"$(shasum -a 256 "$file" | cut -d' ' -f1)\","
+  done)
+  echo "};"
+  cat web/sw.js
+} > dist/.sw.js
+mv dist/.sw.js dist/sw.js
 echo "Built dist/ with: ${games[*]}"

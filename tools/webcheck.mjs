@@ -7,13 +7,16 @@
 //
 // With "site" in place of a game, it checks what tools/build-site.sh made: the
 // front page fits screens of several sizes, and tapping each game's picture
-// opens that game, which is then checked in the same way and can go back.
+// opens that game, which is then checked in the same way and can go back. Then
+// it stops the server and checks that everything still opens, and last that a
+// changed site replaces the saved one.
 //
 //   tools/build-site.sh
 //   node tools/webcheck.mjs site <folder for screenshots>
 //
 // CHROME=<path> picks the browser. Otherwise it uses Playwright's headless
 // Chromium if it's installed, then Google Chrome.
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -59,7 +62,11 @@ function findBrowser() {
 }
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
+// For checking offline and updates: stop answering, or send something else.
+let offline = false;
+const changed = new Map();
 const server = http.createServer((req, res) => {
+  if (offline) return req.socket.destroy();
   const url = req.url.split("?")[0];
   const file = path.join(dist, url.slice(base.length), url.endsWith("/") ? "index.html" : "");
   if (!url.startsWith(base) || !file.startsWith(dist) || !fs.existsSync(file)) {
@@ -67,7 +74,7 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
   res.setHeader("content-type", types[path.extname(file)] ?? "application/octet-stream");
-  res.end(fs.readFileSync(file));
+  res.end(changed.get(path.relative(dist, file)) ?? fs.readFileSync(file));
 });
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 
@@ -99,9 +106,9 @@ async function finish() {
   process.exit(failed ? 1 : 0);
 }
 setTimeout(() => {
-  report(false, "finished within a minute");
+  report(false, "finished within three minutes");
   finish();
-}, 60_000);
+}, 180_000);
 
 // Chromium writes the debugging port it picked into its profile folder.
 const portFile = path.join(profile, "DevToolsActivePort");
@@ -232,4 +239,51 @@ for (const name of games) {
   await sleep(500);
   report((await run("location.pathname")) === base, `${name}: goes back to the front page`);
 }
+
+// Wait until the whole site is saved, then take the server away.
+const until = async (expression) => {
+  for (let i = 0; i < 120; i++) {
+    if (await run(expression)) return true;
+    await sleep(250);
+  }
+  return false;
+};
+await open();
+report(await until("!!navigator.serviceWorker.controller"), "the site is saved for offline");
+offline = true;
+server.closeAllConnections();
+// Without the browser's own cache, only what the site saved can answer.
+await send("Network.enable");
+await send("Network.clearBrowserCache");
+report(
+  await run("fetch('not-a-file').then(() => false, () => true)"),
+  "the server can't be reached",
+);
+await open();
+report((await run(cards))?.length === games.length, "offline: the front page opens");
+for (const name of games) {
+  await send("Page.navigate", { url: `${home}${name}/` });
+  await sleep(500);
+  await checkGame(`offline-${name}`);
+}
+
+// Publish a new front page: it's saved in the background and shown next time.
+offline = false;
+const front = fs.readFileSync(path.join(dist, "index.html"), "utf8").replace("<title>", "<title>New: ");
+const oldHash = createHash("sha256").update(fs.readFileSync(path.join(dist, "index.html"))).digest("hex");
+const worker = fs.readFileSync(path.join(dist, "sw.js"), "utf8");
+changed.set("index.html", front);
+// First as if the server were part way through: the list doesn't fit the page.
+const update = "navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => 0, () => 0)";
+changed.set("sw.js", worker.replace(oldHash, "0".repeat(64)));
+await open();
+await run(update);
+await sleep(3000);
+await open();
+report((await run("document.title")) === "Choose a game", "update: a half-published site is not used");
+changed.set("sw.js", worker.replace(oldHash, createHash("sha256").update(front).digest("hex")));
+await run(update);
+await sleep(3000);
+await open();
+report((await run("document.title")) === "New: Choose a game", "update: a changed site replaces the saved one");
 await finish();

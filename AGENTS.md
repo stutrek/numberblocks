@@ -37,6 +37,7 @@ The players are young children, many too young to read.
 - **Every level can be finished,** proved by a script that plays it.
 - **Saved progress is never lost** by an update.
 - **A way back:** each game opens on a menu with the button to the site's front page (`kit::site`). Backspace does the same. Keep it away from where the button that opens the menu is, so a double tap doesn't leave the game.
+- **Works offline:** one visit saves the whole site. Nothing may be loaded from another site, or need a server while playing.
 - No image or audio files: pictures are painted and sounds made at startup, so there's nothing extra to download.
 
 ## Stack
@@ -44,7 +45,7 @@ The players are young children, many too young to read.
 - Rust (edition 2024) with **Bevy 0.20**, `default-features = false`, features `2d`, `ui`, `bevy_audio`, `wav`. Bevy's API changes a lot between versions, so check the 0.20 docs (docs.rs/bevy/0.20.1) rather than older examples.
 - Dependency versions and build profiles are set in the root [Cargo.toml](Cargo.toml); Cargo ignores profiles anywhere else.
 - Each game is its own web page and wasm file, built with `trunk` from the game's folder.
-- [tools/build-site.sh](tools/build-site.sh) builds the whole site into `dist/`: the front page ([web/index.html](web/index.html)) with each game in a folder of its own. It stops if a game has no picture to tap on the front page. Pushing to `main` publishes the site to https://stutrek.github.io/numberblocks/ through [.github/workflows/pages.yml](.github/workflows/pages.yml).
+- [tools/build-site.sh](tools/build-site.sh) builds the whole site into `dist/`: the front page ([web/index.html](web/index.html)) with each game in a folder of its own. It stops if a game has no picture to tap on the front page. It also writes `dist/sw.js`, the service worker that saves every file for playing offline: [web/sw.js](web/sw.js) with a list of the files and their hashes in front. The browser always opens the saved copy, so after a deploy the first page opened is still the old version; the new one is saved in the background and shown from the next page on. Pushing to `main` publishes the site to https://stutrek.github.io/numberblocks/ through [.github/workflows/pages.yml](.github/workflows/pages.yml).
 
 ## The kit
 
@@ -67,7 +68,7 @@ cargo run -p numberblocks                  # play a game
 (cd games/numberblocks && trunk build --release)          # a game's web page, into its dist/
 node tools/webcheck.mjs games/numberblocks <folder>       # opens that page in headless Chromium: does it start, without errors, and does a tap wake the sound? Saves screenshots into <folder>
 tools/build-site.sh                        # the whole site, into dist/
-node tools/webcheck.mjs site <folder>      # the same check for the whole site: the front page fits every screen size, tapping a game opens it, and the game goes back
+node tools/webcheck.mjs site <folder>      # the same check for the whole site: the front page fits every screen size, tapping a game opens it, the game goes back, everything still works offline, and an update arrives
 ```
 
 ## Before you commit

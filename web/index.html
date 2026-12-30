@@ -6,7 +6,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <title>Choose a game</title>
+    <!-- Lets the site be put on a tablet's home screen, like an app. -->
+    <link rel="manifest" href="manifest.webmanifest" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%233db54a'/%3E%3Cpath d='M12 8l12 8-12 8z' fill='white'/%3E%3C/svg%3E" />
     <style>
       * { box-sizing: border-box; }
@@ -187,5 +190,9 @@
         </div>
       </a>
     </main>
+    <script>
+      // Saves the site, games and all, for playing with no network.
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+    </script>
   </body>
 </html>

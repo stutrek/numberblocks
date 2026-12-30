@@ -2,6 +2,8 @@
 
 Browser and desktop games for young kids, on a tablet or computer, written in Rust with [Bevy](https://bevy.org). Play them at https://stutrek.github.io/numberblocks/
 
+They work offline. Open the site once with a network and leave it open for a minute or two while it saves every game (about 45 MB on the device). On an iPad or iPhone, use Share, then Add to Home Screen, and open it once from there while still online: Safari clears what a website saved, progress included, if it isn't visited for a while, but not for an app on the home screen.
+
 - **[Number Blocks](games/numberblocks/README.md):** a puzzle platformer where you play a number.
 - **[Hungry Blobs](games/hungryblobs/README.md):** rub away sand so a hungry blob rolls down to its food. Sixteen levels.
 
