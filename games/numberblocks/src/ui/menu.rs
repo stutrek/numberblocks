@@ -125,6 +125,7 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
         play: images.add(paint_action(Do::Next).into_image()),
     });
     let lock = images.add(paint_action(Do::Lock).into_image());
+    let leave = images.add(kit::site::button_picture());
     // Each world's tab shows a little picture of its first level.
     let tab_pictures: Vec<(u32, Option<Handle<Image>>)> = levels
         .worlds()
@@ -152,6 +153,22 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
         ))
         .id();
     commands.entity(root).with_children(|c| {
+        // Back to the site's front page, in the other corner from the house
+        // that opens this menu, so tapping that twice doesn't leave.
+        if kit::site::has_front_page() {
+            c.spawn((
+                ImageNode::new(leave),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(12),
+                    top: px(12),
+                    width: px(72),
+                    height: px(72),
+                    ..default()
+                },
+            ))
+            .observe(|_: On<PointerClick>| kit::site::leave());
+        }
         // The title, with 1 to 5 standing in a row beside it, waiting to
         // play.
         c.spawn(Node {
@@ -336,6 +353,9 @@ pub fn menu_input(
     if menu.0 {
         let worlds = levels.worlds();
         let pos = worlds.iter().position(|&w| w == page.0).unwrap_or(0);
+        if input.pressed(MenuAction::Leave) && kit::site::has_front_page() {
+            kit::site::leave();
+        }
         if input.pressed(MenuAction::PrevWorld) && pos > 0 {
             go_to_world(&mut page, worlds[pos - 1], &mut sfx);
         }

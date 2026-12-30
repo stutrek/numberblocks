@@ -7,7 +7,7 @@ A workspace of games for young kids, on tablet and desktop. Each game has its ow
 | [games/numberblocks/](games/numberblocks/) | Number Blocks, a puzzle platformer about numbers | [AGENTS.md](games/numberblocks/AGENTS.md) |
 | [games/hungryblobs/](games/hungryblobs/) | Hungry Blobs: rub away sand so a blob rolls to its food | [AGENTS.md](games/hungryblobs/AGENTS.md) |
 | [crates/kit/](crates/kit/) | What the games share | below |
-| [web/](web/) | Scripts the games' web pages share, inlined by trunk | |
+| [web/](web/) | The site's front page, where players choose a game, and scripts the games' web pages share, inlined by trunk | |
 
 Step-by-step guides for common jobs are in `.claude/skills/` (Claude Code loads them as skills; other agents can read them as plain Markdown). One named after a game is only for that game: a level guide for one game is wrong for another.
 
@@ -36,17 +36,19 @@ The players are young children, many too young to read.
 - **Pictures over words.** A hint must make sense without reading it.
 - **Every level can be finished,** proved by a script that plays it.
 - **Saved progress is never lost** by an update.
+- **A way back:** each game opens on a menu with the button to the site's front page (`kit::site`). Backspace does the same. Keep it away from where the button that opens the menu is, so a double tap doesn't leave the game.
 - No image or audio files: pictures are painted and sounds made at startup, so there's nothing extra to download.
 
 ## Stack
 
 - Rust (edition 2024) with **Bevy 0.20**, `default-features = false`, features `2d`, `ui`, `bevy_audio`, `wav`. Bevy's API changes a lot between versions, so check the 0.20 docs (docs.rs/bevy/0.20.1) rather than older examples.
 - Dependency versions and build profiles are set in the root [Cargo.toml](Cargo.toml); Cargo ignores profiles anywhere else.
-- Each game is its own web page and wasm file, built with `trunk` from the game's folder. Pushing to `main` publishes to https://stutrek.github.io/numberblocks/ through [.github/workflows/pages.yml](.github/workflows/pages.yml).
+- Each game is its own web page and wasm file, built with `trunk` from the game's folder.
+- [tools/build-site.sh](tools/build-site.sh) builds the whole site into `dist/`: the front page ([web/index.html](web/index.html)) with each game in a folder of its own. It stops if a game has no picture to tap on the front page. Pushing to `main` publishes the site to https://stutrek.github.io/numberblocks/ through [.github/workflows/pages.yml](.github/workflows/pages.yml).
 
 ## The kit
 
-[crates/kit](crates/kit/src/lib.rs) has window setup (`app`), scripted-run helpers (`dev`), particles and floating text (`fx`), the `LevelEntity` marker (`level`), the picture painter (`paint`), seeded random numbers (`rng`), scrolling (`scroll`), saving (`storage`), sound synthesis (`synth`) and shared colours (`theme`).
+[crates/kit](crates/kit/src/lib.rs) has window setup (`app`), scripted-run helpers (`dev`), particles and floating text (`fx`), the `LevelEntity` marker (`level`), the picture painter (`paint`), seeded random numbers (`rng`), scrolling (`scroll`), the way back to the front page (`site`), saving (`storage`), sound synthesis (`synth`) and shared colours (`theme`).
 
 - No game's rules go in it, and it never depends on a game.
 - Move something in when a second game needs it, not before.
@@ -64,6 +66,8 @@ cargo check --workspace --target wasm32-unknown-unknown   # quick check that the
 cargo run -p numberblocks                  # play a game
 (cd games/numberblocks && trunk build --release)          # a game's web page, into its dist/
 node tools/webcheck.mjs games/numberblocks <folder>       # opens that page in headless Chromium: does it start, without errors, and does a tap wake the sound? Saves screenshots into <folder>
+tools/build-site.sh                        # the whole site, into dist/
+node tools/webcheck.mjs site <folder>      # the same check for the whole site: the front page fits every screen size, tapping a game opens it, and the game goes back
 ```
 
 ## Before you commit
@@ -71,7 +75,7 @@ node tools/webcheck.mjs games/numberblocks <folder>       # opens that page in h
 1. The tests and clippy pass with no warnings.
 2. The checks in the guide of each game you affected pass (Number Blocks: `games/numberblocks/tools/playtest.sh`; Hungry Blobs: `games/hungryblobs/tools/playtest.sh`).
 3. The wasm check passes if you touched anything platform-specific (`#[cfg(target_arch = "wasm32")]`, storage, input, windowing).
-4. `tools/webcheck.mjs` passes on a fresh `trunk build` if you touched a web page, `web/`, sound setup or dependencies.
+4. `tools/webcheck.mjs` passes on a fresh `trunk build` if you touched a web page, `web/`, sound setup or dependencies. For the front page, `tools/build-site.sh` or the workflow, run `tools/build-site.sh` and `node tools/webcheck.mjs site <folder>`.
 5. Only commit a tree that builds. A push to `main` deploys the site.
 
 ## Gotchas

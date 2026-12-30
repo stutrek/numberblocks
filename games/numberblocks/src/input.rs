@@ -143,6 +143,8 @@ pub enum MenuAction {
     Pick(usize),
     /// Carry on playing.
     Play,
+    /// Leave for the site's front page, to choose another game.
+    Leave,
     /// Open the menu from a level.
     Open,
     /// Open the menu from a level, unless a chooser is open: then it
@@ -167,6 +169,7 @@ const MENU_KEYS: &[(KeyCode, MenuAction)] = &[
     (KeyCode::Enter, MenuAction::Play),
     (KeyCode::Space, MenuAction::Play),
     (KeyCode::Escape, MenuAction::Back),
+    (KeyCode::Backspace, MenuAction::Leave),
 ];
 
 const MENU_PAD: &[(GamepadButton, MenuAction)] = &[
@@ -176,6 +179,7 @@ const MENU_PAD: &[(GamepadButton, MenuAction)] = &[
     (GamepadButton::DPadDown, MenuAction::ScrollDown),
     (GamepadButton::South, MenuAction::Play),
     (GamepadButton::Start, MenuAction::Open),
+    (GamepadButton::Select, MenuAction::Leave),
 ];
 
 /// The menu actions pressed this frame.

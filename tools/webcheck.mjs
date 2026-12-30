@@ -5,6 +5,13 @@
 //   (cd games/<game> && trunk build --release)
 //   node tools/webcheck.mjs games/<game> <folder for screenshots>
 //
+// With "site" in place of a game, it checks what tools/build-site.sh made: the
+// front page fits screens of several sizes, and tapping each game's picture
+// opens that game, which is then checked in the same way and can go back.
+//
+//   tools/build-site.sh
+//   node tools/webcheck.mjs site <folder for screenshots>
+//
 // CHROME=<path> picks the browser. Otherwise it uses Playwright's headless
 // Chromium if it's installed, then Google Chrome.
 import fs from "node:fs";
@@ -15,13 +22,21 @@ import { spawn } from "node:child_process";
 
 const [game, shots] = process.argv.slice(2);
 if (!game || !shots) {
-  console.error("usage: node tools/webcheck.mjs games/<game> <screenshot folder>");
+  console.error("usage: node tools/webcheck.mjs games/<game>|site <screenshot folder>");
   process.exit(2);
 }
-const dist = path.resolve(game, "dist");
-const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
+const wholeSite = game === "site";
+const dist = path.resolve(wholeSite ? "." : game, "dist");
 // The page may be built for a folder of a site (trunk's --public-url).
-const base = html.match(/from\s*['"](\/(?:.*\/)?)[^/'"]+\.js['"]/)?.[1] ?? "/";
+const baseOf = (folder) =>
+  fs
+    .readFileSync(path.join(folder, "index.html"), "utf8")
+    .match(/from\s*['"](\/(?:.*\/)?)[^/'"]+\.js['"]/)?.[1] ?? "/";
+const games = wholeSite
+  ? fs.readdirSync(dist).filter((d) => fs.existsSync(path.join(dist, d, "index.html")))
+  : [];
+// The site is one folder up from its games.
+const base = wholeSite ? path.posix.join(baseOf(path.join(dist, games[0])), "../") : baseOf(dist);
 fs.mkdirSync(shots, { recursive: true });
 
 function findBrowser() {
@@ -45,9 +60,9 @@ function findBrowser() {
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm" };
 const server = http.createServer((req, res) => {
-  const rel = req.url.split("?")[0].slice(base.length) || "index.html";
-  const file = path.join(dist, rel);
-  if (!file.startsWith(dist) || !fs.existsSync(file)) {
+  const url = req.url.split("?")[0];
+  const file = path.join(dist, url.slice(base.length), url.endsWith("/") ? "index.html" : "");
+  if (!url.startsWith(base) || !file.startsWith(dist) || !fs.existsSync(file)) {
     res.statusCode = 404;
     return res.end();
   }
@@ -131,26 +146,90 @@ await send("Page.addScriptToEvaluateOnNewDocument", {
       constructor(...a) { super(...a); window.__audio.push(this); }
     };`,
 });
-await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}${base}` });
-let canvas = false;
-for (let i = 0; i < 120 && !canvas; i++) {
-  await sleep(250);
-  canvas = await run("!!document.querySelector('canvas')");
-}
-await sleep(3000);
-report(canvas, "the game starts");
-await shot("before-tap.png");
+const tap = async (x, y) => {
+  for (const type of ["mousePressed", "mouseReleased"])
+    await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+};
 
-// Headless Chromium starts sound straight away, so put it to sleep as a real
-// browser would, then check that a tap wakes it.
-await run("Promise.all(__audio.map((a) => a.suspend())).then(() => 0)");
-const states = () => run("__audio.map((a) => a.state).join()");
-const asleep = await states();
-for (const type of ["mousePressed", "mouseReleased"])
-  await send("Input.dispatchMouseEvent", { type, x: 5, y: 400, button: "left", clickCount: 1 });
-await sleep(1000);
-const awake = await states();
-report(asleep.includes("suspended") && /^running(,running)*$/.test(awake), `a tap wakes the sound (${asleep || "no sound"} -> ${awake || "no sound"})`);
-await shot("after-tap.png");
-report(errors.length === 0, `no errors${errors.map((e) => `\n  ${e}`).join("")}`);
+// Checks the game that is opening. `name` goes in front of what it reports.
+async function checkGame(name) {
+  const label = name && `${name}: `;
+  const file = name && `${name}-`;
+  let canvas = false;
+  for (let i = 0; i < 80 && !canvas; i++) {
+    await sleep(250);
+    canvas = await run("!!document.querySelector('canvas')");
+  }
+  await sleep(3000);
+  report(canvas, `${label}the game starts`);
+  await shot(`${file}before-tap.png`);
+
+  // Headless Chromium starts sound straight away, so put it to sleep as a real
+  // browser would, then check that a tap wakes it.
+  await run("Promise.all(__audio.map((a) => a.suspend())).then(() => 0)");
+  const states = () => run("__audio.map((a) => a.state).join()");
+  const asleep = await states();
+  await tap(5, 400);
+  await sleep(1000);
+  const awake = await states();
+  report(
+    asleep?.includes("suspended") && /^running(,running)*$/.test(awake),
+    `${label}a tap wakes the sound (${asleep || "no sound"} -> ${awake || "no sound"})`,
+  );
+  await shot(`${file}after-tap.png`);
+  report(errors.length === 0, `${label}no errors${errors.map((e) => `\n  ${e}`).join("")}`);
+  errors.length = 0;
+}
+
+const home = `http://127.0.0.1:${server.address().port}${base}`;
+const open = async () => {
+  await send("Page.navigate", { url: home });
+  await sleep(500);
+};
+if (!wholeSite) {
+  await open();
+  await checkGame("");
+  await finish();
+}
+
+// Where a card's picture and name are, and whether all of it is on screen.
+const cards = `[...document.querySelectorAll("a.game")].map((a) => {
+  const r = a.getBoundingClientRect();
+  const name = a.querySelector(".name");
+  return {
+    to: new URL(a.href).pathname, x: r.x + r.width / 2, y: r.y + r.height / 2,
+    fits: r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
+      && r.width >= 200 && r.height >= 200 && name.scrollWidth <= name.clientWidth,
+  };
+})`;
+await open();
+for (const [what, width, height] of [
+  ["tablet", 1180, 820],
+  ["tablet-upright", 820, 1180],
+  ["phone", 844, 390],
+  ["phone-upright", 390, 844],
+  ["small-phone", 568, 320],
+]) {
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+  await sleep(200);
+  const found = await run(cards);
+  report(found?.length === games.length && found.every((c) => c.fits), `front page: every game fits on a ${what} screen`);
+  await shot(`front-${what}.png`);
+}
+await send("Emulation.clearDeviceMetricsOverride");
+for (const name of games) {
+  await open();
+  const card = (await run(cards)).find((c) => c.to === `${base}${name}/`);
+  if (card) await tap(card.x, card.y);
+  await sleep(500);
+  report((await run("location.pathname")) === `${base}${name}/`, `${name}: tapping its picture opens it`);
+  await checkGame(name);
+  // Games open on their menu, where Backspace does the same as the button.
+  for (const type of ["rawKeyDown", "keyUp"]) {
+    await send("Input.dispatchKeyEvent", { type, key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
+    await sleep(200);
+  }
+  await sleep(500);
+  report((await run("location.pathname")) === base, `${name}: goes back to the front page`);
+}
 await finish();

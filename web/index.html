@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+  <!-- The front page of the site: a big picture for each game, to tap on.
+       tools/build-site.sh puts it next to the games' folders. The pictures are
+       drawn here, so there is nothing else to download. -->
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Choose a game</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%233db54a'/%3E%3Cpath d='M12 8l12 8-12 8z' fill='white'/%3E%3C/svg%3E" />
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; height: 100%; background: #fbf6e9; }
+      body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+      main {
+        --gap: clamp(12px, 3vmin, 28px);
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+        grid-auto-rows: minmax(200px, 1fr);
+        gap: var(--gap);
+        min-height: 100%;
+        padding:
+          max(var(--gap), env(safe-area-inset-top)) max(var(--gap), env(safe-area-inset-right))
+          max(var(--gap), env(safe-area-inset-bottom)) max(var(--gap), env(safe-area-inset-left));
+      }
+      /* Held upright, the games go one above the other. */
+      @media (orientation: portrait) { main { grid-template-columns: 1fr; } }
+
+      .game {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 6px solid white;
+        border-radius: 36px;
+        box-shadow: 0 6px 0 #1e1e3226, 0 10px 24px #1e1e3226;
+        background: white;
+        color: #1e1e32;
+        text-decoration: none;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 0.12s;
+      }
+      .game:active { transform: scale(0.95); }
+      .game:focus-visible { outline: 6px solid #2f8be6; outline-offset: 2px; }
+
+      /* The whole drawing always fits. What's round it (sky, ground, sand)
+         carries on past its edges to fill the card, whatever its shape. */
+      .scene { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 30px; }
+      /* Out of the flow, so the drawing's own size never stretches the card. */
+      .scene svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+
+      .name {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 12px 8px 20px;
+        font: 700 clamp(22px, 4vmin, 36px) / 1.1 ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif;
+      }
+      .name svg { flex: none; width: clamp(48px, 9vmin, 76px); }
+
+      .hop, .roll, .bob, .play { transform-box: fill-box; transform-origin: center; }
+      .hop { transform-origin: bottom; animation: hop 2.4s infinite; }
+      .hop.two { animation-delay: 0.2s; }
+      .hop.three { animation-delay: 0.4s; }
+      .roll { animation: roll 3.6s ease-in-out infinite; }
+      .bob { animation: bob 1.8s ease-in-out infinite alternate; }
+      .play { animation: beat 1.6s ease-in-out infinite; }
+      @keyframes hop {
+        0%, 40%, 100% { transform: none; }
+        8% { transform: scaleY(0.9); }
+        22% { transform: translateY(-26px); }
+        34% { transform: scaleY(0.94); }
+      }
+      @keyframes roll {
+        0%, 100% { transform: none; }
+        50% { transform: translate(38px, 21px) rotate(24deg); }
+      }
+      @keyframes bob { to { transform: translateY(-5px) rotate(5deg); } }
+      @keyframes beat { 50% { transform: scale(1.08); } }
+      @media (prefers-reduced-motion: reduce) { .game * { animation: none !important; } }
+    </style>
+  </head>
+  <body>
+    <h1>Choose a game</h1>
+    <main>
+      <a class="game" href="numberblocks/">
+        <div class="scene">
+          <svg viewBox="0 0 300 300" aria-hidden="true">
+            <defs>
+              <pattern id="earth" width="60" height="60" patternUnits="userSpaceOnUse" y="236">
+                <rect width="60" height="60" fill="#7d5230" />
+                <path d="M0 0h30v30H0zM30 30h30v30H30z" fill="#74492a" />
+              </pattern>
+            </defs>
+            <rect x="-2000" y="-2000" width="4300" height="2300" fill="#9fd8f5" />
+            <g fill="white" opacity="0.75">
+              <path d="M22 62a16 16 0 0 1 28-12a22 22 0 0 1 40 6a14 14 0 0 1 2 28H34a12 12 0 0 1-12-22z" />
+              <path d="M206 12a12 12 0 0 1 20-8a16 16 0 0 1 30 4a10 10 0 0 1 2 20h-42a9 9 0 0 1-10-16z" />
+            </g>
+            <rect x="-2000" y="236" width="4300" height="2000" fill="url(#earth)" />
+            <rect x="-2000" y="230" width="4300" height="12" fill="#57b04a" />
+            <g class="hop" stroke-width="5">
+              <rect x="22.5" y="172.5" width="55" height="55" rx="5" fill="#e8262b" stroke="#a21a1e" />
+              <g stroke="none">
+                <path fill="white" d="M31 186h16v18H31zM53 186h16v18H53z" />
+                <path fill="#1e1e32" d="M39 189h8v12h-8zM53 189h8v12h-8z" />
+                <path d="M41 212q9 8 18 0" fill="none" stroke="#1e1e32" stroke-width="4" stroke-linecap="round" />
+              </g>
+            </g>
+            <g transform="translate(15)"><g class="hop two" stroke-width="5">
+              <path d="M97.5 172.5h55v55h-55zM97.5 112.5h55v55h-55z" fill="#f7931e" stroke="#ad6715" stroke-linejoin="round" />
+              <g stroke="none">
+                <path fill="white" d="M106 126h16v18h-16zM128 126h16v18h-16z" />
+                <path fill="#1e1e32" d="M114 129h8v12h-8zM128 129h8v12h-8z" />
+                <path d="M116 152q9 8 18 0" fill="none" stroke="#1e1e32" stroke-width="4" stroke-linecap="round" />
+              </g>
+            </g></g>
+            <g class="hop three" stroke-width="5">
+              <path d="M172.5 172.5h55v55h-55zM172.5 112.5h55v55h-55zM172.5 52.5h55v55h-55z" transform="translate(30)" fill="#ffd21f" stroke="#b39316" stroke-linejoin="round" />
+              <g stroke="none" transform="translate(30)">
+                <path fill="white" d="M181 66h16v18h-16zM203 66h16v18h-16z" />
+                <path fill="#1e1e32" d="M189 69h8v12h-8zM203 69h8v12h-8z" />
+                <path d="M191 92q9 8 18 0" fill="none" stroke="#1e1e32" stroke-width="4" stroke-linecap="round" />
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="name">
+          Number Blocks
+          <svg class="play" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="31" fill="#3db54a" />
+            <path d="M26 20l20 12-20 12z" fill="white" stroke="white" stroke-width="5" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </a>
+
+      <a class="game" href="hungryblobs/">
+        <div class="scene">
+          <svg viewBox="0 0 300 300" aria-hidden="true">
+            <defs>
+              <pattern id="grains" width="90" height="70" patternUnits="userSpaceOnUse">
+                <g fill="#e0b465">
+                  <circle cx="12" cy="14" r="2" /><circle cx="50" cy="32" r="1.5" /><circle cx="76" cy="58" r="2" />
+                </g>
+                <g fill="#fbdc95">
+                  <circle cx="34" cy="8" r="2" /><circle cx="20" cy="48" r="2" /><circle cx="70" cy="18" r="1.5" />
+                </g>
+              </pattern>
+              <path id="dunes" d="M-2100 46q75-22 150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0t150 0V2300H-2100z" />
+            </defs>
+            <rect x="-2000" y="-2000" width="4300" height="2300" fill="#a8e0f7" />
+            <use href="#dunes" fill="#f5cc78" stroke="#d9a860" stroke-width="4" />
+            <use href="#dunes" fill="url(#grains)" />
+            <!-- The rubbed tunnel. -->
+            <path d="M62 112L150 160Q222 198 240 226" fill="none" stroke="#c08a4e" stroke-width="98" stroke-linecap="round" />
+            <path d="M62 112L150 160Q222 198 240 226" fill="none" stroke="#996b45" stroke-width="88" stroke-linecap="round" />
+            <g transform="translate(-6 3)"><g class="roll">
+              <circle cx="66" cy="116" r="36" fill="#ed5c80" stroke="#cc4069" stroke-width="5" />
+              <g fill="#cc4069" opacity="0.6">
+                <circle cx="46" cy="98" r="3" /><circle cx="88" cy="136" r="3" /><circle cx="44" cy="132" r="2.5" /><circle cx="70" cy="88" r="2.5" />
+              </g>
+              <circle cx="54" cy="108" r="10" fill="white" /><circle cx="78" cy="108" r="10" fill="white" />
+              <circle cx="58" cy="111" r="5" fill="#1e1e32" /><circle cx="82" cy="111" r="5" fill="#1e1e32" />
+              <path d="M54 125q13 18 26 0z" fill="#7a1f3a" stroke="#1e1e32" stroke-width="3" stroke-linejoin="round" />
+            </g></g>
+            <g class="bob">
+              <circle cx="238" cy="222" r="35" fill="white" fill-opacity="0.35" stroke="white" stroke-width="4" />
+              <path d="M230 206l-6-13M246 206l6-13" stroke="#2c8a30" stroke-width="4" stroke-linecap="round" />
+              <circle cx="223" cy="192" r="4" fill="#2c8a30" /><circle cx="253" cy="192" r="4" fill="#2c8a30" />
+              <ellipse cx="238" cy="224" rx="22" ry="20" fill="#59c754" stroke="#2c8a30" stroke-width="4" />
+              <circle cx="230" cy="219" r="6" fill="white" /><circle cx="246" cy="219" r="6" fill="white" />
+              <circle cx="229" cy="219" r="3" fill="#1e1e32" /><circle cx="245" cy="219" r="3" fill="#1e1e32" />
+              <path d="M231 230q7 6 14 0" fill="none" stroke="#1e1e32" stroke-width="3" stroke-linecap="round" />
+              <path d="M212 212q4-10 13-15" fill="none" stroke="white" stroke-width="4" stroke-linecap="round" />
+            </g>
+          </svg>
+        </div>
+        <div class="name">
+          Hungry Blobs
+          <svg class="play" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="31" fill="#3db54a" />
+            <path d="M26 20l20 12-20 12z" fill="white" stroke="white" stroke-width="5" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </a>
+    </main>
+  </body>
+</html>

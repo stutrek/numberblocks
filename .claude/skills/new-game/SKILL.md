@@ -104,6 +104,7 @@ Look in `crates/kit/src/` before writing any of this again:
 | Particles, floating text | `kit::fx`. Floating text also needs the `spawn_saying(colour)` and `show_says` systems |
 | Saving | `kit::storage::read("<game>-progress")` and `write`. The name must be the game's own, and can never change |
 | A scrolling list | `kit::scroll` |
+| The way back to the front page | `kit::site`: on the game's menu, if `has_front_page`, a button with `button_picture` that calls `leave`, and Backspace too. `NB_SITE=1` shows it on desktop |
 | Random numbers | `kit::rng::XorShift`, seeded, so a level comes out the same every time |
 | Cleaning up a level | tag its entities with `kit::level::LevelEntity`, and despawn those when the next one loads |
 
@@ -135,12 +136,17 @@ NB_SHOTS=60 NB_SHOT_DIR=$TMPDIR NB_EXIT=70 cargo run -p <game>    # look at the 
 node tools/webcheck.mjs games/<game> $TMPDIR/web                  # look at these screenshots too
 ```
 
-## 7. Publish it
+## 7. Put it on the site
 
-`.github/workflows/pages.yml` builds **only Number Blocks**, at the root of the site. Nothing publishes a second game yet. The plan the user agreed to:
+`tools/build-site.sh` builds every game that has an `index.html` into its own folder of the site, `/numberblocks/<game>/`, next to the front page where players choose. It fails, and so does publishing, until the front page has a picture for the game. So do this before the game reaches `main`:
 
-- The root of the site becomes a page that asks which game to play, with a link to each.
-- Each game is built into its own folder of the site, with a matching `--public-url` such as `/numberblocks/<game>/`.
-- Number Blocks moves to a folder too. Its players keep their progress, because browser storage belongs to the whole site.
+1. In `web/index.html`, copy one of the `<a class="game" href="<game>/">` cards and draw a scene from the new game as inline SVG. Keep everything that matters inside the 300 x 300 `viewBox`, and draw the background well past its edges: it fills whatever shape the card is. Give `id`s names no other card uses.
+2. Add the game's address to its `README.md`.
+3. Build and check the whole site, and look at the `front-*.png` screenshots. If the cards no longer fit on the smallest screens, the front page needs a new layout.
 
-Build and check the whole site locally first. A push to `main` publishes it, so ask the user before pushing. Once it's done, replace this section with how to add a game to it.
+```sh
+tools/build-site.sh
+node tools/webcheck.mjs site $TMPDIR/site
+```
+
+A push to `main` publishes the site, so ask the user before pushing.

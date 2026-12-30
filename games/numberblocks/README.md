@@ -40,6 +40,7 @@ Each level on the level menu shows a little picture of the level. Finishing a le
 | Switch piece | Tab | Y / RB | SWAP |
 | Fly on your own rays | F / Shift | RT | RAYS |
 | Close a menu | Esc | B / Back | |
+| Choose another game (on the level menu, website only) | Backspace | Back | the arrow button, top left |
 
 The **actions menu** shows a card for each thing the piece you control can do: **Shape** (change shape), **Split**, **Join** (with a piece touching you) and **Sleep** (stay put while you switch to the next piece). Pick one with the arrows and Jump, or tap it. Cards for things that won't work right now are faded, and picking one says why. The toolbar buttons fade the same way. On a keyboard, R, S, M and Z do these straight away, and on touch and mouse each has its own toolbar button. The menu is mainly for gamepads, which have no buttons to spare.
 
@@ -55,7 +56,7 @@ Touches are hit-tested by hand so several fingers work at once (run and jump tog
 
 Run these from this folder.
 
-**Play in a browser:** https://stutrek.github.io/numberblocks/ (rebuilt from `main` on every push by [.github/workflows/pages.yml](../../.github/workflows/pages.yml)).
+**Play in a browser:** https://stutrek.github.io/numberblocks/numberblocks/ (rebuilt from `main` on every push by [.github/workflows/pages.yml](../../.github/workflows/pages.yml)).
 
 ```sh
 cargo run                        # desktop

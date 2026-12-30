@@ -20,15 +20,20 @@ pub const RESTART: (Vec2, f32) = (Vec2::new(896.0, 664.0), 46.0);
 pub const AGAIN: (Vec2, f32) = (Vec2::new(340.0, 380.0), 75.0);
 pub const NEXT: (Vec2, f32) = (Vec2::new(570.0, 380.0), 105.0);
 
+/// On the menu, back to the site's front page. It's away from where `HOME`
+/// was, so tapping that twice doesn't leave the game.
+pub const LEAVE: (Vec2, f32) = (Vec2::new(56.0, 64.0), 46.0);
+
 /// The size of a level's picture on the menu.
-pub const TILE: Vec2 = Vec2::new(200.0, 150.0);
+pub const TILE: Vec2 = Vec2::new(184.0, 138.0);
 const COLUMNS: usize = 4;
 
-/// The middle of level `i`'s picture on the menu: four rows of four.
+/// The middle of level `i`'s picture on the menu: four rows of four,
+/// with room for `LEAVE` on their left.
 pub fn tile_at(i: usize) -> Vec2 {
     Vec2::new(
-        135.0 + 230.0 * (i % COLUMNS) as f32,
-        618.0 - 172.0 * (i / COLUMNS) as f32,
+        212.0 + 205.0 * (i % COLUMNS) as f32,
+        607.5 - 165.0 * (i / COLUMNS) as f32,
     )
 }
 
@@ -36,6 +41,8 @@ pub fn tile_at(i: usize) -> Vec2 {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Press {
     Menu,
+    /// Back to the front page, to choose another game.
+    Leave,
     Restart,
     Next,
     Level(usize),
@@ -46,6 +53,8 @@ pub struct Session {
     pub index: usize,
     /// The menu is open, and the game waits.
     pub menu: bool,
+    /// There's a front page to go back to.
+    pub can_leave: bool,
     /// Names of the levels finished. Names, not numbers, so adding or
     /// reordering levels keeps old progress.
     done: BTreeSet<String>,
@@ -55,6 +64,7 @@ impl Session {
     pub fn load() -> Self {
         Self {
             menu: true,
+            can_leave: kit::site::has_front_page(),
             done: parse(&storage::read(SAVE).unwrap_or_default()),
             ..default()
         }
@@ -82,12 +92,15 @@ impl Session {
 
     /// The button at `p`, if there's one.
     pub fn button_at(&self, p: Vec2, game: &Game) -> Option<Press> {
+        let on = |(c, r): (Vec2, f32)| p.distance(c) < r;
         if self.menu {
+            if self.can_leave && on(LEAVE) {
+                return Some(Press::Leave);
+            }
             return (0..LEVELS.len())
                 .find(|&i| (p - tile_at(i)).abs().cmple(TILE / 2.0).all())
                 .map(Press::Level);
         }
-        let on = |(c, r): (Vec2, f32)| p.distance(c) < r;
         let won = game.phase == Phase::Complete;
         if on(HOME) {
             Some(Press::Menu)
@@ -103,6 +116,7 @@ impl Session {
     pub fn press(&mut self, press: Press, game: &mut Game) {
         match press {
             Press::Menu => self.menu = true,
+            Press::Leave => kit::site::leave(),
             Press::Next if self.index + 1 == LEVELS.len() => self.menu = true,
             Press::Next => self.open(self.index + 1, game),
             Press::Restart => self.open(self.index, game),
@@ -153,6 +167,26 @@ mod tests {
             let edge = tile_at(i) - TILE / 2.0;
             assert!(edge.min_element() > 0.0);
         }
+    }
+
+    #[test]
+    fn leaving_needs_a_front_page_and_is_not_under_another_button() {
+        let game = Game::new(&LEVELS[0]);
+        let mut s = Session {
+            menu: true,
+            ..default()
+        };
+        assert_eq!(s.button_at(LEAVE.0, &game), None);
+        s.can_leave = true;
+        assert_eq!(s.button_at(LEAVE.0, &game), Some(Press::Leave));
+        // Tapping the menu button twice stays in the game.
+        assert_eq!(s.button_at(HOME.0, &game), None);
+        for i in 0..LEVELS.len() {
+            let gap = (LEAVE.0 - tile_at(i)).abs() - TILE / 2.0;
+            assert!(gap.max_element() > LEAVE.1);
+        }
+        s.menu = false;
+        assert_eq!(s.button_at(LEAVE.0, &game), None);
     }
 
     #[test]

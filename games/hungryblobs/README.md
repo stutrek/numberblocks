@@ -2,6 +2,8 @@
 
 A digging game for young kids, on a tablet or computer. Rub away the sand, and the hungry blob rolls down and eats every little green critter. There are sixteen levels.
 
+**Play in a browser:** https://stutrek.github.io/numberblocks/hungryblobs/
+
 ## How to play
 
 | Action | Touch | Desktop |
@@ -9,6 +11,7 @@ A digging game for young kids, on a tablet or computer. Rub away the sand, and t
 | Rub away sand | drag a finger (or several) | drag the mouse |
 | Start again | the round-arrow button | the button, or R |
 | Pick a level | the four-squares button, then a picture | the same, or Esc |
+| Choose another game (website only) | the arrow button on the menu | the same, or Backspace on the menu |
 | Next level, once finished | the green arrow | the arrow, or Space / Enter |
 
 - The blob grows a bit with each critter it eats.

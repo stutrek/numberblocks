@@ -12,7 +12,7 @@ use crate::game::{CRITTER_R, Game, Phase};
 use crate::level::{self, BOULDER_R, LEVELS, Level};
 use crate::physics::{HUNGRY_R, Trampoline};
 use crate::sand::{Area, Grid, RAMP, WORLD, capsule};
-use crate::session::{AGAIN, HOME, NEXT, RESTART, Session, TILE, tile_at};
+use crate::session::{AGAIN, HOME, LEAVE, NEXT, RESTART, Session, TILE, tile_at};
 
 pub const SKY: Color = Color::srgb(0.66, 0.88, 0.97);
 pub const SAND: Color = Color::srgb(0.96, 0.8, 0.47);
@@ -488,7 +488,12 @@ fn hand_picture() -> Image {
     c.into_image()
 }
 
-pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, game: Res<Game>) {
+pub fn setup(
+    mut commands: Commands,
+    mut images: ResMut<Assets<Image>>,
+    game: Res<Game>,
+    session: Res<Session>,
+) {
     commands.spawn((
         Camera2d,
         // The whole world always shows, whatever the window's shape.
@@ -601,6 +606,7 @@ pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, game: Re
 
     let frame = picture(frame_picture(), TILE + FRAME * 2.0);
     let tick = picture(tick_picture(), Vec2::splat(50.0));
+    let leave = picture(kit::site::button_picture(), Vec2::splat(LEAVE.1 * 2.0));
     commands
         .spawn((
             Menu,
@@ -608,6 +614,12 @@ pub fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, game: Re
             middle(MENU_Z),
         ))
         .with_children(|menu| {
+            if session.can_leave {
+                menu.spawn((
+                    leave,
+                    Transform::from_translation((LEAVE.0 - WORLD / 2.0).extend(0.1)),
+                ));
+            }
             for i in 0..LEVELS.len() {
                 menu.spawn((
                     Tile(i),

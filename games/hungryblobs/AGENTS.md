@@ -25,7 +25,7 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **The world** is 960 x 720 units with y up, always all on screen. Rock is drawn past its edges to fill the window.
 - **The ground** is two 240 x 180 grids, sand and rock, of how solid each spot is. The edge is at 0.5, with a ramp `RAMP` units wide, and a rub lowers the sand's values to the shape of the stroke. The ramp gives the blob a slope to be pushed out along, and the picture a smooth edge.
 - **The blob** is a circle checked at 32 points around its edge, eight times a tick. Boulders are the same, and `physics::step` moves them all together. `MAX_SPEED` keeps each small step under `RAMP / 2`, the furthest it can be pushed out in one go; raise it and the blob can pass through thin walls.
-- **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The game waits while the menu is open.
+- **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The menu's column on the left is for `LEAVE`, the button to the site's front page (`kit::site`), which only shows on the site or with `NB_SITE=1`. The game waits while the menu is open.
 - **Drawing:** [src/render.rs](src/render.rs) reads `Game` and moves the pictures to match. `show_level` swaps one level's pictures for the next's; starting a level again spawns nothing. The sand's picture is repainted only where it changed (`Ground::take_dirty`).
 - **Wobble:** the blob and the bubbles flip through 32 pictures of an uneven outline (`Wobble`, `soft_circle`). It's only for show; physics uses a true circle.
 - **Input:** mouse, touches and scripts all go through `Input::press` and `lift`. A press that starts on a button never rubs.
@@ -65,4 +65,3 @@ Hard-won advice:
 ## Gotchas
 
 - Screenshots come out black when the Mac's display is asleep, and sometimes when another window covers the game's, so take them one run at a time. Use the log line instead: it has the phase, critters eaten and where the blob is.
-- The site's workflow doesn't publish this game yet. See step 7 of the [new-game guide](../../.claude/skills/new-game/SKILL.md).

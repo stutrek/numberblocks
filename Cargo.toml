@@ -11,7 +11,7 @@ kit = { path = "crates/kit" }
 bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "bevy_audio", "wav"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-web-sys = { version = "0.3", features = ["Window", "Storage"] }
+web-sys = { version = "0.3", features = ["Window", "Storage", "Location"] }
 
 # Fast-ish dev builds: optimise dependencies, keep our crates quick to compile.
 [profile.dev]

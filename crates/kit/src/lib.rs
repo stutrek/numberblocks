@@ -14,6 +14,7 @@ pub mod level;
 pub mod paint;
 pub mod rng;
 pub mod scroll;
+pub mod site;
 pub mod storage;
 pub mod synth;
 pub mod theme;

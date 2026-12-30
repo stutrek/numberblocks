@@ -1,5 +1,5 @@
-# Builds the web version with trunk and publishes it to GitHub Pages
-# (https://stutrek.github.io/numberblocks/) on every push to main.
+# Builds the whole site, the front page and every game, and publishes it to
+# GitHub Pages (https://stutrek.github.io/numberblocks/) on every push to main.
 name: Publish to GitHub Pages
 
 on:
@@ -34,12 +34,11 @@ jobs:
           version: latest
 
       - name: Build
-        working-directory: games/numberblocks
-        run: trunk build --release --public-url /numberblocks/
+        run: tools/build-site.sh
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: games/numberblocks/dist
+          path: dist
 
   deploy:
     needs: build
