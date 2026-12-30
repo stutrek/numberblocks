@@ -21,7 +21,7 @@ if (!game || !shots) {
 const dist = path.resolve(game, "dist");
 const html = fs.readFileSync(path.join(dist, "index.html"), "utf8");
 // The page may be built for a folder of a site (trunk's --public-url).
-const base = html.match(/from ['"](\/(?:.*\/)?)[^/'"]+\.js['"]/)?.[1] ?? "/";
+const base = html.match(/from\s*['"](\/(?:.*\/)?)[^/'"]+\.js['"]/)?.[1] ?? "/";
 fs.mkdirSync(shots, { recursive: true });
 
 function findBrowser() {
