@@ -14,7 +14,15 @@ pub enum Sound {
     /// Ate a critter; higher for each one.
     Chomp(usize),
     Win,
-    Restart,
+    /// A button.
+    Tap,
+    /// A trampoline.
+    Boing,
+    /// Now big enough to smash things.
+    Strong,
+    Smash,
+    /// A boulder waking up: "huh?"
+    Huh,
 }
 
 #[derive(Resource, Default)]
@@ -34,7 +42,11 @@ pub struct SoundBank {
     knock: Handle<AudioSource>,
     chomp: Vec<Handle<AudioSource>>,
     win: Handle<AudioSource>,
-    restart: Handle<AudioSource>,
+    tap: Handle<AudioSource>,
+    boing: Handle<AudioSource>,
+    strong: Handle<AudioSource>,
+    smash: Handle<AudioSource>,
+    huh: Handle<AudioSource>,
 }
 
 pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
@@ -71,7 +83,27 @@ pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSourc
             note(11, 0.1),
             note(14, 0.45),
         ])),
-        restart: add(tone(Wave::Sine, 300.0, 620.0, 0.16, 0.35)),
+        tap: add(tone(Wave::Sine, 300.0, 620.0, 0.16, 0.35)),
+        // Up, then wobbling like a spring.
+        boing: add(concat(&[
+            tone(Wave::Triangle, 140.0, 520.0, 0.14, 0.6),
+            tone(Wave::Triangle, 420.0, 560.0, 0.07, 0.4),
+            tone(Wave::Triangle, 440.0, 580.0, 0.07, 0.28),
+            tone(Wave::Triangle, 460.0, 600.0, 0.09, 0.18),
+        ])),
+        strong: add(concat(&[
+            tone(Wave::Sine, 0.0, 0.0, 0.25, 0.0),
+            tone(Wave::Triangle, 200.0, 420.0, 0.16, 0.5),
+            tone(Wave::Triangle, 300.0, 840.0, 0.3, 0.5),
+        ])),
+        smash: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.45, 0.45),
+            tone(Wave::Sine, 170.0, 50.0, 0.4, 0.7),
+        )),
+        huh: add(concat(&[
+            tone(Wave::Triangle, 170.0, 150.0, 0.12, 0.5),
+            tone(Wave::Triangle, 160.0, 290.0, 0.2, 0.5),
+        ])),
     };
     commands.insert_resource(bank);
 }
@@ -83,7 +115,11 @@ pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<Sound
             Sound::Knock => &bank.knock,
             Sound::Chomp(n) => &bank.chomp[n.min(bank.chomp.len() - 1)],
             Sound::Win => &bank.win,
-            Sound::Restart => &bank.restart,
+            Sound::Tap => &bank.tap,
+            Sound::Boing => &bank.boing,
+            Sound::Strong => &bank.strong,
+            Sound::Smash => &bank.smash,
+            Sound::Huh => &bank.huh,
         };
         commands.spawn((
             AudioPlayer(handle.clone()),

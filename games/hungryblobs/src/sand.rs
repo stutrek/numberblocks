@@ -57,9 +57,21 @@ impl Grid {
     }
 }
 
+/// How solid the cracked rocks still whole are at `p`.
+fn whole(cracked: &[(Capsule, bool)], p: Vec2) -> f32 {
+    cracked
+        .iter()
+        .filter(|(_, whole)| *whole)
+        .map(|&((a, b, r), _)| solidity(capsule(p, a, b, r)))
+        .fold(0.0, f32::max)
+}
+
 fn centre(col: usize, row: usize) -> Vec2 {
     Vec2::new(col as f32 + 0.5, row as f32 + 0.5) * CELL
 }
+
+/// A thick line with round ends: from, to, radius.
+pub type Capsule = (Vec2, Vec2, f32);
 
 /// Part of the world, as two corners.
 pub type Area = (Vec2, Vec2);
@@ -67,6 +79,8 @@ pub type Area = (Vec2, Vec2);
 pub struct Ground {
     pub sand: Grid,
     pub rock: Grid,
+    /// Rock that something heavy can smash, and whether it's still whole.
+    pub cracked: Vec<(Capsule, bool)>,
     /// Where the sand has changed since it was last drawn.
     dirty: Option<Area>,
 }
@@ -76,6 +90,7 @@ impl Ground {
         Self {
             sand,
             rock,
+            cracked: Vec::new(),
             dirty: Some((Vec2::ZERO, WORLD)),
         }
     }
@@ -99,7 +114,9 @@ impl Ground {
                 let v = &mut self.sand.0[row * COLS + col];
                 if left < *v {
                     // Sand hidden behind rock goes too, but doesn't count.
-                    if self.rock.0[row * COLS + col] < 0.5 {
+                    if self.rock.0[row * COLS + col].max(whole(&self.cracked, centre(col, row)))
+                        < 0.5
+                    {
                         gone += *v - left;
                     }
                     changed = true;
@@ -117,12 +134,24 @@ impl Ground {
     }
 
     pub fn is_rock(&self, p: Vec2) -> bool {
-        self.rock.sample(p) > 0.5
+        self.rock.sample(p).max(whole(&self.cracked, p)) > 0.5
+    }
+
+    /// Break a cracked rock, and clear the sand behind it and just around it:
+    /// a thin crust left above it would hold the blob up.
+    pub fn smash(&mut self, i: usize) {
+        let ((a, b, r), whole) = &mut self.cracked[i];
+        *whole = false;
+        let (a, b, r) = (*a, *b, *r);
+        self.dig(a, b, r + 16.0);
     }
 
     /// How solid the ground is at `p`, sand or rock.
     pub fn solid(&self, p: Vec2) -> f32 {
-        self.sand.sample(p).max(self.rock.sample(p))
+        self.sand
+            .sample(p)
+            .max(self.rock.sample(p))
+            .max(whole(&self.cracked, p))
     }
 
     /// The way out of the ground at `p`; zero deep inside or in the open.

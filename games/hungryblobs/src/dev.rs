@@ -8,12 +8,18 @@
 //! - `1*@896:664` taps a point.
 //!
 //! Real input is ignored while a script is set.
+//!
+//! `NB_LEVEL=Boing` (or `NB_LEVEL=2`) starts on that level. With a script,
+//! screenshots or a level set, the menu starts closed; `NB_MENU=1` keeps it
+//! open.
 
 use bevy::prelude::*;
 use kit::dev::Shots;
 
 use crate::game::Game;
 use crate::input::{Input, Pointer};
+use crate::level::LEVELS;
+use crate::session::Session;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Step {
@@ -70,7 +76,7 @@ impl Script {
     }
 
     /// Feed in one tick of the script.
-    pub fn play(&mut self, input: &mut Input, game: &Game) {
+    pub fn play(&mut self, input: &mut Input, session: &Session, game: &Game) {
         let Some(step) = self.steps.get(self.step) else {
             input.lift(Pointer::Script);
             return;
@@ -80,7 +86,7 @@ impl Script {
         }
         if let Some((a, b)) = step.rub {
             let t = self.tick as f32 / (step.ticks - 1).max(1) as f32;
-            input.press(Pointer::Script, a.lerp(b, t), game);
+            input.press(Pointer::Script, a.lerp(b, t), session, game);
         }
         self.tick += 1;
         if self.tick >= step.ticks {
@@ -90,6 +96,16 @@ impl Script {
     }
 }
 
+/// `NB_LEVEL`: a level's name or its number, from 1.
+pub fn start_level() -> Option<usize> {
+    let want = std::env::var("NB_LEVEL").ok()?;
+    let found = LEVELS
+        .iter()
+        .enumerate()
+        .position(|(i, l)| l.name.eq_ignore_ascii_case(&want) || (i + 1).to_string() == want);
+    Some(found.unwrap_or_else(|| panic!("NB_LEVEL={want}: no level by that name or number")))
+}
+
 #[derive(Resource)]
 pub struct Dev(pub Shots);
 
@@ -97,13 +113,16 @@ pub struct Dev(pub Shots);
 pub fn shots_and_exit(
     mut commands: Commands,
     mut dev: ResMut<Dev>,
+    session: Res<Session>,
     game: Res<Game>,
     mut exit: MessageWriter<AppExit>,
 ) {
     if let Some(t) = dev.0.tick(&mut commands) {
         let p = game.blob.pos;
         info!(
-            "tick {t}: {:?} eaten {}/{} blob at ({:.0},{:.0}){}",
+            "tick {t}: {}{}: {:?} eaten {}/{} blob at ({:.0},{:.0}){}",
+            game.level.name,
+            if session.menu { " (menu open)" } else { "" },
             game.phase,
             game.count_eaten(),
             game.eaten.len(),
@@ -119,44 +138,76 @@ pub fn shots_and_exit(
 mod tests {
     use super::*;
     use crate::game::Phase;
-    use crate::level::FIRST;
 
-    fn play(text: &str, ticks: u32) -> Game {
-        let mut script = Script::parse(text);
-        let mut input = Input::default();
-        let mut game = Game::new(&FIRST);
-        for _ in 0..ticks {
-            script.play(&mut input, &game);
-            if std::mem::take(&mut input.restart) {
-                game.restart();
-            }
-            game.tick(&std::mem::take(&mut input.strokes));
-        }
-        game
+    fn play(level: usize, text: &str, ticks: u32) -> (Session, Game) {
+        run(level, Script::parse(text), ticks)
     }
 
-    /// The solution in `tools/playtest.sh`, played without a window.
-    #[test]
-    fn the_level_can_be_finished() {
-        let playtest = include_str!("../tools/playtest.sh");
-        let line = playtest
+    fn run(level: usize, script: Script, ticks: u32) -> (Session, Game) {
+        run_with(level, script, ticks, |_| {})
+    }
+
+    /// `change` alters the level before it starts.
+    fn run_with(
+        level: usize,
+        mut script: Script,
+        ticks: u32,
+        change: impl Fn(&mut Game),
+    ) -> (Session, Game) {
+        let mut input = Input::default();
+        let mut session = Session::default();
+        let mut game = Game::new(&LEVELS[0]);
+        session.open(level, &mut game);
+        change(&mut game);
+        for _ in 0..ticks {
+            script.play(&mut input, &session, &game);
+            if let Some(p) = input.pressed.take() {
+                session.press(p, &mut game);
+            }
+            let strokes = std::mem::take(&mut input.strokes);
+            if !session.menu {
+                game.tick(&strokes);
+            }
+        }
+        (session, game)
+    }
+
+    /// A level's name, ticks and script from `tools/playtest.sh`.
+    fn solution(name: &str) -> [&'static str; 3] {
+        include_str!("../tools/playtest.sh")
             .lines()
-            .find_map(|l| l.strip_prefix("SOLUTION=\""))
-            .expect("a SOLUTION line")
-            .trim_end_matches('"');
-        let game = play(line, 900);
-        assert_eq!(
-            game.phase,
-            Phase::Complete,
-            "{:?} {:?}",
-            game.eaten,
-            game.blob
-        );
+            .filter_map(|l| l.strip_prefix("  \"")?.strip_suffix('"'))
+            .filter_map(|l| <[&str; 3]>::try_from(l.split('|').collect::<Vec<_>>()).ok())
+            .find(|l| l[0] == name)
+            .unwrap_or_else(|| panic!("{name} has no solution in tools/playtest.sh"))
+    }
+
+    #[test]
+    fn every_level_can_be_finished() {
+        let mut lost = Vec::new();
+        for (i, level) in LEVELS.iter().enumerate() {
+            let [_, ticks, script] = solution(level.name);
+            let (_, game) = play(i, script, ticks.parse().unwrap());
+            if game.phase != Phase::Complete {
+                lost.push(format!(
+                    "{} {:?} {:?}",
+                    level.name, game.eaten, game.blob.pos
+                ));
+            }
+        }
+        assert!(lost.is_empty(), "{lost:#?}");
     }
 
     #[test]
     fn a_tap_on_restart_starts_again_without_rubbing() {
-        let game = play("10*@700:450>720:450,5*,3*@896:664>800:500,5*", 40);
+        let (_, game) = play(0, "10*@700:450>720:450,5*,3*@896:664>800:500,5*", 40);
+        assert!(!game.dug);
+    }
+
+    #[test]
+    fn a_tap_on_the_menu_opens_a_level_without_rubbing() {
+        let (session, game) = play(0, "2*@64:664,5*,10*@825:618>300:300,5*", 40);
+        assert_eq!((session.index, session.menu), (3, false));
         assert!(!game.dug);
     }
 
@@ -164,5 +215,66 @@ mod tests {
     #[should_panic(expected = "can't read")]
     fn a_bad_step_is_an_error() {
         Script::parse("30*@200>1:2");
+    }
+
+    /// Trampolines and boulders aren't just for show: without them, the same
+    /// rubs don't finish the level.
+    #[test]
+    fn every_gimmick_is_needed() {
+        for (i, level) in LEVELS.iter().enumerate() {
+            let [_, ticks, text] = solution(level.name);
+            let without = |change: &dyn Fn(&mut Game)| {
+                let (_, game) = run_with(i, Script::parse(text), ticks.parse().unwrap(), change);
+                assert_eq!(game.phase, Phase::Playing, "{}", level.name);
+            };
+            if !level.boulders.is_empty() {
+                without(&|g| g.boulders.clear());
+            }
+            if !level.trampolines.is_empty() {
+                without(&|g| {
+                    g.level = Box::leak(Box::new(crate::level::Level {
+                        trampolines: &[],
+                        ..*g.level
+                    }));
+                });
+            }
+        }
+    }
+
+    /// Small children don't rub exact lines: a level must still work, without
+    /// putting anything right, when every rub is a bit off.
+    #[test]
+    fn solutions_forgive_wobbly_rubs() {
+        const TRIES: u32 = 20;
+        let try_level = |i: usize| {
+            let level = &LEVELS[i];
+            let [_, ticks, text] = solution(level.name);
+            let mut rng = kit::rng::XorShift::new(7 + i as u32);
+            let mut lost = Vec::new();
+            for _ in 0..TRIES {
+                let mut script = Script::parse(text);
+                for (a, b) in script.steps.iter_mut().filter_map(|s| s.rub.as_mut()) {
+                    for p in [a, b] {
+                        *p += Vec2::new(rng.signed(), rng.signed()) * 8.0;
+                    }
+                }
+                let (_, game) = run(i, script, ticks.parse::<u32>().unwrap() + 300);
+                if game.phase != Phase::Complete {
+                    lost.push(format!("{:.0} {:?}", game.blob.pos, game.eaten));
+                }
+            }
+            (level.name, lost)
+        };
+        let results: Vec<_> = std::thread::scope(|s| {
+            let runs: Vec<_> = (0..LEVELS.len())
+                .map(|i| s.spawn(move || try_level(i)))
+                .collect();
+            runs.into_iter().map(|r| r.join().unwrap()).collect()
+        });
+        let bad: Vec<_> = results
+            .iter()
+            .filter(|(_, lost)| lost.len() as u32 * 10 > TRIES)
+            .collect();
+        assert!(bad.is_empty(), "lost more than 1 in 10: {bad:#?}");
     }
 }

@@ -5,7 +5,7 @@
 )]
 
 //! Rub away sand with a finger so a hungry blob rolls down to eat every
-//! little green critter.
+//! little green critter, with trampolines, cracked rock and boulders on the way.
 
 mod dev;
 mod game;
@@ -14,6 +14,7 @@ mod level;
 mod physics;
 mod render;
 mod sand;
+mod session;
 mod sound;
 
 use bevy::prelude::*;
@@ -21,9 +22,23 @@ use kit::fx::{Burst, Fx};
 
 use game::{Event, Game};
 use input::Input;
+use session::Session;
 use sound::{Sfx, Sound};
 
 fn main() {
+    let mut session = Session::load();
+    let mut game = Game::new(session.level());
+    let script = dev::Script::from_env();
+    let shots = kit::dev::Shots::from_env();
+    if let Some(i) = dev::start_level() {
+        session.open(i, &mut game);
+    } else if script.active() || shots.active() {
+        session.menu = false;
+    }
+    if std::env::var("NB_MENU").is_ok() {
+        session.menu = true;
+    }
+
     App::new()
         .add_plugins(kit::app::default_plugins(
             "Hungry Blobs",
@@ -31,9 +46,10 @@ fn main() {
         ))
         .insert_resource(ClearColor(render::SKY))
         .insert_resource(Time::<Fixed>::from_hz(physics::TICKS as f64))
-        .insert_resource(Game::new(&level::FIRST))
-        .insert_resource(dev::Script::from_env())
-        .insert_resource(dev::Dev(kit::dev::Shots::from_env()))
+        .insert_resource(session)
+        .insert_resource(game)
+        .insert_resource(script)
+        .insert_resource(dev::Dev(shots))
         .init_resource::<Input>()
         .init_resource::<Sfx>()
         .init_resource::<Fx>()
@@ -53,17 +69,27 @@ fn main() {
         .add_systems(
             Update,
             (
-                render::draw_sand,
-                render::draw_blob,
-                render::draw_wobbles,
-                render::draw_critters,
-                render::draw_rock,
-                render::draw_buttons,
-                render::draw_hint,
-                sound::play_sounds,
-                kit::fx::spawn_bursts,
-                kit::fx::update_particles,
-            ),
+                // First, so the rest never see another level's pictures.
+                render::show_level,
+                (
+                    render::draw_sand,
+                    render::draw_blob,
+                    render::draw_wobbles,
+                    render::draw_critters,
+                    render::draw_rock,
+                    render::draw_cracked,
+                    render::draw_trampolines,
+                    render::draw_boulders,
+                    render::draw_buttons,
+                    render::draw_hint,
+                    render::draw_menu,
+                    render::paint_tiles,
+                    sound::play_sounds,
+                    kit::fx::spawn_bursts,
+                    kit::fx::update_particles,
+                ),
+            )
+                .chain(),
         )
         .run();
 }
@@ -73,23 +99,29 @@ fn play(
     time: Res<Time>,
     mut script: ResMut<dev::Script>,
     mut input: ResMut<Input>,
+    mut session: ResMut<Session>,
     mut game: ResMut<Game>,
     mut mood: ResMut<render::Mood>,
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
     mut next_rub: Local<f32>,
     mut next_knock: Local<f32>,
+    mut next_jiggle: Local<f32>,
 ) {
     if script.active() {
-        script.play(&mut input, &game);
+        script.play(&mut input, &session, &game);
     }
-    if std::mem::take(&mut input.restart) {
-        game.restart();
+    if let Some(press) = input.pressed.take() {
+        session.press(press, &mut game);
         *mood = default();
-        sfx.play(Sound::Restart);
+        sfx.play(Sound::Tap);
+    }
+    let strokes = std::mem::take(&mut input.strokes);
+    if session.menu {
+        return;
     }
     let now = time.elapsed_secs();
-    for event in game.tick(&std::mem::take(&mut input.strokes)) {
+    for event in game.tick(&strokes) {
         match event {
             Event::Rub(p) => {
                 if now >= *next_rub {
@@ -111,6 +143,42 @@ fn play(
                     mood.rock = 1.0;
                 }
             }
+            Event::Boing(i) => {
+                sfx.play(Sound::Boing);
+                let at = game.level.trampolines[i].at;
+                fx.add(Burst::sparkle(at, Color::WHITE));
+                mood.boing = 1.0;
+            }
+            Event::Jiggle(_) => {
+                if now >= *next_jiggle {
+                    *next_jiggle = now + 0.5;
+                    sfx.play(Sound::Boing);
+                    mood.boing = 0.6;
+                }
+            }
+            Event::Strong => {
+                sfx.play(Sound::Strong);
+                fx.add(Burst::firework(game.blob.pos, kit::theme::GOLD));
+            }
+            Event::Bump(p) => {
+                sfx.play(Sound::Knock);
+                fx.add(Burst::puff(p, render::ROCK_LIGHT));
+                mood.rock = 1.0;
+            }
+            Event::Smash(i) => {
+                sfx.play(Sound::Smash);
+                let ((a, b, r), _) = game.ground.cracked[i];
+                for k in 0..=4 {
+                    fx.add(Burst {
+                        count: 9,
+                        size: r,
+                        speed: 260.0,
+                        life: 0.8,
+                        ..Burst::puff(a.lerp(b, k as f32 / 4.0), render::ROCK_LIGHT)
+                    });
+                }
+            }
+            Event::Wake(_) => sfx.play(Sound::Huh),
             Event::Eat(p, n) => {
                 sfx.play(Sound::Chomp(n - 1));
                 fx.add(Burst::sparkle(p, render::CRITTER));
@@ -118,6 +186,7 @@ fn play(
                 mood.chomp = 1.0;
             }
             Event::Win => {
+                session.finish();
                 sfx.play(Sound::Win);
                 let up = |x: f32| Vec2::new(x, 1.0);
                 fx.add(Burst::cannon(Vec2::new(60.0, 120.0), up(0.5)));

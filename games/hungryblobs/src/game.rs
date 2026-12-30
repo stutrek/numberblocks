@@ -3,18 +3,22 @@
 
 use bevy::prelude::*;
 
-use crate::level::Level;
-use crate::physics::{Body, FULL_R, HUNGRY_R};
-use crate::sand::{Ground, WORLD};
+use crate::level::{BOULDER_R, Level};
+use crate::physics::{self, Body, FULL_R, HUNGRY_R};
+use crate::sand::{Ground, WORLD, capsule};
 
 /// Half the width of a rubbed tunnel: roomy for the blob even
 /// when it's full, so it can't jam.
 pub const RUB_R: f32 = 36.0;
 pub const CRITTER_R: f32 = 24.0;
-/// The start-again button, always there, in the sky at top right.
-pub const RESTART: (Vec2, f32) = (Vec2::new(896.0, 664.0), 46.0);
-/// The play-again button, once every critter is eaten.
-pub const AGAIN: (Vec2, f32) = (Vec2::new(480.0, 380.0), 100.0);
+/// A blob this big smashes cracked rock.
+const STRONG_R: f32 = 27.5;
+/// How much sand can be between something and the cracked rock it's on. A
+/// thin layer hardly shows, and a boulder presses through a thicker one.
+const THROUGH: f32 = 7.0;
+const THROUGH_HEAVY: f32 = 14.0;
+/// Ticks a boulder stays awake after it's rubbed or moves.
+const AWAKE: u32 = 70;
 
 /// Ticks the blob must be still before it counts as settled.
 const SETTLED: u32 = 60;
@@ -36,6 +40,17 @@ pub enum Event {
     Rub(Vec2),
     /// The player rubbed rock, which can't be done.
     Knock(Vec2),
+    /// A trampoline flung something.
+    Boing(usize),
+    /// The player rubbed a trampoline: it jiggles.
+    Jiggle(usize),
+    /// The blob is now big enough to smash the cracked rock.
+    Strong,
+    /// Too small: the cracked rock at this place held.
+    Bump(Vec2),
+    Smash(usize),
+    /// A sleepy boulder was woken by rubbing it, or by falling.
+    Wake(usize),
     /// Ate a critter here; how many that makes.
     Eat(Vec2, usize),
     Win,
@@ -44,6 +59,35 @@ pub enum Event {
 /// A finger's movement: from, to.
 pub type Stroke = (Vec2, Vec2);
 
+pub struct Boulder {
+    pub body: Body,
+    pub last_pos: Vec2,
+    /// Ticks until it dozes off again.
+    awake: u32,
+    /// Where it last settled.
+    rest: Vec2,
+}
+
+impl Boulder {
+    fn at(pos: Vec2) -> Self {
+        Self {
+            body: Body::boulder(pos, BOULDER_R),
+            last_pos: pos,
+            awake: 0,
+            rest: pos,
+        }
+    }
+
+    pub fn is_awake(&self) -> bool {
+        self.awake > 0
+    }
+
+    /// Says whether it was asleep.
+    fn wake(&mut self) -> bool {
+        std::mem::replace(&mut self.awake, AWAKE) == 0
+    }
+}
+
 #[derive(Resource)]
 pub struct Game {
     pub level: &'static Level,
@@ -51,6 +95,7 @@ pub struct Game {
     pub blob: Body,
     /// Where the blob was a tick ago, to draw it in between.
     pub last_pos: Vec2,
+    pub boulders: Vec<Boulder>,
     pub eaten: Vec<bool>,
     pub phase: Phase,
     /// The player has rubbed some sand, so knows how.
@@ -60,6 +105,11 @@ pub struct Game {
     rest: Vec2,
     still: u32,
     idle: u32,
+    /// Flung since the last rub or bite: moving isn't progress any more, as
+    /// the blob might bounce for ever.
+    flung: bool,
+    /// Up against cracked rock already, so it has said no.
+    bumping: bool,
 }
 
 impl Game {
@@ -69,17 +119,16 @@ impl Game {
             ground: level.ground(),
             blob: Body::at(level.start),
             last_pos: level.start,
+            boulders: level.boulders.iter().map(|&p| Boulder::at(p)).collect(),
             eaten: vec![false; level.critters.len()],
             phase: Phase::Playing,
             dug: false,
             rest: level.start,
             still: 0,
             idle: 0,
+            flung: false,
+            bumping: false,
         }
-    }
-
-    pub fn restart(&mut self) {
-        *self = Self::new(self.level);
     }
 
     pub fn count_eaten(&self) -> usize {
@@ -96,19 +145,22 @@ impl Game {
             .map(|(c, _)| *c)
     }
 
-    /// Is there a button at `p`? Both start the level again.
-    pub fn is_button(&self, p: Vec2) -> bool {
-        let on = |(c, r): (Vec2, f32)| p.distance(c) < r;
-        on(RESTART) || (self.phase == Phase::Complete && on(AGAIN))
+    /// Big enough to smash cracked rock.
+    pub fn is_strong(&self) -> bool {
+        self.blob.grow_to > STRONG_R
     }
 
-    /// Time to point out the restart button: every critter left is above the
-    /// settled blob, which can't climb, or nothing has happened for a while.
+    /// Time to point out the restart button: the blob has settled below a
+    /// critter with nothing to throw it back up, or nothing has happened for
+    /// a while.
     pub fn stuck(&self) -> bool {
-        let reach = self.blob.pos.y + self.blob.r + CRITTER_R;
+        let y = self.blob.pos.y;
+        let reach = y + self.blob.r + CRITTER_R;
+        let lift = self.level.trampolines.iter().any(|t| t.at.y < y);
         self.phase == Phase::Playing
             && self.dug
-            && (self.idle > IDLE || (self.still > SETTLED && self.left().all(|c| c.y > reach)))
+            && (self.idle > IDLE
+                || (self.still > SETTLED && !lift && self.left().any(|c| c.y > reach)))
     }
 
     /// Move on by one tick.
@@ -116,47 +168,140 @@ impl Game {
         let mut events = Vec::new();
         self.idle += 1;
         for &(a, b) in strokes {
-            if self.ground.dig(a, b, RUB_R) > 0.5 {
-                self.dug = true;
-                self.idle = 0;
-                events.push(Event::Rub(b));
+            self.rub(a, b, &mut events);
+        }
+        self.roll(&mut events);
+        self.smash(&mut events);
+        self.eat(&mut events);
+        events
+    }
+
+    fn progress(&mut self) {
+        self.idle = 0;
+        self.flung = false;
+    }
+
+    fn rub(&mut self, a: Vec2, b: Vec2, events: &mut Vec<Event>) {
+        if self.ground.dig(a, b, RUB_R) > 0.5 {
+            self.dug = true;
+            self.progress();
+            events.push(Event::Rub(b));
+        }
+        if self.ground.is_rock(b.clamp(Vec2::ZERO, WORLD)) {
+            events.push(Event::Knock(b));
+        }
+        for (i, boulder) in self.boulders.iter_mut().enumerate() {
+            if boulder.body.pos.distance(b) < boulder.body.r && boulder.wake() {
+                events.push(Event::Wake(i));
             }
-            if self.ground.is_rock(b.clamp(Vec2::ZERO, WORLD)) {
-                events.push(Event::Knock(b));
+        }
+        for (i, t) in self.level.trampolines.iter().enumerate() {
+            let (from, to, r) = t.cap();
+            if capsule(b, from, to, r) < 8.0 {
+                events.push(Event::Jiggle(i));
+            }
+        }
+    }
+
+    fn roll(&mut self, events: &mut Vec<Event>) {
+        self.last_pos = self.blob.pos;
+        let mut bodies = vec![self.blob];
+        for b in &mut self.boulders {
+            b.last_pos = b.body.pos;
+            bodies.push(b.body);
+        }
+        for i in physics::step(&mut bodies, &self.ground, self.level.trampolines) {
+            self.flung = true;
+            events.push(Event::Boing(i));
+        }
+        self.blob = bodies[0];
+        for (i, b) in self.boulders.iter_mut().enumerate() {
+            b.body = bodies[i + 1];
+            b.awake = b.awake.saturating_sub(1);
+            if b.body.pos.distance(b.rest) > NEAR {
+                b.rest = b.body.pos;
+                if b.wake() {
+                    events.push(Event::Wake(i));
+                }
             }
         }
 
-        self.last_pos = self.blob.pos;
-        self.blob.step(&self.ground);
         self.still += 1;
         if self.blob.pos.distance(self.rest) > NEAR {
             self.rest = self.blob.pos;
             self.still = 0;
-            self.idle = 0;
+            if !self.flung {
+                self.idle = 0;
+            }
         }
+    }
 
+    fn smash(&mut self, events: &mut Vec<Event>) {
+        let mut bump = false;
+        for i in 0..self.ground.cracked.len() {
+            let (rock, whole) = self.ground.cracked[i];
+            if !whole {
+                continue;
+            }
+            // Just before it lands, so it bursts through without losing speed.
+            let soon = |b: &Body| b.vel.length() / physics::TICKS;
+            let blob = self.blob.touches(rock, THROUGH + soon(&self.blob));
+            // Landing on the blob squashes it against the rock.
+            let boulder = self.boulders.iter().any(|b| {
+                let gap = b.body.pos.distance(self.blob.pos) - b.body.r - self.blob.r;
+                b.body.touches(rock, THROUGH_HEAVY + soon(&b.body)) || (blob && gap < 2.0)
+            });
+            if (blob && self.is_strong()) || boulder {
+                self.ground.smash(i);
+                self.progress();
+                events.push(Event::Smash(i));
+            } else if blob {
+                bump = true;
+                if !self.bumping {
+                    events.push(Event::Bump(self.blob.pos - Vec2::Y * self.blob.r));
+                }
+            }
+        }
+        self.bumping = bump;
+    }
+
+    fn eat(&mut self, events: &mut Vec<Event>) {
         for (i, &c) in self.level.critters.iter().enumerate() {
             if !self.eaten[i] && c.distance(self.blob.pos) < self.blob.r + CRITTER_R {
                 self.eaten[i] = true;
-                self.idle = 0;
+                self.progress();
+                let was_strong = self.is_strong();
                 let n = self.count_eaten();
                 let share = n as f32 / self.eaten.len() as f32;
                 self.blob.grow_to = HUNGRY_R + (FULL_R - HUNGRY_R) * share;
                 events.push(Event::Eat(c, n));
+                if !was_strong && self.is_strong() && self.ground.cracked.iter().any(|c| c.1) {
+                    events.push(Event::Strong);
+                }
             }
         }
         if self.phase == Phase::Playing && self.eaten.iter().all(|e| *e) {
             self.phase = Phase::Complete;
             events.push(Event::Win);
         }
-        events
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::FIRST;
+    use crate::level::LEVELS;
+
+    use std::sync::LazyLock;
+
+    fn level(name: &str) -> &'static Level {
+        LEVELS.iter().find(|l| l.name == name).unwrap()
+    }
+
+    static FIRST: LazyLock<&Level> = LazyLock::new(|| level("First Roll"));
+    static BOING: LazyLock<&Level> = LazyLock::new(|| level("Boing"));
+    static SMASH: LazyLock<&Level> = LazyLock::new(|| level("Smash"));
+    static SLEEPY: LazyLock<&Level> = LazyLock::new(|| level("Sleepy"));
 
     fn wait(game: &mut Game, ticks: u32) {
         for _ in 0..ticks {
@@ -166,17 +311,126 @@ mod tests {
 
     #[test]
     fn nothing_happens_without_rubbing() {
-        let mut g = Game::new(&FIRST);
-        wait(&mut g, 1200);
-        assert_eq!(g.count_eaten(), 0);
-        assert!(g.blob.pos.distance(FIRST.start) < 20.0);
-        // The hint is still showing, so the restart button stays quiet.
+        for level in &LEVELS {
+            let mut g = Game::new(level);
+            for _ in 0..1200 {
+                assert_eq!(g.tick(&[]), [], "{}", level.name);
+            }
+            assert!(g.blob.pos.distance(level.start) < 25.0, "{}", level.name);
+            // The hint is still showing, so the restart button stays quiet.
+            assert!(!g.stuck());
+        }
+    }
+
+    /// Everything that happens while waiting.
+    fn watch(game: &mut Game, ticks: u32) -> Vec<Event> {
+        (0..ticks).flat_map(|_| game.tick(&[])).collect()
+    }
+
+    #[test]
+    fn the_trampoline_throws_the_blob_up_to_the_ledge() {
+        // Dug a bit off centre each way, as a child would.
+        for x in [-15.0, 0.0, 15.0] {
+            let mut g = Game::new(*BOING);
+            let down = Vec2::new(135.0 + x, 160.0);
+            g.tick(&[(Vec2::new(120.0 + x, 390.0), down)]);
+            let events = watch(&mut g, 420);
+            assert!(events.contains(&Event::Boing(0)), "{x} {:?}", g.blob);
+            assert_eq!(g.eaten, [true, true, false], "{x} {:?}", g.blob);
+            assert!(g.blob.pos.x > 480.0, "{x} {:?}", g.blob);
+            assert!(!g.stuck());
+        }
+    }
+
+    #[test]
+    fn a_blob_that_bounces_for_ever_ends_up_stuck() {
+        static UP: Level = Level {
+            trampolines: &[physics::Trampoline {
+                at: Vec2::new(480.0, 90.0),
+                launch: Vec2::new(0.0, 500.0),
+            }],
+            start: Vec2::new(480.0, 200.0),
+            critters: &[Vec2::new(480.0, 540.0)],
+            caves: &[(Vec2::new(480.0, 100.0), Vec2::new(480.0, 300.0), 50.0)],
+            ..FIRST_LEVEL
+        };
+        const FIRST_LEVEL: Level = Level {
+            name: "",
+            start: Vec2::ZERO,
+            critters: &[],
+            rocks: &[],
+            cracked: &[],
+            trampolines: &[],
+            boulders: &[],
+            caves: &[],
+            hint: (Vec2::ZERO, Vec2::ZERO),
+        };
+        let mut g = Game::new(&UP);
+        let p = Vec2::new(800.0, 400.0);
+        g.tick(&[(p, p)]);
+        wait(&mut g, 120);
         assert!(!g.stuck());
+        wait(&mut g, 600);
+        assert!(g.stuck());
+    }
+
+    #[test]
+    fn only_a_big_blob_smashes_cracked_rock() {
+        let (a, b, _) = SMASH.cracked[0];
+        let middle = (a + b) / 2.0;
+        // Straight down, still hungry: it holds, and says so once.
+        let mut g = Game::new(*SMASH);
+        g.tick(&[(SMASH.start, middle + Vec2::Y * 50.0)]);
+        let events = watch(&mut g, 300);
+        let bumps = events.iter().filter(|e| matches!(e, Event::Bump(_)));
+        assert!((1..4).contains(&bumps.count()), "{events:?}");
+        assert!(!events.contains(&Event::Smash(0)));
+        assert!(g.stuck());
+        // Both critters first, one rub at a time.
+        let mut g = Game::new(*SMASH);
+        let c = SMASH.critters;
+        let mut events = Vec::new();
+        for rub in [
+            (SMASH.start, c[0]),
+            (c[0], c[1]),
+            (c[1], middle + Vec2::Y * 50.0),
+        ] {
+            g.tick(&[rub]);
+            events.extend(watch(&mut g, 200));
+        }
+        assert!(events.contains(&Event::Strong), "{:?}", g.blob);
+        assert!(events.contains(&Event::Smash(0)), "{:?}", g.blob);
+    }
+
+    #[test]
+    fn a_falling_boulder_smashes_cracked_rock() {
+        let mut g = Game::new(*SMASH);
+        g.boulders.push(Boulder::at(Vec2::new(480.0, 420.0)));
+        g.tick(&[(Vec2::new(480.0, 420.0), Vec2::new(480.0, 290.0))]);
+        assert!(watch(&mut g, 120).contains(&Event::Smash(0)));
+    }
+
+    #[test]
+    fn only_the_boulder_opens_the_floor_under_a_small_blob() {
+        let to_crack = (SLEEPY.start, Vec2::new(480.0, 440.0));
+        let mut g = Game::new(*SLEEPY);
+        g.tick(&[to_crack]);
+        let events = watch(&mut g, 600);
+        assert!(events.iter().any(|e| matches!(e, Event::Bump(_))));
+        assert!(!events.contains(&Event::Smash(0)));
+        assert!(g.blob.pos.y > 400.0, "{:?}", g.blob);
+        // With the blob in the way, the boulder still gets through.
+        g.tick(&[SLEEPY.hint]);
+        let events = watch(&mut g, 600);
+        assert!(events.contains(&Event::Wake(0)));
+        assert!(events.contains(&Event::Smash(0)), "{:?}", g.blob);
+        assert!(g.eaten[0], "{:?}", g.blob);
+        assert!(!g.boulders[0].is_awake(), "it dozes off again");
     }
 
     #[test]
     fn the_hint_reaches_the_first_critter() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         g.tick(&[FIRST.hint]);
         wait(&mut g, 240);
         assert!(g.eaten[0]);
@@ -185,12 +439,12 @@ mod tests {
 
     #[test]
     fn falling_below_every_critter_is_stuck_and_restart_fixes_it() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         g.tick(&[(FIRST.start, Vec2::new(170.0, 60.0))]);
         assert!(!g.stuck());
         wait(&mut g, 400);
         assert!(g.stuck(), "{:?}", g.blob);
-        g.restart();
+        g = Game::new(g.level);
         assert!(!g.stuck() && !g.dug);
         assert_eq!(g.blob.pos, FIRST.start);
         assert_eq!(g.blob.r, HUNGRY_R);
@@ -199,7 +453,7 @@ mod tests {
 
     #[test]
     fn a_pause_part_way_calls_out_only_after_a_while() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         // A rub that goes nowhere.
         g.tick(&[(Vec2::new(700.0, 450.0), Vec2::new(720.0, 450.0))]);
         wait(&mut g, 300);
@@ -210,7 +464,7 @@ mod tests {
 
     #[test]
     fn a_straight_swipe_is_stopped_by_the_rock_and_can_be_put_right() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         let c = FIRST.critters;
         g.tick(&[(FIRST.start, c[0]), (c[0], c[1]), (c[1], c[2])]);
         wait(&mut g, 300);
@@ -225,7 +479,7 @@ mod tests {
 
     #[test]
     fn a_wedged_blob_counts_as_stuck() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         let c = FIRST.critters;
         g.tick(&[(FIRST.start, c[0]), (c[0], c[1])]);
         wait(&mut g, 300 + IDLE);
@@ -234,7 +488,7 @@ mod tests {
 
     #[test]
     fn touching_the_outer_rock_leaves_the_hint_up() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         let p = Vec2::new(-43.0, 370.0);
         assert_eq!(g.tick(&[(p, p)]), [Event::Knock(p)]);
         assert!(!g.dug);
@@ -242,7 +496,7 @@ mod tests {
 
     #[test]
     fn rubbing_rock_knocks() {
-        let mut g = Game::new(&FIRST);
+        let mut g = Game::new(*FIRST);
         let rock = Vec2::new(455.0, 343.0);
         let events = g.tick(&[(rock, rock)]);
         assert!(events.contains(&Event::Knock(rock)));

@@ -2,7 +2,7 @@
 
 Read [the guide for the whole repo](../../AGENTS.md) first: stack, commands, the sandbox and commit rules. Paths here are relative to this folder, and commands run from it.
 
-The player rubs away sand with a finger, and a blob rolls down the tunnels and eats critters. [README.md](README.md) covers the controls and has a code map.
+The player rubs away sand with a finger, and a blob rolls down the tunnels and eats critters. Trampolines, cracked rock and sleepy boulders make the puzzles. [README.md](README.md) covers the controls and has a code map.
 
 ## Rules of the game (keep these true)
 
@@ -11,37 +11,58 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **The blob grows with every critter it eats,** from `HUNGRY_R` to `FULL_R` in equal shares, however many critters the level has. It really is bigger: physics uses the same radius.
 - **Critters stay where they are,** in bubbles, even with no sand under them, so one can't fall out of reach.
 - **Rock can't be rubbed away,** and says so with a knock, dust and a shake.
-- **No fail screen.** When the blob can't go on (`Game::stuck`), the start-again button beats. It always works, at once.
+- **A trampoline throws everything the same way** (`Trampoline::launch`), however it was hit, so a level can count on where the blob goes.
+- **Cracked rock** breaks for a blob that has grown past `STRONG_R`, or for any boulder that touches it. Otherwise it says no, like rock. When the blob is big enough, it grins and the rock shivers.
+- **Boulders** can't be rubbed away. They sleep until dug out, push the blob about, and never eat.
+- **No fail screen.** When the blob can't go on (`Game::stuck`: it has settled below a critter with no trampoline under it, or nothing has happened for 8 seconds), the start-again button beats. It always works, at once.
 - **No words or numbers** on screen. The hint is a hand showing the first rub, until the player rubs some sand.
-- The save name `hungryblobs` is reserved for this game. Nothing is saved yet.
+- **Every level is open** from the start. The menu ticks the finished ones and beats the next.
+- Finished levels are saved under `hungryblobs-progress`, **by level name**. Never change that name, or a level's.
 
 ## How the code fits together
 
 - **The rules don't use Bevy's systems.** `Game::tick(strokes)` moves everything on by one tick and returns `Event`s; `play` in [src/main.rs](src/main.rs) runs it in `FixedUpdate` and turns events into sound and particles. Unit tests call `tick` directly and play whole levels in no time.
 - **The world** is 960 x 720 units with y up, always all on screen. Rock is drawn past its edges to fill the window.
 - **The ground** is two 240 x 180 grids, sand and rock, of how solid each spot is. The edge is at 0.5, with a ramp `RAMP` units wide, and a rub lowers the sand's values to the shape of the stroke. The ramp gives the blob a slope to be pushed out along, and the picture a smooth edge.
-- **The blob** is a circle checked at 32 points around its edge, four times a tick. `MAX_SPEED` keeps each small step under `RAMP / 2`, the furthest it can be pushed out in one go; raise it and the blob can pass through thin walls.
-- **Drawing:** [src/render.rs](src/render.rs) reads `Game` and moves the pictures to match. Nothing is spawned or despawned on restart. The sand's picture is repainted only where it changed (`Ground::take_dirty`).
+- **The blob** is a circle checked at 32 points around its edge, eight times a tick. Boulders are the same, and `physics::step` moves them all together. `MAX_SPEED` keeps each small step under `RAMP / 2`, the furthest it can be pushed out in one go; raise it and the blob can pass through thin walls.
+- **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The game waits while the menu is open.
+- **Drawing:** [src/render.rs](src/render.rs) reads `Game` and moves the pictures to match. `show_level` swaps one level's pictures for the next's; starting a level again spawns nothing. The sand's picture is repainted only where it changed (`Ground::take_dirty`).
 - **Wobble:** the blob and the bubbles flip through 32 pictures of an uneven outline (`Wobble`, `soft_circle`). It's only for show; physics uses a true circle.
 - **Input:** mouse, touches and scripts all go through `Input::press` and `lift`. A press that starts on a button never rubs.
 
 ## Commands
 
 ```sh
-cargo test -p hungryblobs     # rules, physics, and the level's solution without a window
-tools/playtest.sh             # the solution in the real game, and a run that does nothing; opens two windows
+cargo test -p hungryblobs     # rules, physics, and every level's solution without a window
+tools/playtest.sh             # the solutions in the real game, and a run that does nothing; opens a window for each
+tools/playtest.sh Boing       # just that level
 ```
 
-`NB_SCRIPT` plays the game from a script; [src/dev.rs](src/dev.rs) explains its steps. It works with the settings in `kit::dev`:
+`NB_SCRIPT` plays the game from a script; [src/dev.rs](src/dev.rs) explains its steps, and `NB_LEVEL` and `NB_MENU`. It works with the settings in `kit::dev`:
 
 ```sh
 NB_SCRIPT="30*,30*@170:520>350:420,60*" NB_SHOTS=100 NB_SHOT_DIR=$TMPDIR NB_EXIT=110 cargo run -p hungryblobs
 ```
 
-Before you commit, `tools/playtest.sh` must pass if you touched anything but the docs. If the level changes, update `SOLUTION` in it; a unit test plays the same line.
+Before you commit, `tools/playtest.sh` must pass if you touched anything but the docs. 
+
+## Adding or changing a level
+
+1. Edit `LEVELS` in [src/level.rs](src/level.rs). The menu is full at sixteen, four rows of four (`tile_at`), so another needs a second page: smaller pictures would be too small to tap.
+2. Add its line to `SOLUTIONS` in [tools/playtest.sh](tools/playtest.sh). Unit tests play the same lines, and check they still work when each rub is a bit off (`solutions_forgive_wobbly_rubs`). If that one fails, change the level, not the test.
+3. `every_gimmick_is_needed` checks the same rubs don't win without the trampolines, or without the boulders. Check by hand that another route doesn't skip them.
+
+Hard-won advice:
+
+- **Keep hollows smaller than a rub.** From a roomy one, a slightly high rub leaves a lip that traps the blob.
+- **Land the blob on something flat.** A bowl throws it back the way it came.
+- **Start each rub in a solution where the blob will be resting,** or a little lower. Starting above it leaves a lip.
+- **Plan a throw with** `x = x0 + vx t`, `y = y0 + vy t - 450 t²`, from about 35 units off the trampoline's middle, and carve the cave along it, 48 to 60 in radius.
+- **Give a boulder somewhere steep to end up,** or it bounces back and blocks the way.
+- **Slope shelves by 1 in 9 or more,** or friction holds the blob.
+- **Don't rely on a gap catching the blob:** at speed it flies over, and a boulder filling the gap leaves crevices to stick in. A floor to break is dependable.
 
 ## Gotchas
 
-- There is one level (`level::FIRST`). `render::setup` paints its rock and places its critters once at startup, so a second level needs those redone when the level changes.
-- Screenshots come out black when the Mac's display is asleep. Use the log line instead: it has the phase, critters eaten and where the blob is.
+- Screenshots come out black when the Mac's display is asleep, and sometimes when another window covers the game's, so take them one run at a time. Use the log line instead: it has the phase, critters eaten and where the blob is.
 - The site's workflow doesn't publish this game yet. See step 7 of the [new-game guide](../../.claude/skills/new-game/SKILL.md).

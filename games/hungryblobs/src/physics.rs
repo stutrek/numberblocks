@@ -1,9 +1,9 @@
-//! How the blob falls and rolls. No physics engine: the blob is a circle,
-//! pushed out of the ground wherever its edge is in it.
+//! How the blob and the boulders fall, roll and bounce. No physics engine:
+//! each is a circle, pushed out of the ground wherever its edge is in it.
 
 use bevy::math::Vec2;
 
-use crate::sand::{Ground, RAMP};
+use crate::sand::{Capsule, Ground, RAMP, capsule};
 
 /// The blob's radius when hungry, and when it has eaten everything.
 pub const HUNGRY_R: f32 = 20.0;
@@ -13,16 +13,16 @@ pub const FULL_R: f32 = 32.0;
 const SWELL: f32 = 0.3;
 /// Steps per second (the game's fixed tick), and smaller steps within one.
 pub const TICKS: f32 = 60.0;
-const SUBSTEPS: u32 = 4;
+const SUBSTEPS: u32 = 8;
 const GRAVITY: f32 = 900.0;
 /// Slow enough that one small step (under 3 units) can't pass a thin wall.
-const MAX_SPEED: f32 = 650.0;
+const MAX_SPEED: f32 = 1000.0;
 /// How much speed a hard landing keeps.
-const BOUNCE: f32 = 0.25;
+const BOUNCE: f32 = 0.15;
 /// Landings slower than this don't bounce, so the blob comes to rest.
 const SOFT: f32 = 90.0;
 /// Rolling slows by this much a second, so it stops on level ground.
-const FRICTION: f32 = 40.0;
+const FRICTION: f32 = 60.0;
 /// How many points around the edge are checked.
 const POINTS: u32 = 32;
 
@@ -33,6 +33,81 @@ pub struct Body {
     pub r: f32,
     /// The radius it's growing to.
     pub grow_to: f32,
+    /// How heavy it is for its size; the blob is 1.
+    density: f32,
+}
+
+/// A springy mushroom. Whatever lands on it leaves at `launch`, however it
+/// landed, so a level can count on where it goes.
+#[derive(Clone, Copy, Debug)]
+pub struct Trampoline {
+    pub at: Vec2,
+    pub launch: Vec2,
+}
+
+impl Trampoline {
+    pub const HALF: f32 = 30.0;
+    pub const R: f32 = 12.0;
+
+    /// The way its top faces.
+    pub fn facing(&self) -> Vec2 {
+        self.launch.normalize()
+    }
+
+    pub fn cap(&self) -> Capsule {
+        let along = self.facing().perp() * Self::HALF;
+        (self.at - along, self.at + along, Self::R)
+    }
+}
+
+/// Move everything on by one tick. `bodies` can push each other. Says which
+/// trampolines flung something.
+pub fn step(bodies: &mut [Body], ground: &Ground, trampolines: &[Trampoline]) -> Vec<usize> {
+    let mut flung = Vec::new();
+    for b in bodies.iter_mut() {
+        b.r = (b.r + SWELL).min(b.grow_to);
+    }
+    let dt = 1.0 / TICKS / SUBSTEPS as f32;
+    for _ in 0..SUBSTEPS {
+        for b in bodies.iter_mut() {
+            b.vel.y -= GRAVITY * dt;
+            b.vel = b.vel.clamp_length_max(MAX_SPEED);
+            b.pos += b.vel * dt;
+        }
+        for i in 1..bodies.len() {
+            let (before, rest) = bodies.split_at_mut(i);
+            for a in before {
+                push_apart(a, &mut rest[0]);
+            }
+        }
+        for b in bodies.iter_mut() {
+            for (i, t) in trampolines.iter().enumerate() {
+                if b.bounce_on(t) && !flung.contains(&i) {
+                    flung.push(i);
+                }
+            }
+            b.leave_ground(ground, dt);
+        }
+    }
+    flung
+}
+
+/// Two circles that overlap move apart, the lighter one more.
+fn push_apart(a: &mut Body, b: &mut Body) {
+    let gap = b.pos - a.pos;
+    let overlap = a.r + b.r - gap.length();
+    if overlap <= 0.0 {
+        return;
+    }
+    let n = gap.normalize_or(Vec2::Y);
+    let share = b.weight() / (a.weight() + b.weight());
+    a.pos -= n * overlap * share;
+    b.pos += n * overlap * (1.0 - share);
+    let closing = (a.vel - b.vel).dot(n);
+    if closing > 0.0 {
+        a.vel -= n * closing * share;
+        b.vel += n * closing * (1.0 - share);
+    }
 }
 
 impl Body {
@@ -42,19 +117,45 @@ impl Body {
             vel: Vec2::ZERO,
             r: HUNGRY_R,
             grow_to: HUNGRY_R,
+            density: 1.0,
         }
     }
 
-    /// Move on by one tick.
-    pub fn step(&mut self, ground: &Ground) {
-        self.r = (self.r + SWELL).min(self.grow_to);
-        let dt = 1.0 / TICKS / SUBSTEPS as f32;
-        for _ in 0..SUBSTEPS {
-            self.vel.y -= GRAVITY * dt;
-            self.vel = self.vel.clamp_length_max(MAX_SPEED);
-            self.pos += self.vel * dt;
-            self.leave_ground(ground, dt);
+    pub fn boulder(pos: Vec2, r: f32) -> Self {
+        Self {
+            r,
+            grow_to: r,
+            density: 3.0,
+            ..Self::at(pos)
         }
+    }
+
+    fn weight(&self) -> f32 {
+        self.density * self.r * self.r
+    }
+
+    /// Is it within `gap` of this?
+    pub fn touches(&self, (a, b, r): Capsule, gap: f32) -> bool {
+        capsule(self.pos, a, b, r) < self.r + gap
+    }
+
+    /// Fly off a trampoline's top, or be stopped by its underside.
+    fn bounce_on(&mut self, t: &Trampoline) -> bool {
+        let (a, b, r) = t.cap();
+        let along = (self.pos - a).dot(b - a) / (b - a).length_squared();
+        let gap = self.pos - a.lerp(b, along.clamp(0.0, 1.0));
+        let overlap = self.r + r - gap.length();
+        if overlap <= 0.0 {
+            return false;
+        }
+        let n = gap.normalize_or(t.facing());
+        self.pos += n * overlap;
+        if n.dot(t.facing()) > 0.0 {
+            self.vel = t.launch;
+            return true;
+        }
+        self.vel -= n * self.vel.dot(n).min(0.0);
+        false
     }
 
     fn leave_ground(&mut self, ground: &Ground, dt: f32) {
@@ -92,13 +193,13 @@ impl Body {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sand::{Grid, capsule};
+    use crate::sand::Grid;
 
     const DIG_R: f32 = crate::game::RUB_R;
 
     fn run(body: &mut Body, ground: &Ground, ticks: u32) {
         for _ in 0..ticks {
-            body.step(ground);
+            step(std::slice::from_mut(body), ground, &[]);
         }
     }
 
@@ -150,8 +251,42 @@ mod tests {
         let g = Ground::new(Grid::new(|_| 100.0), Grid::new(|p| capsule(p, a, z, 8.0)));
         let mut b = Body::at(Vec2::new(480.0, 700.0));
         for _ in 0..300 {
-            b.step(&g);
+            run(&mut b, &g, 1);
             assert!(b.pos.y > 100.0, "{b:?}");
         }
+    }
+
+    #[test]
+    fn a_trampoline_always_throws_the_same_way() {
+        let g = Ground::new(no_rock(), no_rock());
+        let t = Trampoline {
+            at: Vec2::new(300.0, 100.0),
+            launch: Vec2::new(200.0, 700.0),
+        };
+        for x in [285.0, 300.0, 315.0] {
+            let mut b = [Body::at(Vec2::new(x, 300.0))];
+            let flung = (0..60).any(|_| !step(&mut b, &g, &[t]).is_empty());
+            assert!(flung);
+            assert!(b[0].vel.y > 0.0 || b[0].pos.y > 300.0, "{b:?}");
+            assert!((b[0].vel.x - 200.0).abs() < 1.0, "{b:?}");
+        }
+    }
+
+    #[test]
+    fn a_boulder_shoves_the_blob_more_than_the_blob_shoves_it() {
+        let g = Ground::new(Grid::new(|p| p.y - 300.0), no_rock());
+        let mut b = [
+            Body::at(Vec2::new(400.0, 320.0)),
+            Body::boulder(Vec2::new(500.0, 330.0), 30.0),
+        ];
+        b[1].vel.x = -300.0;
+        for _ in 0..30 {
+            step(&mut b, &g, &[]);
+        }
+        let (blob, boulder) = (400.0 - b[0].pos.x, 500.0 - b[1].pos.x);
+        assert!(blob > 30.0, "{b:?}");
+        assert!(boulder > 0.0, "{b:?}");
+        let gap = b[0].pos.distance(b[1].pos);
+        assert!(gap > b[0].r + b[1].r - 1.0, "{b:?}");
     }
 }
