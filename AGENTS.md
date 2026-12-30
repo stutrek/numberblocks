@@ -8,7 +8,34 @@ A workspace of games for young kids, on tablet and desktop. Each game has its ow
 | [crates/kit/](crates/kit/) | What the games share | below |
 | [web/](web/) | Scripts the games' web pages share, inlined by trunk | |
 
-The skills in `.claude/skills/` are for Number Blocks.
+Step-by-step guides for common jobs are in `.claude/skills/` (Claude Code loads them as skills; other agents can read them as plain Markdown). One named after a game is only for that game: a level guide for one game is wrong for another.
+
+| Job | Guide |
+|---|---|
+| Start a new game | [new-game](.claude/skills/new-game/SKILL.md) |
+| Number Blocks: add or change a level | [numberblocks-level-design](.claude/skills/numberblocks-level-design/SKILL.md) |
+| Number Blocks: add an entity, hazard or mechanic | [numberblocks-new-mechanic](.claude/skills/numberblocks-new-mechanic/SKILL.md) |
+| Number Blocks: run it from a script, find a solution | [numberblocks-playtest](.claude/skills/numberblocks-playtest/SKILL.md) |
+
+## Working on a game that exists
+
+1. Read its `AGENTS.md`: the rules that must stay true, how the code fits together, and its gotchas.
+2. If a guide above covers the job, follow it.
+3. Stay inside the game's folder. If the change belongs in `kit`, see the rules for it below.
+4. Run the game's own checks as well as the ones under "Before you commit".
+5. If you changed a rule, a command or the way the code fits together, update the game's `AGENTS.md`, `README.md` and guides in the same commit. If you learned something the hard way, add it to its gotchas.
+
+## House rules, for every game
+
+The players are young children, many too young to read.
+
+- **Touch first,** and playable on desktop too. Big buttons for small fingers.
+- **No harsh failure.** Nothing scary, no lives to run out of, and trying again is quick.
+- **Always explain a "no".** When the game refuses something, show and sound it at once, so it never looks broken.
+- **Pictures over words.** A hint must make sense without reading it.
+- **Every level can be finished,** proved by a script that plays it.
+- **Saved progress is never lost** by an update.
+- No image or audio files: pictures are painted and sounds made at startup, so there's nothing extra to download.
 
 ## Stack
 
@@ -34,6 +61,8 @@ cargo test --workspace                     # every unit test
 cargo clippy --workspace --all-targets     # must stay warning-free
 cargo check --workspace --target wasm32-unknown-unknown   # quick check that the web builds compile
 cargo run -p numberblocks                  # play a game
+(cd games/numberblocks && trunk build --release)          # a game's web page, into its dist/
+node tools/webcheck.mjs games/numberblocks <folder>       # opens that page in headless Chromium: does it start, without errors, and does a tap wake the sound? Saves screenshots into <folder>
 ```
 
 ## Before you commit
@@ -41,7 +70,8 @@ cargo run -p numberblocks                  # play a game
 1. The tests and clippy pass with no warnings.
 2. The checks in the guide of each game you affected pass (Number Blocks: `games/numberblocks/tools/playtest.sh`).
 3. The wasm check passes if you touched anything platform-specific (`#[cfg(target_arch = "wasm32")]`, storage, input, windowing).
-4. Only commit a tree that builds. A push to `main` deploys the site.
+4. `tools/webcheck.mjs` passes on a fresh `trunk build` if you touched a web page, `web/`, sound setup or dependencies.
+5. Only commit a tree that builds. A push to `main` deploys the site.
 
 ## Gotchas
 

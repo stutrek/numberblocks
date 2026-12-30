@@ -1,5 +1,5 @@
 ---
-name: new-mechanic
+name: numberblocks-new-mechanic
 description: Add a new gameplay feature to Number Blocks, such as a new level entity, hazard, mechanism, piece action, ray or rocket behaviour, end to end. Covers the LDtk entity definition, spawning, systems and their order, input on every device, rendering, sound and particles, tests and a playable level.
 ---
 
@@ -58,7 +58,7 @@ Then add the key to the README's controls table and a letter to the script parse
 ## 6. Prove it
 
 1. Run `cargo test` and `cargo clippy` with no warnings.
-2. Build (or extend) a level that teaches the feature; see the `level-design` skill. Script a solution and add it to `tools/playtest.sh`; see the `playtest` skill.
+2. Build (or extend) a level that teaches the feature; see the `numberblocks-level-design` skill. Script a solution and add it to `tools/playtest.sh`; see the `numberblocks-playtest` skill.
 3. Run `tools/playtest.sh` across all levels in the background, since shared systems affect every level.
 4. If you used platform APIs, run `cargo check --target wasm32-unknown-unknown`.
 5. Update README.md (controls, level kinds, code map) and AGENTS.md if you changed a rule listed there.

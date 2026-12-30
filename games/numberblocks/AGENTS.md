@@ -8,9 +8,9 @@ Step-by-step guides for common jobs are in `.claude/skills/` at the root of the 
 
 | Job | Guide |
 |---|---|
-| Add or change a level | [.claude/skills/level-design/SKILL.md](../../.claude/skills/level-design/SKILL.md) |
-| Drive the game from a script, find a solution, debug a level | [.claude/skills/playtest/SKILL.md](../../.claude/skills/playtest/SKILL.md) |
-| Add a new entity, hazard or mechanic | [.claude/skills/new-mechanic/SKILL.md](../../.claude/skills/new-mechanic/SKILL.md) |
+| Add or change a level | [.claude/skills/numberblocks-level-design/SKILL.md](../../.claude/skills/numberblocks-level-design/SKILL.md) |
+| Drive the game from a script, find a solution, debug a level | [.claude/skills/numberblocks-playtest/SKILL.md](../../.claude/skills/numberblocks-playtest/SKILL.md) |
+| Add a new entity, hazard or mechanic | [.claude/skills/numberblocks-new-mechanic/SKILL.md](../../.claude/skills/numberblocks-new-mechanic/SKILL.md) |
 
 ## Stack
 

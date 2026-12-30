@@ -1,5 +1,5 @@
 ---
-name: playtest
+name: numberblocks-playtest
 description: Run the Number Blocks game from a script without a person at the keyboard. Use it to check a change works, find or update a level's solution, reproduce a gameplay bug, take screenshots, or run tools/playtest.sh, the regression check that every level can still be finished.
 ---
 

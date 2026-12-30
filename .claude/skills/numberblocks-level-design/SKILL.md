@@ -1,5 +1,5 @@
 ---
-name: level-design
+name: numberblocks-level-design
 description: Add, change, reorder or fix levels in the Number Blocks game (land, rays and rocket levels), using tools/make_levels.py and the LDtk project, and prove each level can be finished. Use whenever a task touches levels, level layout, hints, pickups, hazards placed in levels, or level order.
 ---
 
@@ -60,7 +60,7 @@ The display name drops underscores (`Seven_Bridge` shows as "Seven Bridge"). Sav
 1. Edit `tools/make_levels.py`.
 2. `python3 tools/make_levels.py --print` writes `world.ldtk` and prints every level as ASCII, with the top row first. Check the drawing.
 3. `cargo test` checks that every level has a Start, an Exit (or a Planet on rocket levels), and that the start position fits.
-4. **Prove the level can be finished** with a scripted run (see the `playtest` skill). The desktop build reads the `.ldtk` file at startup, so you don't need to rebuild between level edits.
+4. **Prove the level can be finished** with a scripted run (see the `numberblocks-playtest` skill). The desktop build reads the `.ldtk` file at startup, so you don't need to rebuild between level edits.
 5. Add the solution to `SOLUTIONS` in `tools/playtest.sh`, under the level's name. Then run `tools/playtest.sh` for all levels, and `NB_BLESS=1 cargo test levels_match_golden` to record the new or changed level in `src/level/golden.txt`.
 6. When the order or count changes, nothing else needs updating: the menu builds itself from the level list.
 
