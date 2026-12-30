@@ -15,7 +15,7 @@ use crate::physics::{Aabb, TILE, Tile, TileGrid};
 /// access. Native builds can reload from disk with F5 (see `load_project`).
 pub const EMBEDDED_PROJECT: &str = include_str!("../../assets/levels/world.ldtk");
 #[cfg(not(target_arch = "wasm32"))]
-pub const PROJECT_PATH: &str = "assets/levels/world.ldtk";
+pub const PROJECT_PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/levels/world.ldtk");
 
 /// What sort of level this is, which sets its look and some rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

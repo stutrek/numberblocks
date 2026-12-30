@@ -34,11 +34,12 @@ jobs:
           version: latest
 
       - name: Build
+        working-directory: games/numberblocks
         run: trunk build --release --public-url /numberblocks/
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: games/numberblocks/dist
 
   deploy:
     needs: build

@@ -13,7 +13,7 @@
 # NB_SEED=1 makes them the same every run.
 set -u
 cd "$(dirname "$0")/.."
-cargo build -q || exit 1
+cargo build -q -p numberblocks || exit 1
 
 # level name|ticks to run|script
 SOLUTIONS=(
@@ -76,7 +76,7 @@ for entry in "${SOLUTIONS[@]}"; do
   (
     NB_SEED=1 NB_SPEED="$speed" NB_SAVE="$work/save-$id" NB_LEVEL="$level" NB_SCRIPT="$script" \
       NB_SHOTS="$ticks" NB_SHOT_DIR="$work" NB_EXIT="$((ticks + 1))" \
-      ./target/debug/numberblocks >"$work/log-$id" 2>&1 &
+      ../../target/debug/numberblocks >"$work/log-$id" 2>&1 &
     game=$!
     # A run that hangs (or never quits) is killed after $limit seconds and fails.
     (
