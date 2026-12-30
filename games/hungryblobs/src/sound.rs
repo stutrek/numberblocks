@@ -1,0 +1,93 @@
+//! Sound effects, made at startup (there are no audio files). Systems call
+//! `Sfx::play`, and `play_sounds` empties the queue each frame.
+
+use bevy::audio::Volume;
+use bevy::prelude::*;
+use kit::synth::{Wave, concat, mix, scale_note, source, tone};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// Sand being rubbed away.
+    Rub,
+    /// Rock can't be rubbed away.
+    Knock,
+    /// Ate a critter; higher for each one.
+    Chomp(usize),
+    Win,
+    Restart,
+}
+
+#[derive(Resource, Default)]
+pub struct Sfx(Vec<Sound>);
+
+impl Sfx {
+    pub fn play(&mut self, s: Sound) {
+        if !self.0.contains(&s) {
+            self.0.push(s);
+        }
+    }
+}
+
+#[derive(Resource)]
+pub struct SoundBank {
+    rub: Handle<AudioSource>,
+    knock: Handle<AudioSource>,
+    chomp: Vec<Handle<AudioSource>>,
+    win: Handle<AudioSource>,
+    restart: Handle<AudioSource>,
+}
+
+pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
+    let mut add = |samples: Vec<f32>| assets.add(source(&samples));
+    let note = |step: u32, secs: f32| {
+        let f = scale_note(step);
+        tone(Wave::Triangle, f, f, secs, 0.5)
+    };
+    let bank = SoundBank {
+        rub: add(tone(Wave::Noise, 0.0, 0.0, 0.12, 0.09)),
+        knock: add(concat(&[
+            tone(Wave::Sine, 190.0, 120.0, 0.08, 0.7),
+            tone(Wave::Sine, 170.0, 100.0, 0.1, 0.6),
+        ])),
+        chomp: (0..8)
+            .map(|n| {
+                add(concat(&[
+                    mix(
+                        tone(Wave::Noise, 0.0, 0.0, 0.07, 0.25),
+                        tone(Wave::Sine, 420.0, 180.0, 0.07, 0.4),
+                    ),
+                    note(4 + n * 2, 0.08),
+                    note(7 + n * 2, 0.16),
+                ]))
+            })
+            .collect(),
+        win: add(concat(&[
+            // Let the last chomp finish first.
+            tone(Wave::Sine, 0.0, 0.0, 0.35, 0.0),
+            note(7, 0.12),
+            note(9, 0.12),
+            note(11, 0.12),
+            note(14, 0.12),
+            note(11, 0.1),
+            note(14, 0.45),
+        ])),
+        restart: add(tone(Wave::Sine, 300.0, 620.0, 0.16, 0.35)),
+    };
+    commands.insert_resource(bank);
+}
+
+pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<SoundBank>) {
+    for s in sfx.0.drain(..) {
+        let handle = match s {
+            Sound::Rub => &bank.rub,
+            Sound::Knock => &bank.knock,
+            Sound::Chomp(n) => &bank.chomp[n.min(bank.chomp.len() - 1)],
+            Sound::Win => &bank.win,
+            Sound::Restart => &bank.restart,
+        };
+        commands.spawn((
+            AudioPlayer(handle.clone()),
+            PlaybackSettings::DESPAWN.with_volume(Volume::Linear(0.6)),
+        ));
+    }
+}

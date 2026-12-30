@@ -3,6 +3,7 @@
 Browser and desktop games for young kids, on a tablet or computer, written in Rust with [Bevy](https://bevy.org).
 
 - **[Number Blocks](games/numberblocks/README.md):** a puzzle platformer where you play a number. Play it at https://stutrek.github.io/numberblocks/
+- **[Hungry Blobs](games/hungryblobs/README.md):** rub away sand so a hungry blob rolls down to its food. One level so far, and not on the site yet.
 
 ## Layout
 
