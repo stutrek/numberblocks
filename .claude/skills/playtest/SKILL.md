@@ -5,13 +5,15 @@ description: Run the Number Blocks game from a script without a person at the ke
 
 # Playtesting by script
 
-The native build has developer hooks, set with environment variables (see `src/dev.rs`). They drive the real game loop at 60 ticks per second and log where every piece is.
+Paths here are relative to `games/numberblocks/`; run the commands from there.
+
+The native build has developer hooks, set with environment variables (see `src/dev.rs`, and `kit::dev` for the ones every game shares). They drive the real game loop at 60 ticks per second and log where every piece is.
 
 ```sh
 cargo build
 NB_SAVE=$TMPDIR/nb-progress NB_LEVEL=7 NB_SCRIPT="10*,60*R,1*r,10*,420*R" \
   NB_SHOTS="100,300,500" NB_SHOT_DIR=$TMPDIR NB_EXIT=520 \
-  ./target/debug/numberblocks 2>&1 | grep "tick " | sed 's/.*tick/tick/'
+  ../../target/debug/numberblocks 2>&1 | grep "tick " | sed 's/.*tick/tick/'
 ```
 
 | Variable | Meaning |

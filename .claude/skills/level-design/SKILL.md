@@ -5,6 +5,8 @@ description: Add, change, reorder or fix levels in the Number Blocks game (land,
 
 # Designing levels
 
+Paths here are relative to `games/numberblocks/`; run the commands from there.
+
 Levels live in `assets/levels/world.ldtk`, but **`tools/make_levels.py` is the source of truth**: it builds every level from rectangle commands and overwrites the `.ldtk` file. Edit the script, not the `.ldtk` file, unless the user says they've switched to editing in the LDtk app. If they have, running the script would wipe their work, so ask first.
 
 ## The building blocks

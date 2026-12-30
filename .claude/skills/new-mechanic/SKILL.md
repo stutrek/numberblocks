@@ -5,6 +5,8 @@ description: Add a new gameplay feature to Number Blocks, such as a new level en
 
 # Adding a mechanic
 
+Paths here are relative to `games/numberblocks/`; run the commands from there. `Fx`, `Burst` and the sound and picture tools are in the shared crate, `crates/kit` at the root of the repo.
+
 Work through these layers in order. Most features touch five or six files.
 
 ## 1. Rule logic: pure and tested where possible
