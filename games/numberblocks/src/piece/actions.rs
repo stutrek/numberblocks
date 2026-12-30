@@ -14,7 +14,7 @@ use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
 use crate::rocket::{Countdown, LaunchPad, Rocket, jettison, try_launch};
 use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
-use crate::util::XorShift;
+use kit::rng::XorShift;
 
 /// What the leader's actions work on, so each one can be its own method.
 #[derive(SystemParam)]
@@ -23,7 +23,7 @@ pub struct Lead<'w, 's> {
     game: ResMut<'w, Game>,
     trail: ResMut<'w, Trail>,
     sfx: ResMut<'w, Sfx>,
-    fx: ResMut<'w, crate::fx::Fx>,
+    fx: ResMut<'w, kit::fx::Fx>,
     pieces: PieceQuery<'w, 's>,
 }
 

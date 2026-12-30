@@ -13,8 +13,8 @@ use crate::input::{Action, Actions};
 use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
-use crate::ui::chooser;
 use crate::say::{Glyph, Pic, Say};
+use crate::ui::chooser;
 use crate::ui::controls::ControlIcons;
 use crate::ui::pics::Pics;
 

@@ -1,5 +1,7 @@
 //! Developer helpers for testing levels without playing by hand. All are off
 //! unless the environment variables are set (native builds only).
+//! The parts every game shares (screenshots, exit, speed, window size) are in
+//! `kit::dev`.
 //!
 //! - `NB_LEVEL=3` starts on level 3 (1-based); `NB_LEVEL="Trail 17"` or
 //!   `NB_LEVEL="Stair Builder"` starts on the level with that name.
@@ -18,7 +20,7 @@
 //!   fixed ticks, so a script plays out the same, just sooner.
 
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+use kit::dev::Shots;
 
 use crate::game::Game;
 use crate::input::{Action, Actions};
@@ -39,24 +41,7 @@ pub struct DevScript {
     steps: Vec<Step>,
     step: usize,
     step_tick: u32,
-    tick: u32,
-    shots: Vec<u32>,
-    shot_dir: String,
-    exit_at: Option<u32>,
-}
-
-/// Speed up the game clock for scripted runs (`NB_SPEED`).
-pub fn set_speed(mut time: ResMut<Time<Virtual>>) {
-    let Some(speed) = std::env::var("NB_SPEED")
-        .ok()
-        .and_then(|s| s.parse::<f32>().ok())
-        .filter(|s| *s > 0.0)
-    else {
-        return;
-    };
-    time.set_relative_speed(speed);
-    // Let a slow frame catch up on all its ticks instead of dropping them.
-    time.set_max_delta(std::time::Duration::from_secs_f32(0.25 * speed.max(1.0)));
+    shots: Shots,
 }
 
 /// `NB_LEVEL`: a level's name or number (see `Levels::find`).
@@ -64,23 +49,18 @@ pub fn start_level() -> Option<String> {
     std::env::var("NB_LEVEL").ok()
 }
 
-/// `NB_WINDOW=844x390`: the window's size in logical px, to see the game as
-/// a phone would.
-pub fn window_size() -> Option<(u32, u32)> {
-    let text = std::env::var("NB_WINDOW").ok()?;
-    let (w, h) = text.split_once('x')?;
-    Some((w.parse().ok()?, h.parse().ok()?))
-}
-
 impl DevScript {
     /// True when a script or start level was given, so skip the menu.
     pub fn active(&self) -> bool {
-        !self.steps.is_empty() || !self.shots.is_empty() || self.exit_at.is_some()
+        !self.steps.is_empty() || self.shots.active()
     }
 }
 
 pub fn script_from_env() -> DevScript {
-    let mut s = DevScript::default();
+    let mut s = DevScript {
+        shots: Shots::from_env(),
+        ..default()
+    };
     if let Ok(text) = std::env::var("NB_SCRIPT") {
         for item in text.split(',').map(str::trim).filter(|i| !i.is_empty()) {
             let (n, keys) = item.split_once('*').unwrap_or(("1", item));
@@ -119,14 +99,6 @@ pub fn script_from_env() -> DevScript {
             });
         }
     }
-    if let Ok(text) = std::env::var("NB_SHOTS") {
-        s.shots = text
-            .split(',')
-            .filter_map(|t| t.trim().parse().ok())
-            .collect();
-    }
-    s.shot_dir = std::env::var("NB_SHOT_DIR").unwrap_or_else(|_| ".".into());
-    s.exit_at = std::env::var("NB_EXIT").ok().and_then(|t| t.parse().ok());
     s
 }
 
@@ -184,13 +156,7 @@ pub fn shots_and_exit(
     twos: Query<&crate::naughty::TerribleTwo>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    script.tick += 1;
-    let t = script.tick;
-    if script.shots.contains(&t) {
-        let path = format!("{}/shot-{t:05}.png", script.shot_dir);
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(path));
+    if let Some(t) = script.shots.tick(&mut commands) {
         let mut list: Vec<String> = pieces
             .iter()
             .map(|(p, b, l)| {
@@ -239,14 +205,5 @@ pub fn shots_and_exit(
             list.join(" | ")
         );
     }
-    if script.exit_at == Some(t) {
-        exit.write(AppExit::Success);
-        // On macOS a clean shutdown sometimes hangs (window, GPU or audio
-        // teardown), leaving a "not responding" app that a script waits on
-        // forever. Give it a moment to save screenshots and close, then go.
-        std::thread::spawn(|| {
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            std::process::exit(0);
-        });
-    }
+    script.shots.exit_if_due(&mut exit);
 }

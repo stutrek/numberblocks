@@ -307,7 +307,10 @@ pub fn move_pieces(
             // A racer is moved by `race::run_race` instead.
         ),
         // A piece being copied on a copy pad holds still.
-        (Without<crate::race::Racer>, Without<crate::copy_pad::Copying>),
+        (
+            Without<crate::race::Racer>,
+            Without<crate::copy_pad::Copying>,
+        ),
     >,
 ) {
     let dt = time.delta_secs();

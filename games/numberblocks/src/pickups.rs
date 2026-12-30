@@ -78,7 +78,10 @@ impl Pickup {
         let (fill, border) = if double {
             (Color::srgb(1.0, 0.84, 0.2), Color::srgb(0.75, 0.5, 0.05))
         } else if bundle.is_some() {
-            (Color::WHITE, crate::render::darker(crate::render::ray_color(value), 0.8))
+            (
+                Color::WHITE,
+                crate::render::darker(crate::render::ray_color(value), 0.8),
+            )
         } else {
             block_style(value, 0)
         };
@@ -232,7 +235,7 @@ pub fn collect_pickups(
     mut commands: Commands,
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     pickups: Query<(Entity, &Pickup)>,
     // A racer only grows at race gates (`race::run_race`).
     mut pieces: Query<
@@ -283,14 +286,14 @@ pub fn collect_pickups(
             if pickup.placed {
                 // A hidden block found: a twinkle of gold as well.
                 game.found += pickup.value;
-                fx.add(crate::fx::Burst::sparkle(
+                fx.add(kit::fx::Burst::sparkle(
                     prect.center(),
                     Color::srgb(1.0, 0.8, 0.1),
                 ));
             }
             piece.feel(crate::piece::Mood::Happy, 0.8);
             sfx.play(crate::sound::Sound::Collect(new_value));
-            fx.add(crate::fx::Burst::sparkle(
+            fx.add(kit::fx::Burst::sparkle(
                 prect.center(),
                 crate::render::ray_color(new_value),
             ));

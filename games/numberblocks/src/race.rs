@@ -25,7 +25,6 @@
 
 use bevy::prelude::*;
 
-use crate::fx::{Burst, Fx};
 use crate::game::{Game, Phase};
 use crate::level::LevelData;
 use crate::level::spawn::LevelEntity;
@@ -36,7 +35,8 @@ use crate::piece::{Body, Intent, Leader, Piece, shape_size, top_center};
 use crate::render::{INK, ray_color};
 use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
-use crate::util::XorShift;
+use kit::fx::{Burst, Fx};
+use kit::rng::XorShift;
 
 /// Races run this much faster than the level's `Speed` says (they felt
 /// slow; scaling here leaves the level data, and its golden hashes, alone).

@@ -26,7 +26,7 @@ use super::{EntityData, LevelData, LevelKind};
 use crate::numbers::{DoorRule, square_root};
 use crate::physics::{Tile, TileGrid};
 use crate::piece::shape::{default_shape, shapes_for};
-use crate::util::XorShift;
+use kit::rng::XorShift;
 
 /// The Number Trail's world number. It sits after every hand-made world.
 pub const WORLD: u32 = 100;
@@ -642,11 +642,7 @@ fn plan(n: u32, rays: bool, rng: &mut XorShift) -> Plan {
         let (idea, amount) = if i == 0 {
             // Start by collecting. Before the x2 block, stay small enough
             // to double.
-            let limit = if doubling {
-                cap / 2 - v
-            } else {
-                cap - v
-            };
+            let limit = if doubling { cap / 2 - v } else { cap - v };
             (
                 Idea::Collect,
                 Some(rng.range(1, limit.min(3 + n / 8).max(1))),

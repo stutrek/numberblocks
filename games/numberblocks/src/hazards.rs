@@ -12,7 +12,7 @@ use crate::piece::{
 };
 use crate::render::Art;
 use crate::rocket::{Asteroid, Rocket, lose_booster};
-use crate::util::XorShift;
+use kit::rng::XorShift;
 
 #[derive(Component)]
 pub struct FireBar {
@@ -103,7 +103,7 @@ pub fn hazard_damage(
     mut commands: Commands,
     game: Res<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     bars: Query<&FireBar>,
     asteroids: Query<&Asteroid>,
     // A racer is never hurt: races have no hazards on the track.
@@ -128,7 +128,7 @@ pub fn hazard_damage(
         }
 
         sfx.play(crate::sound::Sound::Hurt);
-        fx.add(crate::fx::Burst::puff(
+        fx.add(kit::fx::Burst::puff(
             body.rect.center(),
             crate::render::ray_color(piece.value),
         ));
@@ -166,7 +166,7 @@ pub fn hazard_damage(
 pub fn knock_off(
     commands: &mut Commands,
     game: &Game,
-    fx: &mut crate::fx::Fx,
+    fx: &mut kit::fx::Fx,
     e: Entity,
     piece: &mut Piece,
     body: &mut Body,

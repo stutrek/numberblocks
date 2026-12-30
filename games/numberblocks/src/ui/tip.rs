@@ -6,11 +6,12 @@
 use bevy::prelude::*;
 
 use crate::naughty::{MASK_PINK, Octonaughty, TWO_PURPLE, TerribleTwo};
-use crate::ui::controls::{Canvas, arc, circle, rbox, v};
+use crate::ui::controls::PaintPiece;
 use crate::ui::hud::HudColumn;
 use crate::ui::menu::MenuOpen;
-use crate::ui::theme::{FAINT, INK};
 use crate::ui::toolbar::ScreenLayout;
+use kit::paint::{Canvas, arc, circle, rbox, v};
+use kit::theme::{FAINT, INK};
 
 const W: f32 = 170.0;
 const H: f32 = 96.0;

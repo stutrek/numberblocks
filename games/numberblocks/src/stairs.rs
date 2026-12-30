@@ -12,7 +12,6 @@
 
 use bevy::prelude::*;
 
-use crate::fx::{Burst, Fx};
 use crate::game::{Game, Phase};
 use crate::level::LevelData;
 use crate::level::spawn::LevelEntity;
@@ -21,6 +20,7 @@ use crate::pickups::Pickup;
 use crate::piece::{Body, Leader, Piece, top_center};
 use crate::render::{Art, INK, block_style, ray_color, spawn_tiles};
 use crate::sound::{Sfx, Sound};
+use kit::fx::{Burst, Fx};
 
 /// Tiles that are only there in one round.
 struct RoundTiles {

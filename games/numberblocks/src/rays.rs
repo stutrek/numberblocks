@@ -176,7 +176,7 @@ pub fn animate_rays(
 pub fn ride_rays(
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     rays: Query<(Entity, &Ray)>,
     mut pieces: Query<(Entity, &mut Piece, &mut Body, Has<Leader>), Without<Rocket>>,
 ) {
@@ -275,7 +275,7 @@ pub fn ride_rays(
             leader_took = Some(re);
         }
         sfx.play(crate::sound::Sound::RayOn);
-        fx.add(crate::fx::Burst::sparkle(rect.center(), ray_color(ray.k)));
+        fx.add(kit::fx::Burst::sparkle(rect.center(), ray_color(ray.k)));
     }
 
     // The leader got on a ray: followers that fit it come along, and the

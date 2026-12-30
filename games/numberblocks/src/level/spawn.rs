@@ -1,6 +1,7 @@
 //! Spawning a level's tiles and entities into the Bevy world.
 
 use bevy::prelude::*;
+pub use kit::level::LevelEntity;
 
 use crate::game::{Checkpoint, Game, Levels, Phase};
 use crate::hazards::FireBar;
@@ -10,10 +11,6 @@ use crate::physics::TILE;
 use crate::pickups::{Bundle, Pickup};
 use crate::piece::{first_fit, shape, spawn_piece};
 use crate::render::{Art, spawn_tiles};
-
-/// Everything that belongs to the current level; despawned on reload.
-#[derive(Component)]
-pub struct LevelEntity;
 
 /// Dev keys: F5 reloads the project from disk, N skips a level.
 pub fn dev_keys(

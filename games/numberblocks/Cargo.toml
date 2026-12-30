@@ -6,6 +6,7 @@ rust-version.workspace = true
 
 [dependencies]
 bevy.workspace = true
+kit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

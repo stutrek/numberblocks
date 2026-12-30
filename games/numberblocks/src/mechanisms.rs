@@ -478,7 +478,7 @@ pub fn show_doors(
 pub fn checkpoints(
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     mut flags: Query<(&mut CheckpointFlag, &Children)>,
     mut cloth: Query<&mut Sprite, With<FlagCloth>>,
     mut pieces: Query<(&mut Piece, &Body)>,
@@ -500,11 +500,8 @@ pub fn checkpoints(
             };
             sfx.play(crate::sound::Sound::Chime);
             let top = Vec2::new(flag.rect.center().x, flag.rect.max.y);
-            fx.add(crate::fx::Burst::sparkle(
-                top,
-                Color::srgb(0.24, 0.71, 0.29),
-            ));
-            fx.add(crate::fx::Burst::sparkle(top, Color::srgb(1.0, 0.8, 0.1)));
+            fx.add(kit::fx::Burst::sparkle(top, Color::srgb(0.24, 0.71, 0.29)));
+            fx.add(kit::fx::Burst::sparkle(top, Color::srgb(1.0, 0.8, 0.1)));
             for (mut p, b) in &mut pieces {
                 if b.rect.overlaps(&flag.rect) {
                     p.feel(crate::piece::Mood::Happy, 1.0);
@@ -551,7 +548,7 @@ pub fn show_plates(
 pub fn reach_exit(
     mut game: ResMut<Game>,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     exits: Query<&ExitFlag>,
     mut leader: Query<(&mut Piece, &Body), With<Leader>>,
 ) {
@@ -569,7 +566,7 @@ pub fn reach_exit(
         }
         game.phase = Phase::Complete;
         sfx.play(crate::sound::Sound::Complete);
-        fx.add(crate::fx::Burst::confetti(body.rect.center()));
+        fx.add(kit::fx::Burst::confetti(body.rect.center()));
         game.close_choosers();
     }
 }

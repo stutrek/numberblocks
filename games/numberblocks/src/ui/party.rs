@@ -7,7 +7,6 @@
 
 use bevy::prelude::*;
 
-use crate::fx::{Burst, Fx};
 use crate::game::{Game, Levels, Phase};
 use crate::input::Action;
 use crate::render::{block_style, ray_color};
@@ -15,9 +14,10 @@ use crate::sound::{Sfx, Sound};
 use crate::ui::chooser::mini_piece;
 use crate::ui::controls::{Do, paint_action};
 use crate::ui::pics::caption;
-use crate::ui::theme::FAINT;
 use crate::ui::toolbar::Tap;
-use crate::util::XorShift;
+use kit::fx::{Burst, Fx};
+use kit::rng::XorShift;
+use kit::theme::FAINT;
 
 /// When the panel pops in, after the level is done.
 const PANEL_AT: f32 = 0.25;

@@ -20,8 +20,8 @@ use crate::progress::Progress;
 use crate::sound::{Sfx, Sound};
 use crate::ui::controls::{Do, paint_action};
 use crate::ui::preview;
-use crate::ui::scroll::{self, GridScroll, ScrollContent, Scroller};
-use crate::ui::theme::{GOLD, INK};
+use kit::scroll::{self, GridScroll, ScrollContent, Scroller};
+use kit::theme::{GOLD, INK};
 
 #[derive(Resource)]
 pub struct MenuOpen(pub bool);

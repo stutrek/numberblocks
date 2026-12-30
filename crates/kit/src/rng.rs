@@ -1,4 +1,4 @@
-//! Small helpers shared across modules.
+//! Random numbers that come out the same every time for a seed.
 
 /// A tiny, fast, deterministic random number generator (xorshift32). Good
 /// enough for star fields, particles and noise; not for anything that matters.

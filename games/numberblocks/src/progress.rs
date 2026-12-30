@@ -4,8 +4,13 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
+use kit::storage;
 
 use crate::game::{Game, Levels, Phase};
+
+/// What progress is saved under (see `kit::storage`): `~/.numberblocks-progress`
+/// on desktop. Changing it loses everyone's progress.
+const SAVE: &str = "numberblocks-progress";
 
 /// Level names that have been completed. Names, not numbers, so adding
 /// or reordering levels keeps old progress.
@@ -18,7 +23,7 @@ pub struct Progress {
 
 impl Progress {
     pub fn load() -> Self {
-        parse(&storage::read().unwrap_or_default())
+        parse(&storage::read(SAVE).unwrap_or_default())
     }
 
     pub fn is_done(&self, name: &str) -> bool {
@@ -39,7 +44,7 @@ impl Progress {
         let new_done = self.done.insert(name.to_string());
         let new_all = found_all && self.all_found.insert(name.to_string());
         if new_done || new_all {
-            storage::write(&format(self));
+            storage::write(SAVE, &format(self));
         }
     }
 }
@@ -84,52 +89,6 @@ pub fn record_completion(
         let next = progress.trail_frontier();
         if next > levels.trail_len() {
             levels.extend_trail(next);
-        }
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-mod storage {
-    use std::path::PathBuf;
-
-    /// NB_SAVE overrides the location (the playtest uses this so it
-    /// doesn't touch real progress).
-    fn path() -> Option<PathBuf> {
-        if let Ok(p) = std::env::var("NB_SAVE") {
-            return Some(PathBuf::from(p));
-        }
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-        Some(PathBuf::from(home).join(".numberblocks-progress"))
-    }
-
-    pub fn read() -> Option<String> {
-        std::fs::read_to_string(path()?).ok()
-    }
-
-    pub fn write(text: &str) {
-        if let Some(p) = path()
-            && let Err(e) = std::fs::write(&p, text)
-        {
-            bevy::log::warn!("couldn't save progress to {}: {e}", p.display());
-        }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod storage {
-    const KEY: &str = "numberblocks-progress";
-
-    fn store() -> Option<web_sys::Storage> {
-        web_sys::window()?.local_storage().ok()?
-    }
-
-    pub fn read() -> Option<String> {
-        store()?.get_item(KEY).ok()?
-    }
-
-    pub fn write(text: &str) {
-        if let Some(s) = store() {
-            let _ = s.set_item(KEY, text);
         }
     }
 }

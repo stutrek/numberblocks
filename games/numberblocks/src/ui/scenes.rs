@@ -21,12 +21,13 @@ use crate::physics::Aabb;
 use crate::rocket::LaunchPad;
 use crate::say::Pic;
 use crate::stairs::Staircase;
-use crate::ui::controls::{Canvas, circle, rbox, v};
+use crate::ui::controls::PaintPiece;
 use crate::ui::hud::HudColumn;
 use crate::ui::menu::MenuOpen;
 use crate::ui::pics::Pics;
-use crate::ui::theme::INK;
 use crate::ui::toolbar::ScreenLayout;
+use kit::paint::{Canvas, circle, rbox, v};
+use kit::theme::INK;
 
 const W: f32 = 170.0;
 const H: f32 = 96.0;

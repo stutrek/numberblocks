@@ -168,7 +168,7 @@ pub fn follow_leader(
 /// any other followers already there) falls asleep on it, to keep its gate
 /// open. One too light to press the plate keeps following.
 pub fn sleep_on_plates(
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     plates: Query<&Plate>,
     mut pieces: Query<(&mut Piece, &Body, Has<Leader>)>,
 ) {

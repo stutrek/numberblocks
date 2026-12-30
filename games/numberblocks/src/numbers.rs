@@ -5,7 +5,7 @@
 
 use crate::piece::shape::Shape;
 use crate::say::{Glyph, Pic, Say, wants};
-use crate::util::XorShift;
+use kit::rng::XorShift;
 
 /// Who a number door lets through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -552,7 +552,11 @@ mod tests {
         assert_eq!(d.label(), "3 x 4");
         assert_eq!(d.number(), 12);
         let wrong_shape = d.refusal(Shape::new(2, 6));
-        assert!(wrong_shape.caption.contains("12 as 3 x 4"), "{}", wrong_shape.caption);
+        assert!(
+            wrong_shape.caption.contains("12 as 3 x 4"),
+            "{}",
+            wrong_shape.caption
+        );
         assert_eq!(wrong_shape.glyphs.last(), Some(&Glyph::icon(Pic::Shape)));
         assert!(d.refusal(Shape::new(2, 7)).caption.contains("2 too many"));
         assert!(d.refusal(Shape::new(2, 5)).caption.contains("2 more"));
@@ -563,7 +567,11 @@ mod tests {
         let d = DoorRule::Square;
         assert!(d.admits(Shape::new(1, 1)) && d.admits(Shape::new(4, 4)));
         assert!(!d.admits(Shape::new(2, 8)) && !d.admits(Shape::new(3, 4)));
-        assert!(d.refusal(Shape::new(2, 8)).caption.contains("Try SHAPE: 4 x 4"));
+        assert!(
+            d.refusal(Shape::new(2, 8))
+                .caption
+                .contains("Try SHAPE: 4 x 4")
+        );
         assert!(d.refusal(Shape::new(3, 4)).caption.contains("Only squares"));
         assert_eq!(square_root(25), Some(5));
         assert_eq!(square_root(24), None);

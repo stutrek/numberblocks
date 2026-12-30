@@ -1,12 +1,13 @@
 [workspace]
 resolver = "3"
-members = ["games/*"]
+members = ["crates/*", "games/*"]
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.97"
 
 [workspace.dependencies]
+kit = { path = "crates/kit" }
 bevy = { version = "0.20.1", default-features = false, features = ["2d", "ui", "bevy_audio", "wav"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

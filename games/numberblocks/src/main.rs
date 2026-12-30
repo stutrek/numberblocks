@@ -10,7 +10,6 @@
 mod camera;
 mod copy_pad;
 mod dev;
-mod fx;
 mod game;
 mod hazards;
 mod input;
@@ -30,9 +29,9 @@ mod say;
 mod sound;
 mod stairs;
 mod ui;
-mod util;
 
 use bevy::prelude::*;
+use kit::{fx, scroll};
 
 use game::{Game, Levels};
 
@@ -59,17 +58,10 @@ fn main() {
     }
 
     App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Number Blocks".into(),
-                resolution: dev::window_size().map_or_else(default, |(w, h)| (w, h).into()),
-                // On the web, fill the browser window and leave touch to us.
-                fit_canvas_to_parent: true,
-                prevent_default_event_handling: true,
-                ..default()
-            }),
-            ..default()
-        }))
+        .add_plugins(kit::app::default_plugins(
+            "Number Blocks",
+            kit::dev::window_size(),
+        ))
         .insert_resource(ClearColor(render::SKY))
         .insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(levels)
@@ -110,8 +102,8 @@ fn main() {
                 ui::split::spawn_split_modal,
                 ui::shape_chooser::spawn_shape_modal,
                 ui::actions_menu::spawn_actions_menu,
-                dev::set_speed,
-                fx::spawn_saying,
+                kit::dev::set_speed,
+                fx::spawn_saying(render::INK),
             ),
         )
         .add_systems(
@@ -122,7 +114,7 @@ fn main() {
             Update,
             (
                 ui::menu::menu_input,
-                ui::scroll::settle_scroll,
+                scroll::settle_scroll,
                 progress::record_completion,
                 ui::menu::build_level_tiles,
                 ui::menu::show_progress,

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use super::colors::{darker, rgb};
 use crate::level::LevelKind;
 use crate::physics::{TILE, Tile, TileGrid};
-use crate::util::XorShift;
+use kit::rng::XorShift;
 
 #[derive(Resource)]
 pub struct Art {

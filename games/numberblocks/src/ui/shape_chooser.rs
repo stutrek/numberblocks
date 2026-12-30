@@ -14,8 +14,8 @@ use crate::piece::shape::{self, Shape};
 use crate::piece::{Body, Leader, Piece};
 use crate::rocket::Rocket;
 use crate::say::{Glyph, Pic, Say};
-use crate::ui::pics::Pics;
 use crate::ui::chooser::{self, mini_piece};
+use crate::ui::pics::Pics;
 
 #[derive(Component)]
 pub struct ShapeModal;

@@ -6,8 +6,9 @@ use bevy::prelude::*;
 use crate::render::{block_style, ray_color};
 use crate::say::{Glyph, Pic, Say};
 use crate::ui::chooser::mini_piece;
-use crate::ui::controls::{Canvas, Do, circle, paint_action, rbox, segment, triangle, v};
-use crate::ui::theme::{FAINT, INK};
+use crate::ui::controls::{Do, PaintPiece, paint_action};
+use kit::paint::{Canvas, circle, rbox, segment, triangle, v};
+use kit::theme::{FAINT, INK};
 
 /// Every picture a sentence can use.
 pub const ALL: [Pic; 18] = [

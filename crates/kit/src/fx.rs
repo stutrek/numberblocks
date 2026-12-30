@@ -3,8 +3,8 @@
 
 use bevy::prelude::*;
 
-use crate::level::spawn::LevelEntity;
-use crate::util::XorShift;
+use crate::level::LevelEntity;
+use crate::rng::XorShift;
 
 /// Requests for bursts and floating sums, filled by game systems and
 /// spawned each frame.
@@ -134,20 +134,23 @@ pub struct SayingText;
 
 const SAY_LIFE: f32 = 2.2;
 
-pub fn spawn_saying(mut commands: Commands) {
-    commands.spawn((
-        Saying { life: 0.0 },
-        Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.9), Vec2::new(10.0, 34.0)),
-        Transform::from_xyz(0.0, 0.0, 30.0),
-        Visibility::Hidden,
-        children![(
-            SayingText,
-            Text2d::new(""),
-            TextFont::from_font_size(24.0),
-            TextColor(crate::render::INK),
-            Transform::from_xyz(0.0, 0.0, 0.1),
-        )],
-    ));
+/// A startup system that makes the floating sum, with text of this colour.
+pub fn spawn_saying(ink: Color) -> impl Fn(Commands) {
+    move |mut commands| {
+        commands.spawn((
+            Saying { life: 0.0 },
+            Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.9), Vec2::new(10.0, 34.0)),
+            Transform::from_xyz(0.0, 0.0, 30.0),
+            Visibility::Hidden,
+            children![(
+                SayingText,
+                Text2d::new(""),
+                TextFont::from_font_size(24.0),
+                TextColor(ink),
+                Transform::from_xyz(0.0, 0.0, 0.1),
+            )],
+        ));
+    }
 }
 
 /// Show the newest sum (replacing any still on screen), float it up, and

@@ -6,13 +6,13 @@
 
 use bevy::prelude::*;
 
-use super::controls::{Canvas, circle, rbox, segment};
 use crate::level::{LevelData, LevelKind};
 use crate::mechanisms::{Gate, Plate};
 use crate::physics::Tile;
 use crate::piece::shape::default_shape;
 use crate::render::{block_style, darker, ray_color, rgb, sky_for};
-use crate::util::XorShift;
+use kit::paint::{Canvas, circle, rbox, segment};
+use kit::rng::XorShift;
 
 /// The size of the picture in pixels. It's shown at half this size, so it
 /// stays sharp on high-density screens.
@@ -148,7 +148,7 @@ pub fn paint(level: &LevelData) -> Image {
                     let spike = rgb(170, 176, 184);
                     let (a, b, tip) = (v.at(fx, fy), v.at(fx + 1.0, fy), v.at(fx + 0.5, fy + 0.7));
                     c.fill_within(spike, Vec2::new(a.x, tip.y) - 1.0, b + 1.0, |p| {
-                        super::controls::triangle(p, a, b, tip)
+                        kit::paint::triangle(p, a, b, tip)
                     });
                 }
                 Tile::OneWay => tile_box(&mut c, &v, rgb(200, 163, 106), fx, fy + 0.75, 1.0, 0.25),
@@ -257,7 +257,7 @@ pub fn paint_star() -> Image {
     let star = |p: Vec2, outer: f32, inner: f32| {
         (0..10)
             .map(|i| {
-                super::controls::triangle(
+                kit::paint::triangle(
                     p,
                     mid,
                     point(i, if i % 2 == 0 { outer } else { inner }),

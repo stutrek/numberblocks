@@ -8,7 +8,7 @@ use crate::piece::shape::Shape;
 use crate::render::block_style;
 use crate::say::Say;
 use crate::ui::pics::{Pics, caption, spawn_say};
-use crate::ui::theme::{GOLD, INK};
+use kit::theme::{GOLD, INK};
 
 /// Spawn a hidden chooser panel. `modal`, `title` and `cards` are the
 /// chooser's own markers for the panel, its title (a picture sentence: see

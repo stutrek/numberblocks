@@ -40,10 +40,11 @@ use crate::level::LevelKind;
 use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece, RAY_ENERGY};
 use crate::rocket::Rocket;
-use crate::ui::controls::{Canvas, ControlIcons, TouchMode, v};
+use crate::ui::controls::{ControlIcons, TouchMode};
 use crate::ui::hud::{GoalPanel, HudColumn, HudText};
 use crate::ui::menu::MenuOpen;
-use crate::ui::theme::INK;
+use kit::paint::{Canvas, v};
+use kit::theme::INK;
 
 /// Height of the bar, in logical px; the camera leaves this much room at
 /// the bottom.
@@ -245,7 +246,8 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
     commands.entity(info).add_children(&[text, goal]);
 
     // A little house: close the level, back to the menu.
-    let home = images.add(crate::ui::controls::paint_action(crate::ui::controls::Do::Home).into_image());
+    let home =
+        images.add(crate::ui::controls::paint_action(crate::ui::controls::Do::Home).into_image());
     commands
         .spawn((
             Node {

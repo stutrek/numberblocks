@@ -10,7 +10,6 @@
 
 use bevy::prelude::*;
 
-use crate::fx::{Burst, Fx};
 use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
@@ -18,6 +17,7 @@ use crate::piece::{Body, GRAVITY, JUMP_SPEED, Leader, MAX_FALL, Piece, top_cente
 use crate::render::{INK, MAGENTA, WHITE, block_style, darker};
 use crate::say::{Glyph, Pic};
 use crate::sound::{Sfx, Sound};
+use kit::fx::{Burst, Fx};
 
 const MASK_GREEN: Color = Color::srgb(0.49, 0.80, 0.56);
 pub const MASK_PINK: Color = Color::srgb(0.91, 0.66, 0.88);

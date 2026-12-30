@@ -176,7 +176,7 @@ pub fn run_copying(
     time: Res<Time>,
     mut commands: Commands,
     mut sfx: ResMut<crate::sound::Sfx>,
-    mut fx: ResMut<crate::fx::Fx>,
+    mut fx: ResMut<kit::fx::Fx>,
     mut copying: Query<(Entity, &mut Copying, &mut Piece, &mut Body)>,
     ghosts: Query<Entity, With<CopyGhost>>,
 ) {
@@ -198,7 +198,10 @@ pub fn run_copying(
                 Transform::from_translation((at + size / 2.0).extend(9.0)),
             ));
             c.done += 1;
-            fx.say(top_center(&body.rect), crate::numbers::skip_count(v, c.done));
+            fx.say(
+                top_center(&body.rect),
+                crate::numbers::skip_count(v, c.done),
+            );
             sfx.play(crate::sound::Sound::Collect(v * c.done));
             continue;
         }
@@ -212,7 +215,10 @@ pub fn run_copying(
         body.vel = Vec2::ZERO;
         piece.feel(crate::piece::Mood::Happy, 1.0);
         fx.say(top_center(&rect), crate::numbers::times(v, c.times));
-        fx.add(crate::fx::Burst::sparkle(rect.center(), ray_color(piece.value)));
+        fx.add(kit::fx::Burst::sparkle(
+            rect.center(),
+            ray_color(piece.value),
+        ));
         sfx.play(crate::sound::Sound::Reshape);
         commands.entity(e).remove::<Copying>();
     }

@@ -3,14 +3,13 @@
 //! gamepad buttons. No words, so they work before kids can read. The toolbar
 //! (see `ui::toolbar`) wears them on its buttons.
 
-use bevy::asset::RenderAssetUsages;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use kit::paint::*;
+use kit::theme::{FAINT, INK};
 
 use crate::input::Action;
 use crate::piece::actions::MenuItem;
 use crate::render::block_style;
-use crate::ui::theme::{FAINT, INK};
 
 /// Something there is a picture of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -139,67 +138,14 @@ pub fn paint_control_icons(mut commands: Commands, mut images: ResMut<Assets<Ima
     commands.insert_resource(icons);
 }
 
-// ---------------------------------------------------------------------------
-// A tiny painter: shapes are signed distance functions (negative inside), in
-// pixels with y pointing down, filled with a one-pixel soft edge.
-
-pub(crate) struct Canvas {
-    w: usize,
-    h: usize,
-    px: Vec<[f32; 4]>,
+/// Painting number pieces, in their numbers' colours.
+pub(crate) trait PaintPiece {
+    /// A piece of `cols × rows` blocks worth `value`, top-left at `at`.
+    fn piece(&mut self, at: Vec2, cols: u32, rows: u32, cell: f32, value: u32);
 }
 
-impl Canvas {
-    pub(crate) fn new(w: usize, h: usize) -> Self {
-        Self {
-            w,
-            h,
-            px: vec![[0.0; 4]; w * h],
-        }
-    }
-
-    pub(crate) fn fill(&mut self, color: Color, sdf: impl Fn(Vec2) -> f32) {
-        self.fill_within(
-            color,
-            Vec2::ZERO,
-            Vec2::new(self.w as f32, self.h as f32),
-            sdf,
-        );
-    }
-
-    /// `fill`, only looking at pixels between `min` and `max` (for small
-    /// shapes on a big canvas).
-    pub(crate) fn fill_within(
-        &mut self,
-        color: Color,
-        min: Vec2,
-        max: Vec2,
-        sdf: impl Fn(Vec2) -> f32,
-    ) {
-        let c = color.to_srgba();
-        let x0 = (min.x.floor().max(0.0) as usize).min(self.w);
-        let y0 = (min.y.floor().max(0.0) as usize).min(self.h);
-        let x1 = (max.x.ceil().max(0.0) as usize).min(self.w);
-        let y1 = (max.y.ceil().max(0.0) as usize).min(self.h);
-        for y in y0..y1 {
-            for x in x0..x1 {
-                let d = sdf(Vec2::new(x as f32 + 0.5, y as f32 + 0.5));
-                let a = (0.5 - d).clamp(0.0, 1.0) * c.alpha;
-                if a <= 0.0 {
-                    continue;
-                }
-                let dst = &mut self.px[y * self.w + x];
-                let out_a = a + dst[3] * (1.0 - a);
-                for (i, s) in [c.red, c.green, c.blue].into_iter().enumerate() {
-                    dst[i] = (s * a + dst[i] * dst[3] * (1.0 - a)) / out_a;
-                }
-                dst[3] = out_a;
-            }
-        }
-    }
-
-    /// A piece of `cols × rows` blocks worth `value`, top-left at `at`.
-    pub(crate) fn piece(&mut self, at: Vec2, cols: u32, rows: u32, cell: f32, value: u32) {
+impl PaintPiece for Canvas {
+    fn piece(&mut self, at: Vec2, cols: u32, rows: u32, cell: f32, value: u32) {
         for r in 0..rows {
             for col in 0..cols {
                 // Blocks are numbered from the bottom-left, row by row.
@@ -212,100 +158,6 @@ impl Canvas {
             }
         }
     }
-
-    pub(crate) fn arrow(&mut self, color: Color, from: Vec2, to: Vec2, width: f32, head: f32) {
-        let dir = (to - from).normalize();
-        let side = Vec2::new(-dir.y, dir.x) * head * 0.6;
-        let base = to - dir * head;
-        self.fill(color, |p| segment(p, from, base + dir, width / 2.0));
-        self.fill(color, |p| triangle(p, to, base + side, base - side));
-    }
-
-    /// An arc from angle `a0` to `a1` (clockwise on screen) with a head at `a1`.
-    fn arc_arrow(&mut self, color: Color, c: Vec2, r: f32, a0: f32, a1: f32, w: f32, head: f32) {
-        let end = c + Vec2::from_angle(a1) * r;
-        let tangent = Vec2::from_angle(a1).perp();
-        let side = Vec2::from_angle(a1) * head * 0.6;
-        self.fill(color, |p| arc(p, c, r, a0, a1, w));
-        let tip = end + tangent * head * 0.8;
-        let base = end - tangent * head * 0.2;
-        self.fill(color, |p| triangle(p, tip, base + side, base - side));
-    }
-
-    /// Width over height.
-    pub(crate) fn aspect(&self) -> f32 {
-        self.w as f32 / self.h as f32
-    }
-
-    /// How much of the canvas is painted, 0 to 1.
-    #[cfg(test)]
-    pub(crate) fn coverage(&self) -> f32 {
-        self.px.iter().filter(|p| p[3] > 0.5).count() as f32 / self.px.len() as f32
-    }
-
-    pub(crate) fn into_image(self) -> Image {
-        let to8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let data = self
-            .px
-            .iter()
-            .flat_map(|p| [to8(p[0]), to8(p[1]), to8(p[2]), to8(p[3])])
-            .collect();
-        Image::new(
-            Extent3d {
-                width: self.w as u32,
-                height: self.h as u32,
-                depth_or_array_layers: 1,
-            },
-            TextureDimension::D2,
-            data,
-            TextureFormat::Rgba8UnormSrgb,
-            RenderAssetUsages::RENDER_WORLD,
-        )
-    }
-}
-
-pub(crate) fn rbox(p: Vec2, c: Vec2, half: Vec2, r: f32) -> f32 {
-    let q = (p - c).abs() - half + r;
-    q.max(Vec2::ZERO).length() + q.x.max(q.y).min(0.0) - r
-}
-
-pub(crate) fn circle(p: Vec2, c: Vec2, r: f32) -> f32 {
-    p.distance(c) - r
-}
-
-pub(crate) fn segment(p: Vec2, a: Vec2, b: Vec2, r: f32) -> f32 {
-    let ab = b - a;
-    let t = ((p - a).dot(ab) / ab.length_squared()).clamp(0.0, 1.0);
-    p.distance(a + ab * t) - r
-}
-
-pub(crate) fn triangle(p: Vec2, a: Vec2, b: Vec2, c: Vec2) -> f32 {
-    // Distance to the nearest edge, negative inside (either winding).
-    let edges = [(a, b), (b, c), (c, a)];
-    let dist = edges
-        .iter()
-        .map(|&(u, v)| segment(p, u, v, 0.0))
-        .fold(f32::MAX, f32::min);
-    let cross = |u: Vec2, v: Vec2| (v - u).perp_dot(p - u);
-    let s = [cross(a, b), cross(b, c), cross(c, a)];
-    let inside = s.iter().all(|&v| v >= 0.0) || s.iter().all(|&v| v <= 0.0);
-    if inside { -dist } else { dist }
-}
-
-/// An arc of a circle, from angle `a0` to `a1` (radians, y down).
-pub(crate) fn arc(p: Vec2, c: Vec2, r: f32, a0: f32, a1: f32, w: f32) -> f32 {
-    let d = p - c;
-    let ang = d.y.atan2(d.x);
-    if ang >= a0 && ang <= a1 {
-        (d.length() - r).abs() - w
-    } else {
-        let end = |a: f32| c + Vec2::from_angle(a) * r;
-        p.distance(end(a0)).min(p.distance(end(a1))) - w
-    }
-}
-
-pub(crate) fn v(x: f32, y: f32) -> Vec2 {
-    Vec2::new(x, y)
 }
 
 const FLAME: Color = Color::srgb(1.0, 0.55, 0.1);
@@ -410,8 +262,12 @@ pub(crate) fn paint_action(d: Do) -> Canvas {
             let metal = Color::srgb(1.0, 0.78, 0.2);
             cv.fill(INK, |p| arc(p, v(32.0, 28.0), 13.0, -3.15, 0.0, 4.5));
             cv.fill(INK, |p| {
-                segment(p, v(19.0, 28.0), v(19.0, 34.0), 4.5)
-                    .min(segment(p, v(45.0, 28.0), v(45.0, 34.0), 4.5))
+                segment(p, v(19.0, 28.0), v(19.0, 34.0), 4.5).min(segment(
+                    p,
+                    v(45.0, 28.0),
+                    v(45.0, 34.0),
+                    4.5,
+                ))
             });
             cv.fill(INK, |p| rbox(p, v(32.0, 45.0), v(22.0, 16.0), 5.0));
             cv.fill(metal, |p| rbox(p, v(32.0, 45.0), v(18.5, 12.5), 3.5));
@@ -421,7 +277,9 @@ pub(crate) fn paint_action(d: Do) -> Canvas {
         }
         Do::Home => {
             let roof = Color::srgb(0.91, 0.15, 0.17);
-            cv.fill(roof, |p| triangle(p, v(32.0, 4.0), v(2.0, 30.0), v(62.0, 30.0)));
+            cv.fill(roof, |p| {
+                triangle(p, v(32.0, 4.0), v(2.0, 30.0), v(62.0, 30.0))
+            });
             cv.fill(INK, |p| rbox(p, v(32.0, 44.0), v(21.0, 17.0), 3.0));
             cv.fill(Color::srgb(1.0, 0.85, 0.3), |p| {
                 rbox(p, v(32.0, 49.0), v(6.0, 11.0), 2.0)
@@ -540,16 +398,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn shapes_are_negative_inside() {
-        let c = v(10.0, 10.0);
-        assert!(rbox(c, c, v(4.0, 4.0), 1.0) < 0.0);
-        assert!(rbox(v(20.0, 10.0), c, v(4.0, 4.0), 1.0) > 0.0);
-        assert!(triangle(v(5.0, 4.0), v(0.0, 0.0), v(10.0, 0.0), v(5.0, 10.0)) < 0.0);
-        assert!(triangle(v(5.0, 4.0), v(0.0, 0.0), v(5.0, 10.0), v(10.0, 0.0)) < 0.0);
-        assert!(triangle(v(5.0, 20.0), v(0.0, 0.0), v(10.0, 0.0), v(5.0, 10.0)) > 0.0);
-    }
-
-    #[test]
     fn every_action_has_a_picture() {
         for d in [
             Do::Jump,
@@ -561,7 +409,7 @@ mod tests {
             Do::Next,
         ] {
             let cv = paint_action(d);
-            assert!(cv.px.iter().any(|p| p[3] > 0.9), "{d:?} is blank");
+            assert!(cv.coverage() > 0.0, "{d:?} is blank");
         }
     }
 }

@@ -5,7 +5,6 @@
 
 use bevy::prelude::*;
 
-use crate::fx::{Burst, Fx};
 use crate::game::{Game, Phase};
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, fits};
@@ -14,7 +13,8 @@ use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
 use crate::render::{Art, INK, ray_color};
 use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
-use crate::util::XorShift;
+use kit::fx::{Burst, Fx};
+use kit::rng::XorShift;
 
 /// A piece that has become a rocket.
 #[derive(Component)]
@@ -317,10 +317,7 @@ pub fn visit_planets(
             piece.feel(crate::piece::Mood::Happy, 1.5);
             sfx.play(Sound::Planet);
             fx.add(Burst::confetti(planet.center));
-            fx.add(Burst::firework(
-                planet.center,
-                ray_color(planet.number),
-            ));
+            fx.add(Burst::firework(planet.center, ray_color(planet.number)));
             game.toast(Say::new(
                 vec![
                     Glyph::tagged(Pic::Planet, planet.number),
@@ -374,7 +371,7 @@ pub fn jettison(
     commands: &mut Commands,
     game: &mut Game,
     sfx: &mut Sfx,
-    fx: &mut crate::fx::Fx,
+    fx: &mut kit::fx::Fx,
     rng: &mut XorShift,
     piece: &mut Piece,
     body: &Body,
@@ -397,7 +394,7 @@ pub fn jettison(
 pub fn lose_booster(
     commands: &mut Commands,
     game: &Game,
-    fx: &mut crate::fx::Fx,
+    fx: &mut kit::fx::Fx,
     rng: &mut XorShift,
     piece: &mut Piece,
     body: &Body,

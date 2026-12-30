@@ -10,7 +10,7 @@ use crate::piece::{Leader, Piece};
 use crate::rocket::Countdown;
 use crate::say::{Glyph, Pic, Say};
 use crate::ui::pics::{Pics, caption, spawn_say};
-use crate::ui::theme::INK;
+use kit::theme::INK;
 
 /// Which line of HUD text this is.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
