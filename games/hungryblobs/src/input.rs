@@ -18,7 +18,7 @@ pub enum Pointer {
 }
 
 struct Down {
-    at: Vec2,
+    stroke: Stroke,
     /// Began on a button or the menu, so it doesn't rub until lifted.
     on_button: bool,
 }
@@ -34,10 +34,12 @@ impl Input {
     /// A pointer is down at `at` (world units).
     pub fn press(&mut self, who: Pointer, at: Vec2, session: &Session, game: &Game) {
         if let Some(d) = self.down.get_mut(&who) {
-            if !d.on_button && d.at != at {
-                self.strokes.push((d.at, at));
+            if d.stroke.to != at {
+                d.stroke = d.stroke.on_to(at);
+                if !d.on_button {
+                    self.strokes.push(d.stroke);
+                }
             }
-            d.at = at;
             return;
         }
         let button = session.button_at(at, game);
@@ -45,10 +47,11 @@ impl Input {
         if button.is_some() {
             self.pressed = button;
         }
+        let stroke = Stroke::start(at);
         if !on_button {
-            self.strokes.push((at, at));
+            self.strokes.push(stroke);
         }
-        self.down.insert(who, Down { at, on_button });
+        self.down.insert(who, Down { stroke, on_button });
     }
 
     pub fn lift(&mut self, who: Pointer) {

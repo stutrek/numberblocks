@@ -133,6 +133,51 @@ impl Ground {
         gone
     }
 
+    /// How much of a circle is ground, 0 to 1. Rock counts: nothing fits there.
+    fn filled(&self, c: Vec2, r: f32) -> f32 {
+        const STEP: f32 = 6.0;
+        let n = (r / STEP) as i32;
+        let (mut sum, mut all) = (0.0, 0.0);
+        for y in -n..=n {
+            for x in -n..=n {
+                let d = Vec2::new(x as f32, y as f32) * STEP;
+                if d.length_squared() < r * r {
+                    sum += self.solid(c + d);
+                    all += 1.0;
+                }
+            }
+        }
+        sum / all
+    }
+
+    /// Where to put a circle that clears `p` while taking as little ground as
+    /// it can: at `p` deep in the sand, and slid towards the open by up to
+    /// `slide` near an edge. Never down: things fall into what's dug below
+    /// `p`, and digging above it does no harm.
+    pub fn gentlest(&self, p: Vec2, r: f32, slide: f32) -> Vec2 {
+        const TURNS: u32 = 8;
+        const STEPS: u32 = 4;
+        /// Only enough to settle ties. If sliding had to save much, a spot
+        /// nearly clear wouldn't slide, and scribbling would dig ever deeper.
+        const WORTH: f32 = 0.002;
+        let mut best = (self.filled(p, r), p);
+        if best.0 == 0.0 {
+            return p;
+        }
+        for turn in 0..=TURNS {
+            let dir = Vec2::from_angle(turn as f32 / TURNS as f32 * std::f32::consts::PI);
+            for step in 1..=STEPS {
+                let part = step as f32 / STEPS as f32;
+                let c = p + dir * slide * part;
+                let cost = self.filled(c, r) + WORTH * part;
+                if cost < best.0 {
+                    best = (cost, c);
+                }
+            }
+        }
+        best.1
+    }
+
     pub fn is_rock(&self, p: Vec2) -> bool {
         self.rock.sample(p).max(whole(&self.cracked, p)) > 0.5
     }

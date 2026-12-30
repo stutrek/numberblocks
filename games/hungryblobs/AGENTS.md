@@ -8,6 +8,7 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 
 - **Sand never moves by itself.** It's there until it's rubbed away.
 - **A rubbed tunnel always fits the blob:** `RUB_R` (game.rs) stays above `FULL_R` (physics.rs), the blob's size once it has eaten everything.
+- **Touching an edge takes a sliver, not a pit.** Until a finger has gone `DRAG` from where it touched down, it's only touching: the cleared circle leans up or sideways into the open (`Ground::gentlest`), and digs just `NIBBLE` past the finger. After that it's a drag, and digs a full tunnel from where it touched down. Children touch edges to tidy them, and a whole circle there dropped the blob in a hole.
 - **The blob grows with every critter it eats,** from `HUNGRY_R` to `FULL_R` in equal shares, however many critters the level has. It really is bigger: physics uses the same radius.
 - **Critters stay where they are,** in bubbles, even with no sand under them, so one can't fall out of reach.
 - **Rock can't be rubbed away,** and says so with a knock, dust and a shake.
@@ -55,6 +56,7 @@ Before you commit, `tools/playtest.sh` must pass if you touched anything but the
 Hard-won advice:
 
 - **Keep hollows smaller than a rub.** From a roomy one, a slightly high rub leaves a lip that traps the blob.
+- **Put a critter where a thrown blob lands,** not where it flies past.
 - **Land the blob on something flat.** A bowl throws it back the way it came.
 - **Start each rub in a solution where the blob will be resting,** or a little lower. Starting above it leaves a lip.
 - **Plan a throw with** `x = x0 + vx t`, `y = y0 + vy t - 450 t²`, from about 35 units off the trampoline's middle, and carve the cave along it, 48 to 60 in radius.

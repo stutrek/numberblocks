@@ -10,6 +10,10 @@ use crate::sand::{Ground, WORLD, capsule};
 /// Half the width of a rubbed tunnel: roomy for the blob even
 /// when it's full, so it can't jam.
 pub const RUB_R: f32 = 36.0;
+/// How far past the finger a touch at an edge digs. (A drag digs `RUB_R`.)
+pub const NIBBLE: f32 = 14.0;
+/// How far a finger goes before it's dragging, not just touching.
+const DRAG: f32 = 40.0;
 pub const CRITTER_R: f32 = 24.0;
 /// A blob this big smashes cracked rock.
 const STRONG_R: f32 = 27.5;
@@ -56,8 +60,35 @@ pub enum Event {
     Win,
 }
 
-/// A finger's movement: from, to.
-pub type Stroke = (Vec2, Vec2);
+/// A finger's movement.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Stroke {
+    /// Where the finger touched down, until it has gone `DRAG` from there.
+    /// Before that it's only touching or scribbling; after, it's dragging.
+    touch: Option<Vec2>,
+    from: Vec2,
+    pub to: Vec2,
+}
+
+impl Stroke {
+    /// A finger touching down.
+    pub fn start(at: Vec2) -> Self {
+        Self {
+            touch: Some(at),
+            from: at,
+            to: at,
+        }
+    }
+
+    /// The same finger's next movement.
+    pub fn on_to(self, to: Vec2) -> Self {
+        Self {
+            touch: self.touch.filter(|t| t.distance(self.to) <= DRAG),
+            from: self.to,
+            to,
+        }
+    }
+}
 
 pub struct Boulder {
     pub body: Body,
@@ -167,8 +198,8 @@ impl Game {
     pub fn tick(&mut self, strokes: &[Stroke]) -> Vec<Event> {
         let mut events = Vec::new();
         self.idle += 1;
-        for &(a, b) in strokes {
-            self.rub(a, b, &mut events);
+        for stroke in strokes {
+            self.rub(stroke, &mut events);
         }
         self.roll(&mut events);
         self.smash(&mut events);
@@ -181,8 +212,29 @@ impl Game {
         self.flung = false;
     }
 
-    fn rub(&mut self, a: Vec2, b: Vec2, events: &mut Vec<Event>) {
-        if self.ground.dig(a, b, RUB_R) > 0.5 {
+    /// Clear sand along a stroke, always wide enough for the blob. A drag digs
+    /// a tunnel all the way from where the finger touched down. A touch or a
+    /// scribble at an edge only takes a sliver, as the cleared circle leans
+    /// into the open: a whole one would leave a pit for the blob to fall in.
+    fn dig(&mut self, stroke: &Stroke) -> f32 {
+        let &Stroke { touch, from, to } = stroke;
+        match touch {
+            None => self.ground.dig(from, to, RUB_R),
+            Some(t) if t.distance(to) > DRAG => {
+                self.ground.dig(t, from, RUB_R) + self.ground.dig(from, to, RUB_R)
+            }
+            Some(_) => {
+                let lean = RUB_R - NIBBLE;
+                let a = self.ground.gentlest(from, RUB_R, lean);
+                let b = self.ground.gentlest(to, RUB_R, lean);
+                self.ground.dig(a, b, RUB_R)
+            }
+        }
+    }
+
+    fn rub(&mut self, stroke: &Stroke, events: &mut Vec<Event>) {
+        let b = stroke.to;
+        if self.dig(stroke) > 0.5 {
             self.dug = true;
             self.progress();
             events.push(Event::Rub(b));
@@ -309,6 +361,18 @@ mod tests {
         }
     }
 
+    /// One tick, with whole drags done in it.
+    fn rub(game: &mut Game, drags: &[(Vec2, Vec2)]) -> Vec<Event> {
+        let strokes: Vec<_> = drags
+            .iter()
+            .map(|&(a, b)| Stroke {
+                to: b,
+                ..Stroke::start(a)
+            })
+            .collect();
+        game.tick(&strokes)
+    }
+
     #[test]
     fn nothing_happens_without_rubbing() {
         for level in &LEVELS {
@@ -333,7 +397,7 @@ mod tests {
         for x in [-15.0, 0.0, 15.0] {
             let mut g = Game::new(*BOING);
             let down = Vec2::new(135.0 + x, 160.0);
-            g.tick(&[(Vec2::new(120.0 + x, 390.0), down)]);
+            rub(&mut g, &[(Vec2::new(120.0 + x, 390.0), down)]);
             let events = watch(&mut g, 420);
             assert!(events.contains(&Event::Boing(0)), "{x} {:?}", g.blob);
             assert_eq!(g.eaten, [true, true, false], "{x} {:?}", g.blob);
@@ -367,7 +431,7 @@ mod tests {
         };
         let mut g = Game::new(&UP);
         let p = Vec2::new(800.0, 400.0);
-        g.tick(&[(p, p)]);
+        rub(&mut g, &[(p, p)]);
         wait(&mut g, 120);
         assert!(!g.stuck());
         wait(&mut g, 600);
@@ -380,7 +444,7 @@ mod tests {
         let middle = (a + b) / 2.0;
         // Straight down, still hungry: it holds, and says so once.
         let mut g = Game::new(*SMASH);
-        g.tick(&[(SMASH.start, middle + Vec2::Y * 50.0)]);
+        rub(&mut g, &[(SMASH.start, middle + Vec2::Y * 50.0)]);
         let events = watch(&mut g, 300);
         let bumps = events.iter().filter(|e| matches!(e, Event::Bump(_)));
         assert!((1..4).contains(&bumps.count()), "{events:?}");
@@ -390,12 +454,12 @@ mod tests {
         let mut g = Game::new(*SMASH);
         let c = SMASH.critters;
         let mut events = Vec::new();
-        for rub in [
+        for drag in [
             (SMASH.start, c[0]),
             (c[0], c[1]),
             (c[1], middle + Vec2::Y * 50.0),
         ] {
-            g.tick(&[rub]);
+            rub(&mut g, &[drag]);
             events.extend(watch(&mut g, 200));
         }
         assert!(events.contains(&Event::Strong), "{:?}", g.blob);
@@ -406,7 +470,10 @@ mod tests {
     fn a_falling_boulder_smashes_cracked_rock() {
         let mut g = Game::new(*SMASH);
         g.boulders.push(Boulder::at(Vec2::new(480.0, 420.0)));
-        g.tick(&[(Vec2::new(480.0, 420.0), Vec2::new(480.0, 290.0))]);
+        rub(
+            &mut g,
+            &[(Vec2::new(480.0, 420.0), Vec2::new(480.0, 290.0))],
+        );
         assert!(watch(&mut g, 120).contains(&Event::Smash(0)));
     }
 
@@ -414,13 +481,13 @@ mod tests {
     fn only_the_boulder_opens_the_floor_under_a_small_blob() {
         let to_crack = (SLEEPY.start, Vec2::new(480.0, 440.0));
         let mut g = Game::new(*SLEEPY);
-        g.tick(&[to_crack]);
+        rub(&mut g, &[to_crack]);
         let events = watch(&mut g, 600);
         assert!(events.iter().any(|e| matches!(e, Event::Bump(_))));
         assert!(!events.contains(&Event::Smash(0)));
         assert!(g.blob.pos.y > 400.0, "{:?}", g.blob);
         // With the blob in the way, the boulder still gets through.
-        g.tick(&[SLEEPY.hint]);
+        rub(&mut g, &[SLEEPY.hint]);
         let events = watch(&mut g, 600);
         assert!(events.contains(&Event::Wake(0)));
         assert!(events.contains(&Event::Smash(0)), "{:?}", g.blob);
@@ -431,7 +498,7 @@ mod tests {
     #[test]
     fn the_hint_reaches_the_first_critter() {
         let mut g = Game::new(*FIRST);
-        g.tick(&[FIRST.hint]);
+        rub(&mut g, &[FIRST.hint]);
         wait(&mut g, 240);
         assert!(g.eaten[0]);
         assert!(g.blob.r > HUNGRY_R && g.blob.r < FULL_R);
@@ -440,7 +507,7 @@ mod tests {
     #[test]
     fn falling_below_every_critter_is_stuck_and_restart_fixes_it() {
         let mut g = Game::new(*FIRST);
-        g.tick(&[(FIRST.start, Vec2::new(170.0, 60.0))]);
+        rub(&mut g, &[(FIRST.start, Vec2::new(170.0, 60.0))]);
         assert!(!g.stuck());
         wait(&mut g, 400);
         assert!(g.stuck(), "{:?}", g.blob);
@@ -455,7 +522,10 @@ mod tests {
     fn a_pause_part_way_calls_out_only_after_a_while() {
         let mut g = Game::new(*FIRST);
         // A rub that goes nowhere.
-        g.tick(&[(Vec2::new(700.0, 450.0), Vec2::new(720.0, 450.0))]);
+        rub(
+            &mut g,
+            &[(Vec2::new(700.0, 450.0), Vec2::new(720.0, 450.0))],
+        );
         wait(&mut g, 300);
         assert!(!g.stuck());
         wait(&mut g, 300);
@@ -466,12 +536,13 @@ mod tests {
     fn a_straight_swipe_is_stopped_by_the_rock_and_can_be_put_right() {
         let mut g = Game::new(*FIRST);
         let c = FIRST.critters;
-        g.tick(&[(FIRST.start, c[0]), (c[0], c[1]), (c[1], c[2])]);
+        rub(&mut g, &[(FIRST.start, c[0]), (c[0], c[1]), (c[1], c[2])]);
         wait(&mut g, 300);
         assert_eq!(g.count_eaten(), 1, "{:?}", g.blob);
         // Rub down under the rock, from where the blob stopped.
         let (down, along) = (Vec2::new(390.0, 300.0), Vec2::new(500.0, 270.0));
-        g.tick(&[(g.blob.pos, down), (down, along), (along, c[1])]);
+        let at = g.blob.pos;
+        rub(&mut g, &[(at, down), (down, along), (along, c[1])]);
         wait(&mut g, 600);
         assert_eq!(g.phase, Phase::Complete, "{:?}", g.blob);
         assert_eq!(g.blob.r, FULL_R);
@@ -481,7 +552,7 @@ mod tests {
     fn a_wedged_blob_counts_as_stuck() {
         let mut g = Game::new(*FIRST);
         let c = FIRST.critters;
-        g.tick(&[(FIRST.start, c[0]), (c[0], c[1])]);
+        rub(&mut g, &[(FIRST.start, c[0]), (c[0], c[1])]);
         wait(&mut g, 300 + IDLE);
         assert!(g.stuck(), "{:?}", g.blob);
     }
@@ -490,7 +561,7 @@ mod tests {
     fn touching_the_outer_rock_leaves_the_hint_up() {
         let mut g = Game::new(*FIRST);
         let p = Vec2::new(-43.0, 370.0);
-        assert_eq!(g.tick(&[(p, p)]), [Event::Knock(p)]);
+        assert_eq!(rub(&mut g, &[(p, p)]), [Event::Knock(p)]);
         assert!(!g.dug);
     }
 
@@ -498,7 +569,70 @@ mod tests {
     fn rubbing_rock_knocks() {
         let mut g = Game::new(*FIRST);
         let rock = Vec2::new(455.0, 343.0);
-        let events = g.tick(&[(rock, rock)]);
+        let events = rub(&mut g, &[(rock, rock)]);
         assert!(events.contains(&Event::Knock(rock)));
+    }
+
+    /// A wide cave with a flat floor at y = 300.
+    static CAVE: Level = Level {
+        name: "",
+        start: Vec2::new(300.0, 321.0),
+        critters: &[Vec2::new(900.0, 600.0)],
+        rocks: &[],
+        cracked: &[],
+        trampolines: &[],
+        boulders: &[],
+        caves: &[(Vec2::new(200.0, 360.0), Vec2::new(700.0, 360.0), 60.0)],
+        hint: (Vec2::ZERO, Vec2::ZERO),
+    };
+
+    /// How far below the cave's floor the ground starts at `x`.
+    fn pit(g: &Game, x: f32) -> f32 {
+        (0..200)
+            .map(|d| d as f32)
+            .find(|d| g.ground.solid(Vec2::new(x, 300.0 - d)) > 0.5)
+            .unwrap()
+    }
+
+    #[test]
+    fn touching_an_edge_takes_a_sliver_not_a_pit() {
+        for deep in [-5.0, 0.0, 5.0, 10.0] {
+            let mut g = Game::new(&CAVE);
+            let at = Vec2::new(450.0, 300.0 - deep);
+            rub(&mut g, &[(at, at)]);
+            assert!(g.dug, "{deep}");
+            let pit = pit(&g, 450.0);
+            assert!((pit - deep - NIBBLE).abs() < 5.0, "{deep}: {pit}");
+        }
+    }
+
+    #[test]
+    fn scribbling_on_an_edge_stays_shallow() {
+        let mut g = Game::new(&CAVE);
+        let mut s = Stroke::start(Vec2::new(450.0, 298.0));
+        for i in 0..200 {
+            g.tick(&[s]);
+            let a = i as f32;
+            s = s.on_to(
+                Vec2::new(450.0, 298.0) + Vec2::new((a * 0.5).sin() * 14.0, (a * 0.7).sin() * 4.0),
+            );
+        }
+        assert!(pit(&g, 450.0) < 26.0, "{}", pit(&g, 450.0));
+    }
+
+    #[test]
+    fn dragging_into_a_wall_digs_a_whole_tunnel() {
+        let mut g = Game::new(&CAVE);
+        rub(
+            &mut g,
+            &[(Vec2::new(450.0, 330.0), Vec2::new(450.0, 150.0))],
+        );
+        assert!(pit(&g, 450.0) > 150.0 + RUB_R - 4.0);
+        for y in [280.0, 220.0, 160.0] {
+            for x in [-1.0, 1.0] {
+                let p = Vec2::new(450.0 + x * FULL_R, y);
+                assert!(g.ground.solid(p) < 0.5, "{p}");
+            }
+        }
     }
 }
