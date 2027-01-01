@@ -4,6 +4,7 @@
 use bevy::math::Vec2;
 
 use crate::sand::{Capsule, Ground, RAMP, capsule};
+use crate::water::Water;
 
 /// The blob's radius when hungry, and when it has eaten everything.
 pub const HUNGRY_R: f32 = 20.0;
@@ -20,6 +21,12 @@ const MAX_SPEED: f32 = 1000.0;
 /// How hard a balloon is pulled up, and how fast it gets.
 const LIFT: f32 = 600.0;
 const FLOAT_SPEED: f32 = 150.0;
+/// How hard water pushes up something that's all under, next to gravity. Over
+/// 1, it floats.
+const BUOYANT: f32 = 1.6;
+const HEAVY: f32 = 0.45;
+/// How quickly water slows things, and brings them along with it.
+const DRAG: f32 = 4.5;
 /// How much speed a hard landing keeps.
 const BOUNCE: f32 = 0.15;
 /// Landings slower than this don't bounce, so the blob comes to rest.
@@ -75,6 +82,7 @@ impl Trampoline {
 pub struct World<'a> {
     pub ground: &'a Ground,
     pub trampolines: &'a [Trampoline],
+    pub water: Option<&'a Water>,
 }
 
 /// Move everything on by one tick. `bodies` can push each other. Says which
@@ -91,6 +99,9 @@ pub fn step(bodies: &mut [Body], world: &World) -> Vec<usize> {
                 b.vel.y = (b.vel.y + LIFT * dt).min(FLOAT_SPEED);
             } else {
                 b.vel.y -= GRAVITY * dt;
+            }
+            if let Some(water) = world.water {
+                b.swim(water, dt);
             }
             b.vel = b.vel.clamp_length_max(MAX_SPEED);
             b.pos += b.vel * dt;
@@ -184,6 +195,37 @@ impl Body {
         capsule(self.pos, a, b, r) < self.r + gap
     }
 
+    /// Water holds it up, slows it, and carries it along.
+    fn swim(&mut self, water: &Water, dt: f32) {
+        const RINGS: [(f32, u32); 3] = [(0.0, 1), (0.5, 6), (0.85, 12)];
+        // Its balloon is stronger.
+        if self.floating {
+            return;
+        }
+        let (mut wet, mut current, mut all) = (0.0, 0.0, 0.0);
+        for (far, count) in RINGS {
+            for i in 0..count {
+                let a = i as f32 / count as f32 * std::f32::consts::TAU;
+                let p = self.pos + Vec2::from_angle(a) * far * self.r;
+                let here = water.at(p);
+                wet += here;
+                current += here * water.current(p);
+                all += 1.0;
+            }
+        }
+        if wet == 0.0 {
+            return;
+        }
+        let under = wet / all;
+        let lift = match self.kind {
+            Kind::Boulder => HEAVY,
+            _ => BUOYANT,
+        };
+        self.vel.y += GRAVITY * lift * under * dt;
+        let with = Vec2::new(current / wet, 0.0);
+        self.vel += (with - self.vel) * (DRAG * under * dt).min(1.0);
+    }
+
     /// Fly off a trampoline's top, or be stopped by its underside.
     fn bounce_on(&mut self, t: &Trampoline) -> bool {
         let (a, b, r) = t.cap();
@@ -246,6 +288,7 @@ mod tests {
         World {
             ground,
             trampolines,
+            water: None,
         }
     }
 

@@ -4,7 +4,7 @@ use bevy::math::{Vec2, vec2};
 
 pub use crate::levels::LEVELS;
 use crate::physics::{HUNGRY_R, Trampoline};
-use crate::sand::{Capsule, Grid, Ground, WORLD, capsule};
+use crate::sand::{Area, Capsule, Grid, Ground, WORLD, capsule};
 
 #[derive(Clone, Copy)]
 pub struct Level {
@@ -21,6 +21,8 @@ pub struct Level {
     pub trampolines: &'static [Trampoline],
     /// Where sleepy boulders start.
     pub boulders: &'static [Vec2],
+    /// Water, filling whatever is open in these areas.
+    pub water: &'static [Area],
     /// Caves that are there from the start.
     pub caves: &'static [Capsule],
     /// The rub the hint hand shows.
@@ -38,6 +40,7 @@ impl Level {
         cracked: &[],
         trampolines: &[],
         boulders: &[],
+        water: &[],
         caves: &[],
         hint: (Vec2::ZERO, Vec2::ZERO),
     };

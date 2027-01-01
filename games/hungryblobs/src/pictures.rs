@@ -24,6 +24,9 @@ pub const HOLLOW: Color = Color::srgb(0.55, 0.34, 0.36);
 pub const DEEP_HOLLOW: Color = Color::srgb(0.36, 0.2, 0.34);
 pub const SHADOW: Color = Color::srgba(0.2, 0.08, 0.2, 0.45);
 /// Fossils in the sand, and in the back of a tunnel.
+pub const WATER: Color = Color::srgb(0.27, 0.66, 0.93);
+pub const DEEP_WATER: Color = Color::srgb(0.13, 0.4, 0.78);
+pub const WATER_TOP: Color = Color::srgba(0.8, 0.96, 1.0, 0.9);
 pub const BONE: Color = Color::srgb(1.0, 0.93, 0.76);
 pub const BONE_EDGE: Color = Color::srgb(0.84, 0.7, 0.58);
 pub const OLD_BONE: Color = Color::srgb(0.72, 0.52, 0.5);
@@ -483,6 +486,14 @@ pub fn level_picture(level: &Level) -> Image {
     c.fill(SKY, |_| -1.0);
     c.fill(HOLLOW, |p| grid(&back, p));
     c.fill(SAND, |p| grid(&ground.sand, p));
+    for &(lo, hi) in level.water {
+        // Whatever is open in it.
+        c.fill(WATER, |p| {
+            let (at, half) = (world(p), (hi - lo) / 2.0);
+            let open = (ground.solid(at) - 0.5) * RAMP / SCALE;
+            (rbox(at, lo + half, half, 0.0) / SCALE).max(open)
+        });
+    }
     for t in level.trampolines {
         let (a, b, r) = t.cap();
         let foot = t.at - t.facing() * 60.0;

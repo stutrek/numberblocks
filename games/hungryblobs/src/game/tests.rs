@@ -425,3 +425,51 @@ fn dragging_into_a_wall_digs_a_whole_tunnel() {
         }
     }
 }
+
+/// A pool with the blob asleep beside it, a critter in it and a boulder.
+static POOL: Level = Level {
+    start: Vec2::new(300.0, 321.0),
+    critters: &[Vec2::new(500.0, 330.0), Vec2::new(900.0, 600.0)],
+    boulders: &[Vec2::new(650.0, 335.0)],
+    caves: &[(Vec2::new(200.0, 400.0), Vec2::new(700.0, 400.0), 100.0)],
+    water: &[(Vec2::ZERO, Vec2::new(960.0, 410.0))],
+    ..Level::EMPTY
+};
+
+#[test]
+fn the_blob_and_critters_float_but_boulders_sink() {
+    let mut g = Game::new(&POOL);
+    let water = g.water.as_ref().unwrap().total();
+    wait(&mut g, 300);
+    assert!((g.blob.pos.y - 410.0).abs() < 15.0, "{:?}", g.blob);
+    let c = g.critters[0].body;
+    assert!((c.pos.y - 410.0).abs() < 15.0, "{c:?}");
+    let b = g.boulders[0].body;
+    assert!(b.pos.y < 335.0, "{b:?}");
+    // And they come to rest.
+    let before = g.blob.pos;
+    wait(&mut g, 60);
+    assert!(g.blob.pos.distance(before) < 1.0);
+    assert!((g.water.as_ref().unwrap().total() - water).abs() < 0.1);
+}
+
+#[test]
+fn rising_water_lifts_the_blob() {
+    static WELL: Level = Level {
+        start: Vec2::new(700.0, 100.0),
+        critters: &[Vec2::new(900.0, 600.0)],
+        caves: &[
+            (Vec2::new(250.0, 420.0), Vec2::new(450.0, 420.0), 110.0),
+            (Vec2::new(700.0, 110.0), Vec2::new(700.0, 420.0), 45.0),
+        ],
+        water: &[(Vec2::ZERO, Vec2::new(520.0, 510.0))],
+        ..Level::EMPTY
+    };
+    let mut g = Game::new(&WELL);
+    rub(
+        &mut g,
+        &[(Vec2::new(430.0, 350.0), Vec2::new(700.0, 200.0))],
+    );
+    wait(&mut g, 900);
+    assert!(g.blob.pos.y > 300.0, "{:?}", g.blob);
+}

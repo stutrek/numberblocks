@@ -5,7 +5,7 @@ use bevy::math::vec2;
 use crate::level::Level;
 use crate::physics::Trampoline;
 
-pub static LEVELS: [Level; 66] = [
+pub static LEVELS: [Level; 67] = [
     // A gentle zigzag of critters down to the right. A rock sits on the
     // straight line between the first two, so the player learns to go around:
     // over the top, or underneath once the blob is up against it.
@@ -1275,6 +1275,26 @@ pub static LEVELS: [Level; 66] = [
             (vec2(270.0, 170.0), vec2(140.0, 95.0), 50.0),
         ],
         hint: (vec2(110.0, 565.0), vec2(230.0, 510.0)),
+        ..Level::EMPTY
+    },
+    // The blob is down a well. Let the pool out, and the water lifts it to the
+    // critters.
+    Level {
+        name: "High Tide",
+        start: vec2(640.0, 105.0),
+        critters: &[vec2(790.0, 345.0), vec2(880.0, 330.0)],
+        rocks: &[
+            (vec2(590.0, 60.0), vec2(590.0, 330.0), 12.0),
+            (vec2(700.0, 60.0), vec2(700.0, 285.0), 12.0),
+            (vec2(700.0, 285.0), vec2(960.0, 275.0), 12.0),
+        ],
+        water: &[(vec2(0.0, 0.0), vec2(520.0, 560.0))],
+        caves: &[
+            (vec2(160.0, 470.0), vec2(400.0, 470.0), 92.0),
+            (vec2(645.0, 130.0), vec2(645.0, 400.0), 42.0),
+            (vec2(645.0, 400.0), vec2(860.0, 350.0), 50.0),
+        ],
+        hint: (vec2(430.0, 440.0), vec2(620.0, 390.0)),
         ..Level::EMPTY
     },
 ];

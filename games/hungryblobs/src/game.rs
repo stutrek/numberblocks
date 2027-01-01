@@ -6,6 +6,7 @@ use bevy::prelude::*;
 use crate::level::{BOULDER_R, Level};
 use crate::physics::{self, Body, FULL_R, HUNGRY_R, World};
 use crate::sand::{Ground, WORLD, capsule};
+use crate::water::Water;
 
 /// Half the width of a rubbed tunnel: roomy for the blob even
 /// when it's full, so it can't jam.
@@ -34,6 +35,8 @@ const THROUGH: f32 = 7.0;
 const THROUGH_HEAVY: f32 = 14.0;
 /// How much wider than what broke it the way through cracked rock is.
 const ROOM: f32 = 6.0;
+/// Slower than this, falling into water makes no splash.
+const SPLASH: f32 = 140.0;
 /// Ticks a boulder stays awake after it's rubbed or moves.
 const AWAKE: u32 = 70;
 
@@ -69,6 +72,8 @@ pub enum Event {
     Pop(Vec2),
     /// A sleepy boulder was woken by rubbing it, or by falling.
     Wake(usize),
+    /// Something fell into water here.
+    Splash(Vec2),
     /// Ate a critter here; how many that makes.
     Eat(Vec2, usize),
     Win,
@@ -177,13 +182,16 @@ pub struct Game {
     bumping: bool,
     /// Ticks until the balloon the blob ate lets it down.
     lift: u32,
+    pub water: Option<Water>,
 }
 
 impl Game {
     pub fn new(level: &'static Level) -> Self {
+        let ground = level.ground();
         Self {
             level,
-            ground: level.ground(),
+            water: (!level.water.is_empty()).then(|| Water::new(&ground, level.water)),
+            ground,
             blob: Body::at(level.start),
             last_pos: level.start,
             boulders: level.boulders.iter().map(|&p| Boulder::at(p)).collect(),
@@ -238,11 +246,28 @@ impl Game {
         for stroke in strokes {
             self.rub(stroke, &mut events);
         }
+        self.run();
         self.roll(&mut events);
         self.float(&mut events);
         self.smash(&mut events);
         self.eat(&mut events);
         events
+    }
+
+    /// Let the water run where it can.
+    fn run(&mut self) {
+        /// Less than this much on the move, in cells, hardly shows.
+        const TRICKLE: f32 = 3.0;
+        let Some(water) = &mut self.water else {
+            return;
+        };
+        if let Some(area) = self.ground.take_opened() {
+            water.reopen(&self.ground, area);
+        }
+        water.tick();
+        if water.moved() > TRICKLE {
+            self.idle = 0;
+        }
     }
 
     fn progress(&mut self) {
@@ -384,10 +409,21 @@ impl Game {
             &World {
                 ground: &self.ground,
                 trampolines: self.level.trampolines,
+                water: self.water.as_ref(),
             },
         ) {
             self.flung = true;
             events.push(Event::Boing(i));
+        }
+        if let Some(water) = &self.water {
+            // Falling fast, with its underside just going in.
+            for b in bodies.iter().filter(|b| b.vel.y < -SPLASH) {
+                let under = b.pos - Vec2::Y * b.r;
+                let before = under - b.vel / physics::TICKS;
+                if water.at(under) > 0.5 && water.at(before) < 0.5 {
+                    events.push(Event::Splash(under));
+                }
+            }
         }
         self.blob = bodies[0];
         for (&i, body) in loose.iter().zip(&bodies[1 + self.boulders.len()..]) {

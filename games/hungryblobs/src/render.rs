@@ -15,6 +15,7 @@ use crate::sand::WORLD;
 use crate::session::{
     AGAIN, BACK, HOME, LEAVE, NEXT, ON, PAGES, RESTART, Session, TILE, page_of, tile_at,
 };
+use crate::water::Water;
 
 /// The blob opens its mouth for a critter this near, and the critter cheers.
 const NEAR: f32 = 110.0;
@@ -43,6 +44,8 @@ pub struct Mood {
 
 #[derive(Component)]
 pub struct SandPicture(Handle<Image>);
+#[derive(Component)]
+pub struct WaterPicture(Handle<Image>);
 #[derive(Component)]
 pub struct Rock;
 #[derive(Component)]
@@ -439,11 +442,6 @@ pub fn show_level(
         image.data = Some(fossils::paint(&game, session.index));
     }
     let rock = images.add(grid_image(&game.ground.rock));
-    let mut picture = |image: Image, size: Vec2| Sprite {
-        image: images.add(image),
-        custom_size: Some(size),
-        ..default()
-    };
     let at = |p: Vec2, z: f32| Transform::from_translation(p.extend(z));
     commands.spawn((
         LevelPicture,
@@ -452,6 +450,25 @@ pub fn show_level(
         MeshMaterial2d(grounds.add(GroundMaterial::new(rock, ROCK, ROCK, ROCK_EDGE, ROCK_TOP))),
         at(WORLD / 2.0, 2.0),
     ));
+    if let Some(water) = &game.water {
+        let mut data = vec![0; (Water::SIZE.x * Water::SIZE.y) as usize];
+        water.write(&mut data);
+        let water = images.add(byte_image(Water::SIZE, data));
+        let look = GroundMaterial::new(water.clone(), WATER, DEEP_WATER, Color::WHITE, WATER_TOP);
+        commands.spawn((
+            LevelPicture,
+            WaterPicture(water),
+            Mesh2d(world.0.clone()),
+            MeshMaterial2d(grounds.add(look.plain())),
+            // Between the backs of the tunnels and the sand.
+            at(WORLD / 2.0, 0.5),
+        ));
+    }
+    let mut picture = |image: Image, size: Vec2| Sprite {
+        image: images.add(image),
+        custom_size: Some(size),
+        ..default()
+    };
     for (i, &c) in game.level.critters.iter().enumerate() {
         let (Wobble(frames, _), sprite) = &art.critter;
         commands
@@ -801,6 +818,21 @@ pub fn draw_sand(
         && let Some(mut image) = images.get_mut(&sand.0)
     {
         update_image(&mut image, &game.ground.sand, area);
+    }
+}
+
+pub fn draw_water(
+    mut game: ResMut<Game>,
+    picture: Option<Single<&WaterPicture>>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    if let Some(picture) = picture
+        && let Some(water) = &mut game.water
+        && water.take_dirty()
+        && let Some(mut image) = images.get_mut(&picture.0)
+        && let Some(data) = image.data.as_mut()
+    {
+        water.write(data);
     }
 }
 

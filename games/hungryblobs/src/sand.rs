@@ -7,9 +7,9 @@ use bevy::math::{UVec2, Vec2};
 /// The world's size, in world units, with y up and (0, 0) at bottom left.
 pub const WORLD: Vec2 = Vec2::new(960.0, 720.0);
 /// The width of a grid cell.
-const CELL: f32 = 4.0;
-const COLS: usize = 240;
-const ROWS: usize = 180;
+pub const CELL: f32 = 4.0;
+pub const COLS: usize = 240;
+pub const ROWS: usize = 180;
 /// How many units an edge takes to go from empty to solid.
 pub const RAMP: f32 = 8.0;
 
@@ -110,6 +110,8 @@ pub struct Ground {
     pub cracked: Vec<(Capsule, bool)>,
     /// Where the sand has changed since it was last drawn.
     dirty: Option<Area>,
+    /// Where the ground has changed since the water last looked.
+    opened: Option<Area>,
 }
 
 impl Ground {
@@ -119,6 +121,7 @@ impl Ground {
             rock,
             cracked: Vec::new(),
             dirty: Some((Vec2::ZERO, WORLD)),
+            opened: None,
         }
     }
 
@@ -225,10 +228,12 @@ impl Ground {
 
     /// The sand between these corners has changed.
     fn mark(&mut self, min: Vec2, max: Vec2) {
-        self.dirty = Some(match self.dirty {
-            Some((lo, hi)) => (lo.min(min), hi.max(max)),
-            None => (min, max),
-        });
+        for area in [&mut self.dirty, &mut self.opened] {
+            *area = Some(match *area {
+                Some((lo, hi)) => (lo.min(min), hi.max(max)),
+                None => (min, max),
+            });
+        }
     }
 
     /// How much of a circle is ground, 0 to 1. Rock counts: nothing fits there.
@@ -287,6 +292,8 @@ impl Ground {
         *whole = false;
         let (a, b, r) = (*a, *b, *r);
         self.dig(a, b, r + 16.0);
+        // Even if there was no sand to clear.
+        self.mark(a.min(b) - r, a.max(b) + r);
     }
 
     /// How solid the ground is at `p`, sand or rock.
@@ -309,6 +316,10 @@ impl Ground {
 
     pub fn is_dirty(&self) -> bool {
         self.dirty.is_some()
+    }
+
+    pub fn take_opened(&mut self) -> Option<Area> {
+        self.opened.take()
     }
 
     pub fn take_dirty(&mut self) -> Option<Area> {

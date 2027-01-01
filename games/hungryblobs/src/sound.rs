@@ -25,6 +25,9 @@ pub enum Sound {
     Pop,
     /// A boulder waking up: "huh?"
     Huh,
+    Splash,
+    /// Water running.
+    Gurgle,
 }
 
 #[derive(Resource, Default)]
@@ -50,6 +53,8 @@ pub struct SoundBank {
     smash: Handle<AudioSource>,
     pop: Handle<AudioSource>,
     huh: Handle<AudioSource>,
+    splash: Handle<AudioSource>,
+    gurgle: Handle<AudioSource>,
 }
 
 pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
@@ -111,6 +116,19 @@ pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSourc
             tone(Wave::Triangle, 170.0, 150.0, 0.12, 0.5),
             tone(Wave::Triangle, 160.0, 290.0, 0.2, 0.5),
         ])),
+        splash: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.3, 0.22),
+            concat(&[
+                tone(Wave::Sine, 260.0, 120.0, 0.1, 0.5),
+                tone(Wave::Sine, 300.0, 700.0, 0.12, 0.35),
+            ]),
+        )),
+        // Little bubbles, each rising.
+        gurgle: add(concat(&[
+            tone(Wave::Sine, 260.0, 420.0, 0.06, 0.16),
+            tone(Wave::Sine, 340.0, 560.0, 0.05, 0.12),
+            tone(Wave::Sine, 220.0, 380.0, 0.07, 0.16),
+        ])),
     };
     commands.insert_resource(bank);
 }
@@ -128,6 +146,8 @@ pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<Sound
             Sound::Smash => &bank.smash,
             Sound::Pop => &bank.pop,
             Sound::Huh => &bank.huh,
+            Sound::Splash => &bank.splash,
+            Sound::Gurgle => &bank.gurgle,
         };
         commands.spawn((
             AudioPlayer(handle.clone()),

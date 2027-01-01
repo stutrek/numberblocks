@@ -217,6 +217,44 @@ mod tests {
         Script::parse("30*@200>1:2");
     }
 
+    /// For designing levels: plays a script without a window and prints what
+    /// happens. Uses the level's own solution without `NB_SCRIPT`.
+    ///
+    /// NB_LEVEL=Boing cargo test -p hungryblobs trace -- --ignored --nocapture
+    #[test]
+    #[ignore = "prints, and checks nothing"]
+    fn trace() {
+        let i = start_level().unwrap_or(0);
+        let text =
+            std::env::var("NB_SCRIPT").unwrap_or_else(|_| solution(LEVELS[i].name)[2].to_string());
+        let ticks: u32 = std::env::var("NB_TICKS").map_or(900, |t| t.parse().unwrap());
+        let mut script = Script::parse(&text);
+        let mut input = Input::default();
+        let mut session = Session::default();
+        let mut game = Game::new(&LEVELS[i]);
+        session.open(i, &mut game);
+        let started = std::time::Instant::now();
+        for t in 0..ticks {
+            script.play(&mut input, &session, &game);
+            let strokes = std::mem::take(&mut input.strokes);
+            for e in game.tick(&strokes) {
+                if !matches!(e, crate::game::Event::Rub(_)) {
+                    println!("{t}: {e:?}");
+                }
+            }
+            if t % 30 == 0 {
+                let at: Vec<_> = game.left().map(|p| format!("{p:.0}")).collect();
+                let wet = game.water.as_ref().map_or(0.0, |w| w.moved());
+                println!(
+                    "{t}: blob {:.0} left {} water {wet:.0}",
+                    game.blob.pos,
+                    at.join(" ")
+                );
+            }
+        }
+        println!("{:?}, {:?} a tick", game.phase, started.elapsed() / ticks);
+    }
+
     /// Trampolines and boulders aren't just for show: without them, the same
     /// rubs don't finish the level.
     #[test]

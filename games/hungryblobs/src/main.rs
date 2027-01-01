@@ -21,6 +21,7 @@ mod sand;
 mod scene;
 mod session;
 mod sound;
+mod water;
 
 use bevy::prelude::*;
 use kit::fx::{Burst, Fx};
@@ -83,7 +84,7 @@ fn main() {
                 // First, so the rest never see another level's pictures.
                 render::show_level,
                 (
-                    render::draw_sand,
+                    (render::draw_sand, render::draw_water),
                     render::draw_blob,
                     render::draw_wobbles,
                     render::draw_critters,
@@ -124,6 +125,7 @@ fn play(
     mut next_rub: Local<f32>,
     mut next_knock: Local<f32>,
     mut next_jiggle: Local<f32>,
+    mut next_gurgle: Local<f32>,
 ) {
     if script.active() {
         script.play(&mut input, &session, &game);
@@ -138,6 +140,12 @@ fn play(
         return;
     }
     let now = time.elapsed_secs();
+    /// This much water on the move, in cells, can be heard.
+    const LOUD: f32 = 30.0;
+    if now >= *next_gurgle && game.water.as_ref().is_some_and(|w| w.moved() > LOUD) {
+        *next_gurgle = now + 0.28;
+        sfx.play(Sound::Gurgle);
+    }
     for event in game.tick(&strokes) {
         match event {
             Event::Rub(p) => {
@@ -201,6 +209,13 @@ fn play(
                 fx.add(Burst::sparkle(p, pictures::BALLOON));
             }
             Event::Wake(_) => sfx.play(Sound::Huh),
+            Event::Splash(p) => {
+                sfx.play(Sound::Splash);
+                fx.add(Burst {
+                    drift: Vec2::new(0.0, 120.0),
+                    ..Burst::puff(p, pictures::WATER)
+                });
+            }
             Event::Eat(p, n) => {
                 sfx.play(Sound::Chomp(n - 1));
                 fx.add(Burst::sparkle(p, pictures::CRITTER));
