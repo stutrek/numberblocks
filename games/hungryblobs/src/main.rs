@@ -15,6 +15,7 @@ mod input;
 mod level;
 mod levels;
 mod physics;
+mod pictures;
 mod render;
 mod sand;
 mod scene;
@@ -49,7 +50,7 @@ fn main() {
             kit::dev::window_size(),
         ))
         .add_plugins(ground::plugin)
-        .insert_resource(ClearColor(render::SKY))
+        .insert_resource(ClearColor(pictures::SKY))
         .insert_resource(Time::<Fixed>::from_hz(physics::TICKS as f64))
         .insert_resource(session)
         .insert_resource(game)
@@ -147,7 +148,7 @@ fn play(
                         count: 5,
                         size: 8.0,
                         drift: Vec2::new(0.0, -60.0),
-                        ..Burst::puff(p, render::SAND)
+                        ..Burst::puff(p, pictures::SAND)
                     });
                 }
             }
@@ -155,7 +156,7 @@ fn play(
                 if now >= *next_knock {
                     *next_knock = now + 0.35;
                     sfx.play(Sound::Knock);
-                    fx.add(Burst::puff(p, render::ROCK_LIGHT));
+                    fx.add(Burst::puff(p, pictures::ROCK_LIGHT));
                     mood.rock = 1.0;
                 }
             }
@@ -178,7 +179,7 @@ fn play(
             }
             Event::Bump(p) => {
                 sfx.play(Sound::Knock);
-                fx.add(Burst::puff(p, render::ROCK_LIGHT));
+                fx.add(Burst::puff(p, pictures::ROCK_LIGHT));
                 mood.rock = 1.0;
             }
             Event::Smash(i) => {
@@ -191,18 +192,18 @@ fn play(
                         size: r * 0.35,
                         speed: 200.0,
                         life: 0.6,
-                        ..Burst::puff(a.lerp(b, k as f32 / 4.0), render::ROCK_LIGHT)
+                        ..Burst::puff(a.lerp(b, k as f32 / 4.0), pictures::ROCK_LIGHT)
                     });
                 }
             }
             Event::Pop(p) => {
                 sfx.play(Sound::Pop);
-                fx.add(Burst::sparkle(p, render::BALLOON));
+                fx.add(Burst::sparkle(p, pictures::BALLOON));
             }
             Event::Wake(_) => sfx.play(Sound::Huh),
             Event::Eat(p, n) => {
                 sfx.play(Sound::Chomp(n - 1));
-                fx.add(Burst::sparkle(p, render::CRITTER));
+                fx.add(Burst::sparkle(p, pictures::CRITTER));
                 fx.add(Burst::sparkle(p, kit::theme::GOLD));
                 mood.chomp = 1.0;
             }

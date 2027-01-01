@@ -71,9 +71,15 @@ impl Trampoline {
     }
 }
 
+/// What bodies move about in.
+pub struct World<'a> {
+    pub ground: &'a Ground,
+    pub trampolines: &'a [Trampoline],
+}
+
 /// Move everything on by one tick. `bodies` can push each other. Says which
 /// trampolines flung something.
-pub fn step(bodies: &mut [Body], ground: &Ground, trampolines: &[Trampoline]) -> Vec<usize> {
+pub fn step(bodies: &mut [Body], world: &World) -> Vec<usize> {
     let mut flung = Vec::new();
     for b in bodies.iter_mut() {
         b.r = (b.r + SWELL).min(b.grow_to);
@@ -96,12 +102,12 @@ pub fn step(bodies: &mut [Body], ground: &Ground, trampolines: &[Trampoline]) ->
             }
         }
         for b in bodies.iter_mut() {
-            for (i, t) in trampolines.iter().enumerate() {
+            for (i, t) in world.trampolines.iter().enumerate() {
                 if b.bounce_on(t) && !flung.contains(&i) {
                     flung.push(i);
                 }
             }
-            b.leave_ground(ground, dt);
+            b.leave_ground(world.ground, dt);
         }
     }
     flung
@@ -236,9 +242,16 @@ mod tests {
 
     const DIG_R: f32 = crate::game::RUB_R;
 
+    fn world<'a>(ground: &'a Ground, trampolines: &'a [Trampoline]) -> World<'a> {
+        World {
+            ground,
+            trampolines,
+        }
+    }
+
     fn run(body: &mut Body, ground: &Ground, ticks: u32) {
         for _ in 0..ticks {
-            step(std::slice::from_mut(body), ground, &[]);
+            step(std::slice::from_mut(body), &world(ground, &[]));
         }
     }
 
@@ -304,7 +317,7 @@ mod tests {
         };
         for x in [285.0, 300.0, 315.0] {
             let mut b = [Body::at(Vec2::new(x, 300.0))];
-            let flung = (0..60).any(|_| !step(&mut b, &g, &[t]).is_empty());
+            let flung = (0..60).any(|_| !step(&mut b, &world(&g, &[t])).is_empty());
             assert!(flung);
             assert!(b[0].vel.y > 0.0 || b[0].pos.y > 300.0, "{b:?}");
             assert!((b[0].vel.x - 200.0).abs() < 1.0, "{b:?}");
@@ -320,7 +333,7 @@ mod tests {
         ];
         b[1].vel.x = -300.0;
         for _ in 0..30 {
-            step(&mut b, &g, &[]);
+            step(&mut b, &world(&g, &[]));
         }
         let (blob, boulder) = (400.0 - b[0].pos.x, 500.0 - b[1].pos.x);
         assert!(blob > 30.0, "{b:?}");

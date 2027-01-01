@@ -116,7 +116,8 @@ trunk serve --release               # from this folder: web, at http://<this-com
 | [src/level.rs](src/level.rs) | What a level is made of |
 | [src/levels.rs](src/levels.rs) | The levels |
 | [src/input.rs](src/input.rs) | Mouse, touch and keys |
-| [src/render.rs](src/render.rs) | Painting and moving the pictures |
+| [src/render.rs](src/render.rs) | Putting up the pictures and moving them |
+| [src/pictures.rs](src/pictures.rs) | Painting the pictures, and their colours |
 | [src/ground.rs](src/ground.rs), [src/ground.wesl](src/ground.wesl) | How sand, rock and tunnels are drawn |
 | [src/fossils.rs](src/fossils.rs) | The bones buried in each level |
 | [src/scene.rs](src/scene.rs) | The sky, volcano, dinosaur and plants |
