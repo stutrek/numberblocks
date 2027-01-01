@@ -12,7 +12,9 @@ use crate::game::{CRITTER_R, Game, Phase};
 use crate::level::{self, BOULDER_R, LEVELS, Level};
 use crate::physics::{HUNGRY_R, Trampoline};
 use crate::sand::{Area, Grid, RAMP, WORLD, capsule};
-use crate::session::{AGAIN, HOME, LEAVE, NEXT, RESTART, Session, TILE, tile_at};
+use crate::session::{
+    AGAIN, BACK, HOME, LEAVE, NEXT, ON, PAGES, RESTART, Session, TILE, page_of, tile_at,
+};
 
 pub const SKY: Color = Color::srgb(0.66, 0.88, 0.97);
 pub const SAND: Color = Color::srgb(0.96, 0.8, 0.47);
@@ -128,6 +130,12 @@ pub enum BoulderFace {
 pub struct Snore(usize);
 #[derive(Component)]
 pub struct Menu;
+/// An arrow that turns the menu's page: on, or back.
+#[derive(Component)]
+pub struct Turn(bool);
+/// A dot for each page of the menu.
+#[derive(Component)]
+pub struct Dot(usize);
 #[derive(Component)]
 pub struct Tile(usize);
 #[derive(Component)]
@@ -447,6 +455,12 @@ fn frame_picture() -> Image {
     c.into_image()
 }
 
+fn dot_picture() -> Image {
+    let mut c = Canvas::new(48, 48);
+    c.fill(Color::WHITE, |p| circle(p, v(24.0, 24.0), 23.0));
+    c.into_image()
+}
+
 fn tick_picture() -> Image {
     let mut c = Canvas::new(128, 128);
     let o = v(64.0, 64.0);
@@ -482,8 +496,8 @@ fn home_picture() -> Image {
 }
 
 /// On to the next level.
-fn next_picture() -> Image {
-    let mut c = button_canvas(GO);
+fn next_picture(color: Color) -> Image {
+    let mut c = button_canvas(color);
     c.arrow(Color::WHITE, v(46.0, 96.0), v(152.0, 96.0), 24.0, 56.0);
     c.into_image()
 }
@@ -608,7 +622,7 @@ pub fn setup(
         (Button::Home, HOME, home_picture(), 6.0),
         (Button::Restart, RESTART, again_picture(BUTTON), 6.0),
         (Button::Again, AGAIN, again_picture(GOLD), 25.0),
-        (Button::Next, NEXT, next_picture(), 25.0),
+        (Button::Next, NEXT, next_picture(GO), 25.0),
     ] {
         commands.spawn((
             button,
@@ -637,6 +651,8 @@ pub fn setup(
 
     let frame = picture(frame_picture(), TILE + FRAME * 2.0);
     let tick = picture(tick_picture(), Vec2::splat(50.0));
+    let turn = picture(next_picture(BUTTON), Vec2::splat(ON.1 * 2.0));
+    let dot = picture(dot_picture(), Vec2::splat(16.0));
     let leave = picture(kit::site::button_picture(), Vec2::splat(LEAVE.1 * 2.0));
     commands
         .spawn((
@@ -650,6 +666,19 @@ pub fn setup(
                     leave,
                     Transform::from_translation((LEAVE.0 - WORLD / 2.0).extend(0.1)),
                 ));
+            }
+            for (on, (at, _)) in [(false, BACK), (true, ON)] {
+                let sprite = Sprite {
+                    flip_x: !on,
+                    ..turn.clone()
+                };
+                let at = Transform::from_translation((at - WORLD / 2.0).extend(0.1));
+                menu.spawn((Turn(on), sprite, at));
+            }
+            for i in 0..PAGES {
+                let x = (i as f32 - (PAGES - 1) as f32 / 2.0) * 30.0;
+                let at = Transform::from_xyz(x, 22.0 - WORLD.y / 2.0, 0.1);
+                menu.spawn((Dot(i), dot.clone(), at));
             }
             for i in 0..LEVELS.len() {
                 menu.spawn((
@@ -838,42 +867,55 @@ pub fn draw_boulders(
     }
 }
 
-/// Paint the menu's pictures of the levels, one a frame, so the game isn't
-/// slow to start.
+/// Paint the menu's pictures of the levels, one a frame and only for the page
+/// that's open, so the game isn't slow to start.
 pub fn paint_tiles(
     mut images: ResMut<Assets<Image>>,
+    session: Res<Session>,
     mut tiles: Query<(&Tile, &mut Sprite)>,
-    mut painted: Local<usize>,
+    mut painted: Local<Vec<usize>>,
 ) {
-    if *painted == LEVELS.len() {
+    if !session.menu {
         return;
     }
-    for (t, mut sprite) in &mut tiles {
-        if t.0 == *painted {
-            sprite.image = images.add(level_picture(&LEVELS[t.0]));
-            sprite.color = Color::WHITE;
-        }
+    let next = tiles
+        .iter_mut()
+        .filter(|(t, _)| page_of(t.0) == session.page && !painted.contains(&t.0))
+        .min_by_key(|(t, _)| t.0);
+    if let Some((t, mut sprite)) = next {
+        sprite.image = images.add(level_picture(&LEVELS[t.0]));
+        sprite.color = Color::WHITE;
+        painted.push(t.0);
     }
-    *painted += 1;
 }
 
 /// The menu: finished levels have a gold frame and a tick, and the next one
-/// to play beats.
+/// to play beats, or the arrow towards its page does.
 pub fn draw_menu(
     time: Res<Time>,
     session: Res<Session>,
     mut menu: Single<&mut Visibility, (With<Menu>, Without<Tick>)>,
-    mut tiles: Query<(&Tile, &mut Transform)>,
+    mut tiles: Query<(&Tile, &mut Transform, &mut Visibility), Without<Menu>>,
     mut frames: Query<(&Frame, &mut Sprite)>,
-    mut ticks: Query<(&Tick, &mut Visibility)>,
+    mut ticks: Query<(&Tick, &mut Visibility), (Without<Menu>, Without<Tile>)>,
+    mut turns: Query<
+        (&Turn, &mut Transform, &mut Visibility),
+        (Without<Menu>, Without<Tile>, Without<Tick>),
+    >,
+    mut dots: Query<
+        (&Dot, &mut Sprite, &mut Transform),
+        (Without<Frame>, Without<Tile>, Without<Turn>),
+    >,
 ) {
     show(&mut menu, session.menu);
     if !session.menu {
         return;
     }
     let beat = (time.elapsed_secs() * 5.0).sin();
-    for (t, mut at) in &mut tiles {
-        let next = session.next_up() == Some(t.0);
+    let next = session.next_up();
+    for (t, mut at, mut shown) in &mut tiles {
+        show(&mut shown, page_of(t.0) == session.page);
+        let next = next == Some(t.0);
         at.scale = Vec3::splat(if next { 1.02 + 0.025 * beat } else { 1.0 });
     }
     for (f, mut sprite) in &mut frames {
@@ -885,6 +927,21 @@ pub fn draw_menu(
     }
     for (t, mut shown) in &mut ticks {
         show(&mut shown, session.is_done(t.0));
+    }
+    let next_page = next.map_or(session.page, page_of);
+    for (Turn(on), mut at, mut shown) in &mut turns {
+        let (to, towards) = if *on {
+            (session.page_on(), next_page > session.page)
+        } else {
+            (session.page_back(), next_page < session.page)
+        };
+        show(&mut shown, to.is_some());
+        at.scale = Vec3::splat(if towards { 1.0 + 0.07 * beat } else { 0.9 });
+    }
+    for (d, mut sprite, mut at) in &mut dots {
+        let here = d.0 == session.page;
+        sprite.color = if here { BUTTON } else { Color::WHITE };
+        at.scale = Vec3::splat(if here { 1.3 } else { 1.0 });
     }
 }
 
@@ -1028,7 +1085,7 @@ pub fn draw_buttons(
     }
 }
 
-/// Until the player rubs some sand, a hand shows how.
+/// Until the player rubs some sand or pops a balloon, a hand shows how.
 pub fn draw_hint(
     time: Res<Time>,
     game: Res<Game>,
@@ -1045,8 +1102,14 @@ pub fn draw_hint(
     let slide = (t / 0.75).min(1.0);
     let (a, b) = game.level.hint;
     let tip = a.lerp(b, slide * slide * (3.0 - 2.0 * slide));
+    // A hint that goes nowhere is a tap: down and up again.
+    let lift = if a == b {
+        (slide * std::f32::consts::PI).sin().mul_add(-34.0, 34.0)
+    } else {
+        0.0
+    };
     // From the picture's middle to its fingertip.
-    at.translation = (tip + Vec2::new(8.0, -40.0)).extend(7.0);
+    at.translation = (tip + Vec2::new(8.0 + lift, -40.0 - lift)).extend(7.0);
     let alpha = (t / 0.1).min((1.0 - t) / 0.15).clamp(0.0, 1.0);
     sprite.color = Color::WHITE.with_alpha(alpha);
 }

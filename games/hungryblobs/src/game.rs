@@ -15,7 +15,7 @@ pub const RUB_R: f32 = 36.0;
 const SPARE: f32 = 4.0;
 /// How far past the finger a touch at an edge digs.
 pub const NIBBLE: f32 = 14.0;
-/// A finger this far from the blob's edge is still meant to be on it.
+/// A finger this far from something's edge is still meant to be on it.
 const ABOUT: f32 = 16.0;
 /// How far a finger goes before it's dragging, not just touching.
 const DRAG: f32 = 40.0;
@@ -23,7 +23,7 @@ pub const CRITTER_R: f32 = 24.0;
 /// A balloon this high is out in the open air.
 const POP_Y: f32 = 645.0;
 /// Ticks the blob floats after eating a balloon.
-const FLOAT: u32 = 180;
+const FLOAT: u32 = 240;
 /// A finger this far from a balloon's edge still taps it.
 const TAP: f32 = 12.0;
 /// A blob this big smashes cracked rock.
@@ -32,6 +32,8 @@ const STRONG_R: f32 = 27.5;
 /// thin layer hardly shows, and a boulder presses through a thicker one.
 const THROUGH: f32 = 7.0;
 const THROUGH_HEAVY: f32 = 14.0;
+/// How much wider than what broke it the way through cracked rock is.
+const ROOM: f32 = 6.0;
 /// Ticks a boulder stays awake after it's rubbed or moves.
 const AWAKE: u32 = 70;
 
@@ -162,7 +164,7 @@ pub struct Game {
     /// Which of the critters have been eaten.
     pub eaten: Vec<bool>,
     pub phase: Phase,
-    /// The player has rubbed some sand, so knows how.
+    /// The player has rubbed some sand or popped a balloon, so knows how.
     pub dug: bool,
     /// Where the blob last got to. Not its speed: wedged against a rock, it
     /// jitters on the spot.
@@ -268,18 +270,29 @@ impl Game {
                         .gentlest(p, p + above, RUB_R, RUB_R - NIBBLE)
                         .lerp(p + above, part)
                 };
-                // Rubbing from the blob starts no higher than its own floor,
-                // however roughly the finger was put down: a lip would hold
-                // it in. A bit above, or its floor would sink with it.
-                let blob = self.blob;
-                let start = if t.distance(blob.pos) < blob.r + ABOUT {
-                    let floor = blob.pos.y + RUB_R - blob.r + 1.0;
-                    Vec2::new(blob.pos.x, floor.min(t.y + above.y))
+                // Rubbing from the blob or a critter starts no higher than its
+                // own floor, however roughly the finger was put down: a lip
+                // would hold it in. A bit above, or its floor would sink with
+                // it.
+                let critters = self.critters.iter().zip(&self.eaten);
+                let on = critters
+                    .filter(|(c, eaten)| !**eaten && !c.body.floating)
+                    .map(|(c, _)| c.body)
+                    .chain([self.blob])
+                    .find(|b| t.distance(b.pos) < b.r + ABOUT);
+                let start = if let Some(b) = on {
+                    let floor = b.pos.y + RUB_R - b.r + 1.0;
+                    Vec2::new(b.pos.x, floor.min(t.y + above.y))
                 } else {
                     // From the touch, to deepen what was only shaved there.
                     lean(&self.ground, t)
                 };
-                (start, lean(&self.ground, to))
+                let mut end = lean(&self.ground, to);
+                if on.is_some() && to.y <= t.y {
+                    // Nor may it climb first, on the way down.
+                    end.y = end.y.min(start.y);
+                }
+                (start, end)
             }
         };
         let gone = self.ground.dig(a, b, RUB_R);
@@ -304,6 +317,8 @@ impl Game {
             if b.floating && b.pos.distance(at) < b.r + TAP {
                 b.floating = false;
                 events.push(Event::Pop(b.pos));
+                self.dug = true;
+                self.idle = 0;
             }
         }
         if !self.blob.floating {
@@ -414,6 +429,19 @@ impl Game {
             });
             if (blob && self.is_strong()) || boulder {
                 self.ground.smash(i);
+                // Whatever broke it gets a way through. The round end of its
+                // tunnel would pinch it, just above the hole.
+                let boulders = self.boulders.iter().map(|b| b.body);
+                for b in boulders.chain([self.blob]) {
+                    if b.touches(rock, THROUGH_HEAVY + soon(&b)) {
+                        let (from, to, _) = rock;
+                        let along = (b.pos - from).dot(to - from) / from.distance_squared(to);
+                        let hole = from.lerp(to, along.clamp(0.0, 1.0));
+                        // No lower than it is, or that would be a pit.
+                        let up = Vec2::Y * ROOM;
+                        self.ground.dig(b.pos + up, hole + up, b.r + ROOM);
+                    }
+                }
                 self.progress();
                 events.push(Event::Smash(i));
             } else if blob {

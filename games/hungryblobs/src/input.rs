@@ -122,6 +122,10 @@ pub fn gather_input(
         input.pressed = Some(Press::Menu);
     } else if session.menu && session.can_leave && keys.just_pressed(KeyCode::Backspace) {
         input.pressed = Some(Press::Leave);
+    } else if session.menu && keys.just_pressed(KeyCode::ArrowLeft) {
+        input.pressed = session.page_back().map(Press::Page);
+    } else if session.menu && keys.just_pressed(KeyCode::ArrowRight) {
+        input.pressed = session.page_on().map(Press::Page);
     } else if session.menu && go {
         input.pressed = Some(Press::Level(session.next_up().unwrap_or(0)));
     } else if !session.menu && keys.just_pressed(KeyCode::KeyR) {

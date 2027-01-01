@@ -11,6 +11,7 @@ mod dev;
 mod game;
 mod input;
 mod level;
+mod levels;
 mod physics;
 mod render;
 mod sand;
