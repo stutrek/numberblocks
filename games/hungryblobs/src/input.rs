@@ -10,6 +10,9 @@ use crate::dev::Script;
 use crate::game::{Game, Phase, Stroke};
 use crate::session::{Press, Session};
 
+/// A finger that moves less than this is only tapping.
+const STEADY: f32 = 14.0;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pointer {
     Mouse,
@@ -19,6 +22,8 @@ pub enum Pointer {
 
 struct Down {
     stroke: Stroke,
+    /// Where it went down, until it has moved away.
+    tap: Option<Vec2>,
     /// Began on a button or the menu, so it doesn't rub until lifted.
     on_button: bool,
 }
@@ -36,6 +41,7 @@ impl Input {
         if let Some(d) = self.down.get_mut(&who) {
             if d.stroke.to != at {
                 d.stroke = d.stroke.on_to(at);
+                d.tap = d.tap.filter(|t| t.distance(at) < STEADY);
                 if !d.on_button {
                     self.strokes.push(d.stroke);
                 }
@@ -51,11 +57,21 @@ impl Input {
         if !on_button {
             self.strokes.push(stroke);
         }
-        self.down.insert(who, Down { stroke, on_button });
+        let tap = (!on_button).then_some(at);
+        self.down.insert(
+            who,
+            Down {
+                stroke,
+                tap,
+                on_button,
+            },
+        );
     }
 
     pub fn lift(&mut self, who: Pointer) {
-        self.down.remove(&who);
+        if let Some(at) = self.down.remove(&who).and_then(|d| d.tap) {
+            self.strokes.push(Stroke::tap(at));
+        }
     }
 }
 
@@ -91,9 +107,15 @@ pub fn gather_input(
             input.press(Pointer::Touch(t.id()), p, &session, &game);
         }
     }
-    input
+    let gone: Vec<Pointer> = input
         .down
-        .retain(|who, _| !matches!(who, Pointer::Touch(id) if touches.get_pressed(*id).is_none()));
+        .keys()
+        .filter(|who| matches!(who, Pointer::Touch(id) if touches.get_pressed(*id).is_none()))
+        .copied()
+        .collect();
+    for who in gone {
+        input.lift(who);
+    }
 
     let go = keys.any_just_pressed([KeyCode::Space, KeyCode::Enter]);
     if keys.just_pressed(KeyCode::Escape) {

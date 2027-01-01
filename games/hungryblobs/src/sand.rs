@@ -125,12 +125,83 @@ impl Ground {
             }
         }
         if changed {
-            self.dirty = Some(match self.dirty {
-                Some((lo, hi)) => (lo.min(min), hi.max(max)),
-                None => (min, max),
-            });
+            self.mark(min, max);
         }
         gone
+    }
+
+    /// Wear away the thin bits of sand near a line: lips, spikes and crusts
+    /// with mostly air around them, which would trap the blob. Level floors,
+    /// walls and the insides of curves stay as they are.
+    pub fn crumble(&mut self, a: Vec2, b: Vec2) {
+        /// How far from the line, and how far around each spot to look.
+        const NEAR: f32 = 70.0;
+        const LOOK: i32 = 5;
+        const TIMES: u32 = 2;
+        /// How many units the share of ground around a straight edge takes to
+        /// go from none to all.
+        const SPREAD: f32 = 31.0;
+        let around: Vec<(i32, i32)> = (-LOOK..=LOOK)
+            .flat_map(|y| (-LOOK..=LOOK).map(move |x| (x, y)))
+            .filter(|(x, y)| x * x + y * y <= LOOK * LOOK)
+            .collect();
+        let (min, max) = (a.min(b) - NEAR, a.max(b) + NEAR);
+        let size = Vec2::new(COLS as f32, ROWS as f32);
+        let cell = |p: Vec2| (p / CELL).clamp(Vec2::ZERO, size).as_uvec2();
+        let (lo, hi) = (cell(min), cell(max));
+        let mut changed = false;
+        for _ in 0..TIMES {
+            let all = |col: i32, row: i32| {
+                let i = row.clamp(0, ROWS as i32 - 1) as usize * COLS
+                    + col.clamp(0, COLS as i32 - 1) as usize;
+                self.sand.0[i].max(self.rock.0[i])
+            };
+            let mut worn = Vec::new();
+            for row in lo.y as i32..hi.y as i32 {
+                for col in lo.x as i32..hi.x as i32 {
+                    let i = row as usize * COLS + col as usize;
+                    let old = self.sand.0[i];
+                    if old == 0.0 || capsule(centre(col as usize, row as usize), a, b, NEAR) > 0.0 {
+                        continue;
+                    }
+                    // Deep in the ground, as most of it is: nothing to do.
+                    let rim = [
+                        (0, 5),
+                        (4, 3),
+                        (5, 0),
+                        (4, -3),
+                        (0, -5),
+                        (-4, -3),
+                        (-5, 0),
+                        (-4, 3),
+                    ];
+                    if rim.iter().all(|(x, y)| all(col + x, row + y) > 0.99) {
+                        continue;
+                    }
+                    let sum: f32 = around.iter().map(|(x, y)| all(col + x, row + y)).sum();
+                    let share = sum / around.len() as f32;
+                    let left = solidity((0.5 - share) * SPREAD);
+                    if left < old {
+                        worn.push((i, left));
+                    }
+                }
+            }
+            changed |= !worn.is_empty();
+            for (i, left) in worn {
+                self.sand.0[i] = left;
+            }
+        }
+        if changed {
+            self.mark(min, max);
+        }
+    }
+
+    /// The sand between these corners has changed.
+    fn mark(&mut self, min: Vec2, max: Vec2) {
+        self.dirty = Some(match self.dirty {
+            Some((lo, hi)) => (lo.min(min), hi.max(max)),
+            None => (min, max),
+        });
     }
 
     /// How much of a circle is ground, 0 to 1. Rock counts: nothing fits there.
@@ -151,24 +222,24 @@ impl Ground {
     }
 
     /// Where to put a circle that clears `p` while taking as little ground as
-    /// it can: at `p` deep in the sand, and slid towards the open by up to
-    /// `slide` near an edge. Never down: things fall into what's dug below
-    /// `p`, and digging above it does no harm.
-    pub fn gentlest(&self, p: Vec2, r: f32, slide: f32) -> Vec2 {
+    /// it can: at `deep` if it's all sand, and slid from `p` towards the open
+    /// by up to `slide` near an edge. Never lower than `deep`: things fall
+    /// into what's dug below `p`, and digging above it does no harm.
+    pub fn gentlest(&self, p: Vec2, deep: Vec2, r: f32, slide: f32) -> Vec2 {
         const TURNS: u32 = 8;
         const STEPS: u32 = 4;
         /// Only enough to settle ties. If sliding had to save much, a spot
         /// nearly clear wouldn't slide, and scribbling would dig ever deeper.
         const WORTH: f32 = 0.002;
-        let mut best = (self.filled(p, r), p);
+        let mut best = (self.filled(deep, r), deep);
         if best.0 == 0.0 {
-            return p;
+            return deep;
         }
         for turn in 0..=TURNS {
             let dir = Vec2::from_angle(turn as f32 / TURNS as f32 * std::f32::consts::PI);
             for step in 1..=STEPS {
                 let part = step as f32 / STEPS as f32;
-                let c = p + dir * slide * part;
+                let c = (p + dir * slide * part).max(Vec2::new(f32::MIN, deep.y));
                 let cost = self.filled(c, r) + WORTH * part;
                 if cost < best.0 {
                     best = (cost, c);
@@ -260,6 +331,23 @@ mod tests {
         g.take_dirty();
         assert_eq!(g.dig(p, p, 30.0), 0.0);
         assert!(!g.is_dirty());
+    }
+
+    #[test]
+    fn thin_bits_crumble_but_floors_and_rock_stay() {
+        let mut g = ground();
+        // Two tunnels with a thin wall between them, and a wide floor.
+        g.dig(Vec2::new(100.0, 400.0), Vec2::new(250.0, 400.0), 30.0);
+        g.dig(Vec2::new(100.0, 330.0), Vec2::new(250.0, 330.0), 30.0);
+        let (wall, floor) = (Vec2::new(175.0, 365.0), Vec2::new(175.0, 296.0));
+        assert!(g.solid(wall) > 0.5);
+        for _ in 0..30 {
+            g.crumble(Vec2::new(100.0, 365.0), Vec2::new(250.0, 365.0));
+        }
+        assert!(g.solid(wall) < 0.1, "{}", g.solid(wall));
+        assert!(g.solid(floor) > 0.5);
+        g.crumble(ROCK, ROCK);
+        assert!(g.solid(ROCK) > 0.9);
     }
 
     #[test]

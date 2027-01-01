@@ -12,6 +12,8 @@ pub struct Level {
     /// Where the blob starts, in a hollow.
     pub start: Vec2,
     pub critters: &'static [Vec2],
+    /// Which critters are in helium balloons, by their place in `critters`.
+    pub balloons: &'static [usize],
     pub rocks: &'static [Capsule],
     /// Rock that a big blob or a falling boulder can smash.
     pub cracked: &'static [Capsule],
@@ -34,6 +36,7 @@ pub static LEVELS: [Level; 16] = [
         name: "First Roll",
         start: vec2(170.0, 520.0),
         critters: &[vec2(350.0, 420.0), vec2(590.0, 290.0), vec2(800.0, 140.0)],
+        balloons: &[],
         rocks: &[(vec2(430.0, 352.0), vec2(480.0, 334.0), 20.0)],
         cracked: &[],
         trampolines: &[],
@@ -44,8 +47,9 @@ pub static LEVELS: [Level; 16] = [
     // Pebbles on every straight line between critters: weave between them.
     Level {
         name: "Pebbles",
-        start: vec2(110.0, 530.0),
+        start: vec2(110.0, 540.0),
         critters: &[vec2(360.0, 380.0), vec2(580.0, 250.0), vec2(810.0, 125.0)],
+        balloons: &[],
         rocks: &[
             (vec2(235.0, 455.0), vec2(235.0, 455.0), 16.0),
             (vec2(460.0, 340.0), vec2(460.0, 340.0), 16.0),
@@ -69,10 +73,11 @@ pub static LEVELS: [Level; 16] = [
         name: "Zigzag",
         start: vec2(110.0, 545.0),
         critters: &[vec2(720.0, 340.0), vec2(230.0, 200.0), vec2(800.0, 85.0)],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 460.0), vec2(620.0, 390.0), 14.0),
-            (vec2(960.0, 310.0), vec2(340.0, 235.0), 14.0),
-            (vec2(0.0, 185.0), vec2(600.0, 115.0), 14.0),
+            (vec2(960.0, 310.0), vec2(390.0, 241.0), 14.0),
+            (vec2(0.0, 195.0), vec2(600.0, 100.0), 14.0),
         ],
         cracked: &[],
         trampolines: &[],
@@ -86,20 +91,27 @@ pub static LEVELS: [Level; 16] = [
     Level {
         name: "Boing",
         start: vec2(120.0, 400.0),
-        critters: &[vec2(130.0, 255.0), vec2(400.0, 460.0), vec2(840.0, 150.0)],
+        critters: &[vec2(105.0, 280.0), vec2(385.0, 455.0), vec2(840.0, 150.0)],
+        balloons: &[1],
         rocks: &[],
         cracked: &[],
         trampolines: &[Trampoline {
             at: vec2(140.0, 90.0),
-            launch: vec2(300.0, 740.0),
+            launch: vec2(300.0, 745.0),
         }],
         boulders: &[],
         caves: &[
             (vec2(145.0, 115.0), vec2(225.0, 290.0), 52.0),
             (vec2(225.0, 290.0), vec2(310.0, 400.0), 52.0),
-            (vec2(310.0, 400.0), vec2(400.0, 435.0), 52.0),
-            (vec2(400.0, 435.0), vec2(490.0, 405.0), 52.0),
-            (vec2(490.0, 405.0), vec2(560.0, 352.0), 52.0),
+            (vec2(310.0, 400.0), vec2(365.0, 428.0), 52.0),
+            (vec2(365.0, 428.0), vec2(490.0, 398.0), 52.0),
+            // Room for a throw from the trampoline's left end.
+            (vec2(150.0, 215.0), vec2(235.0, 350.0), 38.0),
+            (vec2(235.0, 350.0), vec2(305.0, 420.0), 38.0),
+            // The roof is highest where the floor already slopes down to the
+            // ledge, so a blob that floated up here rolls on when it's let down.
+            (vec2(388.0, 428.0), vec2(388.0, 428.0), 54.0),
+            (vec2(490.0, 398.0), vec2(560.0, 352.0), 52.0),
             // A flat place to land.
             (vec2(560.0, 352.0), vec2(720.0, 335.0), 52.0),
         ],
@@ -111,6 +123,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Ping Pong",
         start: vec2(150.0, 420.0),
         critters: &[vec2(175.0, 350.0), vec2(459.0, 385.0), vec2(453.0, 525.0)],
+        balloons: &[1, 2],
         rocks: &[],
         cracked: &[],
         trampolines: &[
@@ -147,6 +160,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Bounce Up",
         start: vec2(480.0, 250.0),
         critters: &[vec2(480.0, 340.0), vec2(480.0, 420.0), vec2(480.0, 495.0)],
+        balloons: &[0, 1, 2],
         rocks: &[],
         cracked: &[],
         trampolines: &[Trampoline {
@@ -162,6 +176,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Keyhole",
         start: vec2(120.0, 550.0),
         critters: &[vec2(400.0, 460.0), vec2(470.0, 290.0), vec2(300.0, 100.0)],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 440.0), vec2(560.0, 385.0), 14.0),
             (vec2(700.0, 385.0), vec2(960.0, 420.0), 14.0),
@@ -180,6 +195,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Smash",
         start: vec2(480.0, 540.0),
         critters: &[vec2(250.0, 460.0), vec2(660.0, 370.0), vec2(480.0, 100.0)],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 320.0), vec2(400.0, 240.0), 18.0),
             (vec2(560.0, 240.0), vec2(960.0, 320.0), 18.0),
@@ -201,6 +217,7 @@ pub static LEVELS: [Level; 16] = [
             vec2(700.0, 405.0),
             vec2(480.0, 70.0),
         ],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 370.0), vec2(400.0, 310.0), 14.0),
             (vec2(560.0, 310.0), vec2(960.0, 370.0), 14.0),
@@ -229,7 +246,8 @@ pub static LEVELS: [Level; 16] = [
     Level {
         name: "Sleepy",
         start: vec2(190.0, 540.0),
-        critters: &[vec2(480.0, 320.0), vec2(600.0, 180.0), vec2(820.0, 90.0)],
+        critters: &[vec2(470.0, 218.0), vec2(600.0, 180.0), vec2(820.0, 90.0)],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 440.0), vec2(400.0, 400.0), 18.0),
             (vec2(560.0, 400.0), vec2(960.0, 440.0), 18.0),
@@ -244,7 +262,8 @@ pub static LEVELS: [Level; 16] = [
     Level {
         name: "Up And Over",
         start: vec2(190.0, 400.0),
-        critters: &[vec2(195.0, 255.0), vec2(508.0, 500.0), vec2(860.0, 150.0)],
+        critters: &[vec2(180.0, 285.0), vec2(508.0, 500.0), vec2(860.0, 150.0)],
+        balloons: &[1],
         rocks: &[(vec2(480.0, 40.0), vec2(480.0, 400.0), 18.0)],
         cracked: &[],
         trampolines: &[Trampoline {
@@ -268,6 +287,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Hop Hop",
         start: vec2(120.0, 300.0),
         critters: &[vec2(343.0, 352.0), vec2(643.0, 505.0), vec2(820.0, 130.0)],
+        balloons: &[0, 1],
         rocks: &[],
         cracked: &[],
         trampolines: &[
@@ -302,6 +322,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Snack First",
         start: vec2(110.0, 270.0),
         critters: &[vec2(240.0, 215.0), vec2(360.0, 165.0), vec2(480.0, 470.0)],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 330.0), vec2(400.0, 330.0), 16.0),
             (vec2(560.0, 330.0), vec2(960.0, 330.0), 16.0),
@@ -323,6 +344,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Double Trouble",
         start: vec2(110.0, 550.0),
         critters: &[vec2(290.0, 350.0), vec2(420.0, 255.0), vec2(690.0, 110.0)],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 455.0), vec2(220.0, 425.0), 16.0),
             (vec2(360.0, 425.0), vec2(960.0, 500.0), 16.0),
@@ -347,6 +369,7 @@ pub static LEVELS: [Level; 16] = [
         name: "Cannonball",
         start: vec2(270.0, 490.0),
         critters: &[vec2(270.0, 390.0), vec2(650.0, 300.0), vec2(640.0, 82.0)],
+        balloons: &[],
         rocks: &[
             (vec2(520.0, 410.0), vec2(520.0, 620.0), 16.0),
             (vec2(520.0, 40.0), vec2(520.0, 232.0), 16.0),
@@ -374,20 +397,21 @@ pub static LEVELS: [Level; 16] = [
         name: "Grand Finale",
         start: vec2(110.0, 555.0),
         critters: &[
-            vec2(270.0, 350.0),
-            vec2(270.0, 235.0),
+            vec2(205.0, 245.0),
+            vec2(285.0, 220.0),
             vec2(350.0, 165.0),
             vec2(825.0, 325.0),
         ],
+        balloons: &[],
         rocks: &[
             (vec2(0.0, 455.0), vec2(200.0, 427.0), 14.0),
             (vec2(340.0, 427.0), vec2(600.0, 480.0), 14.0),
             (vec2(600.0, 465.0), vec2(600.0, 620.0), 14.0),
-            (vec2(600.0, 40.0), vec2(600.0, 298.0), 14.0),
+            (vec2(600.0, 40.0), vec2(600.0, 278.0), 14.0),
         ],
         cracked: &[
             (vec2(210.0, 425.0), vec2(330.0, 425.0), 14.0),
-            (vec2(600.0, 310.0), vec2(600.0, 453.0), 14.0),
+            (vec2(600.0, 290.0), vec2(600.0, 453.0), 14.0),
         ],
         trampolines: &[Trampoline {
             at: vec2(420.0, 90.0),
@@ -400,6 +424,8 @@ pub static LEVELS: [Level; 16] = [
             (vec2(500.0, 263.0), vec2(560.0, 354.0), 56.0),
             (vec2(560.0, 354.0), vec2(600.0, 394.0), 56.0),
             (vec2(600.0, 394.0), vec2(679.0, 426.0), 56.0),
+            // Downhill from the wall, for a blob that only just gets through.
+            (vec2(600.0, 385.0), vec2(760.0, 372.0), 52.0),
             (vec2(679.0, 426.0), vec2(760.0, 400.0), 56.0),
             (vec2(760.0, 400.0), vec2(830.0, 330.0), 56.0),
         ],

@@ -21,6 +21,8 @@ pub enum Sound {
     /// Now big enough to smash things.
     Strong,
     Smash,
+    /// A balloon bursting.
+    Pop,
     /// A boulder waking up: "huh?"
     Huh,
 }
@@ -46,6 +48,7 @@ pub struct SoundBank {
     boing: Handle<AudioSource>,
     strong: Handle<AudioSource>,
     smash: Handle<AudioSource>,
+    pop: Handle<AudioSource>,
     huh: Handle<AudioSource>,
 }
 
@@ -100,6 +103,10 @@ pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSourc
             tone(Wave::Noise, 0.0, 0.0, 0.45, 0.45),
             tone(Wave::Sine, 170.0, 50.0, 0.4, 0.7),
         )),
+        pop: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.05, 0.4),
+            tone(Wave::Sine, 700.0, 250.0, 0.09, 0.5),
+        )),
         huh: add(concat(&[
             tone(Wave::Triangle, 170.0, 150.0, 0.12, 0.5),
             tone(Wave::Triangle, 160.0, 290.0, 0.2, 0.5),
@@ -119,6 +126,7 @@ pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<Sound
             Sound::Boing => &bank.boing,
             Sound::Strong => &bank.strong,
             Sound::Smash => &bank.smash,
+            Sound::Pop => &bank.pop,
             Sound::Huh => &bank.huh,
         };
         commands.spawn((

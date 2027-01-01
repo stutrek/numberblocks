@@ -9,6 +9,7 @@ A digging game for young kids, on a tablet or computer. Rub away the sand, and t
 | Action | Touch | Desktop |
 |---|---|---|
 | Rub away sand | drag a finger (or several) | drag the mouse |
+| Pop a balloon | tap it | click it |
 | Start again | the round-arrow button | the button, or R |
 | Pick a level | the four-squares button, then a picture | the same, or Esc |
 | Choose another game (website only) | the arrow button on the menu | the same, or Backspace on the menu |
@@ -16,11 +17,13 @@ A digging game for young kids, on a tablet or computer. Rub away the sand, and t
 
 - The blob grows a bit with each critter it eats.
 - The blob only falls and rolls. It can't climb, so dig downhill.
+- Critters fall and roll too. If one is out of reach above, dig it down to the blob.
+- A critter in a **balloon** floats up instead. Eat it, and the blob floats too, for a few seconds. Tap a balloon to pop it, or let it out into the open air.
 - Rock can't be rubbed away: it knocks and shakes. Dig around it.
 - A **trampoline** mushroom throws the blob up and away.
 - **Cracked rock** only breaks for something heavy: a blob that has eaten enough, or a boulder.
 - A **sleepy boulder** wakes up and rolls when you dig it out.
-- If the blob can't reach a critter any more, it looks puzzled and the start-again button beats.
+- If nothing happens for a while, the blob looks puzzled and the start-again button beats.
 
 Finished levels get a gold frame and a tick on the menu. Progress is saved in `~/.hungryblobs-progress` on desktop and in browser storage on the web.
 
@@ -58,7 +61,7 @@ trunk serve --release               # from this folder: web, at http://<this-com
 | [src/session.rs](src/session.rs) | The menu, buttons and saved progress |
 | [src/game.rs](src/game.rs) | The rules: rubbing, smashing, eating, winning, being stuck |
 | [src/sand.rs](src/sand.rs) | The sand and rock grids |
-| [src/physics.rs](src/physics.rs) | How the blob and boulders fall, roll and bounce |
+| [src/physics.rs](src/physics.rs) | How the blob, critters and boulders fall, roll and bounce |
 | [src/level.rs](src/level.rs) | The levels |
 | [src/input.rs](src/input.rs) | Mouse, touch and keys |
 | [src/render.rs](src/render.rs) | Painting and moving the pictures |

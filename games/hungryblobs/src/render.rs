@@ -25,6 +25,9 @@ pub const ROCK_LIGHT: Color = Color::srgb(0.7, 0.72, 0.8);
 const BLOB: Color = Color::srgb(0.93, 0.36, 0.5);
 const BLOB_DARK: Color = Color::srgb(0.8, 0.25, 0.41);
 pub const CRITTER: Color = Color::srgb(0.35, 0.78, 0.33);
+/// A helium balloon, and its edge.
+pub const BALLOON: Color = Color::srgb(0.98, 0.45, 0.75);
+const BALLOON_DARK: Color = Color::srgb(0.8, 0.22, 0.52);
 const CAP: Color = Color::srgb(0.95, 0.3, 0.22);
 const CAP_DARK: Color = Color::srgb(0.75, 0.18, 0.14);
 const STEM: Color = Color::srgb(0.98, 0.93, 0.82);
@@ -92,6 +95,10 @@ pub enum Face {
 }
 #[derive(Component)]
 pub struct Critter(usize);
+
+/// The balloon around a critter, or the blob.
+#[derive(Component)]
+pub struct Balloon(Option<usize>);
 #[derive(Component)]
 pub enum Button {
     Home,
@@ -132,6 +139,7 @@ pub struct Tick(usize);
 #[derive(Resource)]
 pub struct Art {
     critter: (Wobble, Sprite),
+    balloon: Sprite,
     spring: Sprite,
     boulder: Sprite,
     asleep: Sprite,
@@ -261,6 +269,25 @@ fn critter_picture(turn: f32) -> Image {
     c.fill(Color::srgba(1.0, 1.0, 1.0, 0.9), |p| {
         segment(p, v(27.0, 40.0), v(37.0, 28.0), 4.0)
     });
+    c.into_image()
+}
+
+/// A helium balloon around a critter's bubble, its middle in the middle of a
+/// square twice as wide, with a string below.
+fn balloon_picture() -> Image {
+    let mut c = Canvas::new(256, 256);
+    let o = v(128.0, 128.0);
+    let string = |p: Vec2| {
+        let x = 128.0 + ((p.y - 190.0) * 0.12).sin() * 6.0;
+        (p.x - x).abs().max((p.y - 216.0).abs() - 34.0) - 2.0
+    };
+    c.fill(Color::WHITE, string);
+    // The knot.
+    c.fill(BALLOON_DARK, |p| {
+        segment(p, v(120.0, 192.0), v(136.0, 192.0), 5.0)
+    });
+    c.fill(BALLOON, |p| circle(p, o, 61.0));
+    c.fill(BALLOON_DARK, |p| circle(p, o, 60.0).abs() - 3.0);
     c.into_image()
 }
 
@@ -399,7 +426,10 @@ fn level_picture(level: &Level) -> Image {
     for &b in level.boulders {
         ball(b, BOULDER_R, BOULDER, false);
     }
-    for &at in level.critters {
+    for (i, &at) in level.critters.iter().enumerate() {
+        if level.balloons.contains(&i) {
+            ball(at, CRITTER_R + 20.0, BALLOON, false);
+        }
         ball(at, CRITTER_R + 6.0, CRITTER, true);
     }
     ball(level.start, HUNGRY_R + 12.0, BLOB, true);
@@ -596,6 +626,7 @@ pub fn setup(
     let round = Vec2::splat(BOULDER_R * 2.0);
     let art = Art {
         critter,
+        balloon: picture(balloon_picture(), Vec2::splat(CRITTER_R * 5.0)),
         spring: picture(spring_picture(), Vec2::splat(120.0)),
         boulder: picture(boulder_picture(), round),
         asleep: picture(boulder_face(false), round),
@@ -677,7 +708,21 @@ pub fn show_level(
             sprite.clone(),
             at(c, 3.0),
         ));
+        if game.level.balloons.contains(&i) {
+            commands.spawn((
+                LevelPicture,
+                Balloon(Some(i)),
+                art.balloon.clone(),
+                at(c, 2.9),
+            ));
+        }
     }
+    commands.spawn((
+        LevelPicture,
+        Balloon(None),
+        art.balloon.clone(),
+        at(game.blob.pos, 2.95),
+    ));
     for (i, &(a, b, r)) in game.level.cracked.iter().enumerate() {
         let long = a.distance(b);
         commands.spawn((
@@ -908,15 +953,49 @@ pub fn draw_wobbles(time: Res<Time>, mut wobbly: Query<(&Wobble, &mut Sprite)>) 
     }
 }
 
+/// Each balloon goes with its critter, until it pops or is eaten. Then the
+/// blob has it for a while, and it shivers when it's about to pop.
+pub fn draw_balloons(
+    time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
+    game: Res<Game>,
+    mut balloons: Query<(&Balloon, &mut Transform, &mut Visibility)>,
+) {
+    let t = time.elapsed_secs();
+    for (b, mut at, mut shown) in &mut balloons {
+        let (body, last_pos, there) = match b.0 {
+            Some(i) => {
+                let c = &game.critters[i];
+                (&c.body, c.last_pos, !game.eaten[i])
+            }
+            None => (&game.blob, game.last_pos, true),
+        };
+        show(&mut shown, there && body.floating);
+        let pos = last_pos.lerp(body.pos, fixed.overstep_fraction());
+        at.translation = pos.extend(at.translation.z);
+        at.rotation = Quat::from_rotation_z((t * 1.6).sin() * 0.1);
+        let mut size = body.r / CRITTER_R;
+        if b.0.is_none() && game.lift_left() < 0.25 {
+            size *= 1.0 + 0.07 * (t * 40.0).sin();
+        }
+        at.scale = Vec3::new(size, size, 1.0);
+    }
+}
+
 pub fn draw_critters(
     time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
     game: Res<Game>,
     mut critters: Query<(&Critter, &mut Transform, &mut Visibility)>,
 ) {
     for (c, mut at, mut shown) in &mut critters {
         show(&mut shown, !game.eaten[c.0]);
         let t = time.elapsed_secs() * 2.5 + c.0 as f32 * 2.0;
-        at.translation.y = game.level.critters[c.0].y + t.sin() * 3.0;
+        let critter = &game.critters[c.0];
+        let pos = critter
+            .last_pos
+            .lerp(critter.body.pos, fixed.overstep_fraction());
+        at.translation = pos.extend(at.translation.z);
         at.rotation = Quat::from_rotation_z((t * 0.7).sin() * 0.12);
     }
 }

@@ -1,4 +1,4 @@
-//! How the blob and the boulders fall, roll and bounce. No physics engine:
+//! How the blob, the critters and the boulders fall, roll and bounce. No physics engine:
 //! each is a circle, pushed out of the ground wherever its edge is in it.
 
 use bevy::math::Vec2;
@@ -17,6 +17,9 @@ const SUBSTEPS: u32 = 8;
 const GRAVITY: f32 = 900.0;
 /// Slow enough that one small step (under 3 units) can't pass a thin wall.
 const MAX_SPEED: f32 = 1000.0;
+/// How hard a balloon is pulled up, and how fast it gets.
+const LIFT: f32 = 600.0;
+const FLOAT_SPEED: f32 = 150.0;
 /// How much speed a hard landing keeps.
 const BOUNCE: f32 = 0.15;
 /// Landings slower than this don't bounce, so the blob comes to rest.
@@ -26,6 +29,13 @@ const FRICTION: f32 = 60.0;
 /// How many points around the edge are checked.
 const POINTS: u32 = 32;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    Blob,
+    Critter,
+    Boulder,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Body {
     pub pos: Vec2,
@@ -33,8 +43,9 @@ pub struct Body {
     pub r: f32,
     /// The radius it's growing to.
     pub grow_to: f32,
-    /// How heavy it is for its size; the blob is 1.
-    density: f32,
+    kind: Kind,
+    /// Held up by a helium balloon, so it falls up, gently.
+    pub floating: bool,
 }
 
 /// A springy mushroom. Whatever lands on it leaves at `launch`, however it
@@ -70,7 +81,11 @@ pub fn step(bodies: &mut [Body], ground: &Ground, trampolines: &[Trampoline]) ->
     let dt = 1.0 / TICKS / SUBSTEPS as f32;
     for _ in 0..SUBSTEPS {
         for b in bodies.iter_mut() {
-            b.vel.y -= GRAVITY * dt;
+            if b.floating {
+                b.vel.y = (b.vel.y + LIFT * dt).min(FLOAT_SPEED);
+            } else {
+                b.vel.y -= GRAVITY * dt;
+            }
             b.vel = b.vel.clamp_length_max(MAX_SPEED);
             b.pos += b.vel * dt;
         }
@@ -94,6 +109,11 @@ pub fn step(bodies: &mut [Body], ground: &Ground, trampolines: &[Trampoline]) ->
 
 /// Two circles that overlap move apart, the lighter one more.
 fn push_apart(a: &mut Body, b: &mut Body) {
+    // The blob eats critters and a mouthful mustn't slow it down. Boulders roll
+    // past them, so as not to shove them where the blob can't follow.
+    if a.is_food() != b.is_food() {
+        return;
+    }
     let gap = b.pos - a.pos;
     let overlap = a.r + b.r - gap.length();
     if overlap <= 0.0 {
@@ -117,7 +137,18 @@ impl Body {
             vel: Vec2::ZERO,
             r: HUNGRY_R,
             grow_to: HUNGRY_R,
-            density: 1.0,
+            kind: Kind::Blob,
+            floating: false,
+        }
+    }
+
+    pub fn critter(pos: Vec2, r: f32, balloon: bool) -> Self {
+        Self {
+            r,
+            grow_to: r,
+            kind: Kind::Critter,
+            floating: balloon,
+            ..Self::at(pos)
         }
     }
 
@@ -125,13 +156,21 @@ impl Body {
         Self {
             r,
             grow_to: r,
-            density: 3.0,
+            kind: Kind::Boulder,
             ..Self::at(pos)
         }
     }
 
+    fn is_food(&self) -> bool {
+        self.kind == Kind::Critter
+    }
+
     fn weight(&self) -> f32 {
-        self.density * self.r * self.r
+        let density = match self.kind {
+            Kind::Boulder => 3.0,
+            _ => 1.0,
+        };
+        density * self.r * self.r
     }
 
     /// Is it within `gap` of this?

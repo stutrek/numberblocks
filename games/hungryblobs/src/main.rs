@@ -76,6 +76,7 @@ fn main() {
                     render::draw_blob,
                     render::draw_wobbles,
                     render::draw_critters,
+                    render::draw_balloons,
                     render::draw_rock,
                     render::draw_cracked,
                     render::draw_trampolines,
@@ -177,6 +178,10 @@ fn play(
                         ..Burst::puff(a.lerp(b, k as f32 / 4.0), render::ROCK_LIGHT)
                     });
                 }
+            }
+            Event::Pop(p) => {
+                sfx.play(Sound::Pop);
+                fx.add(Burst::sparkle(p, render::BALLOON));
             }
             Event::Wake(_) => sfx.play(Sound::Huh),
             Event::Eat(p, n) => {
