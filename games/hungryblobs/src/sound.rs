@@ -28,6 +28,17 @@ pub enum Sound {
     Splash,
     /// Water running.
     Gurgle,
+    /// Clay can't be rubbed away.
+    Squelch,
+    /// Clay melting.
+    Melt,
+    /// A worm eating.
+    Munch,
+    /// Bones knocking together.
+    Rattle,
+    /// A dinosaur waking up.
+    Roar,
+    Stomp,
 }
 
 #[derive(Resource, Default)]
@@ -55,6 +66,12 @@ pub struct SoundBank {
     huh: Handle<AudioSource>,
     splash: Handle<AudioSource>,
     gurgle: Handle<AudioSource>,
+    squelch: Handle<AudioSource>,
+    melt: Handle<AudioSource>,
+    munch: Handle<AudioSource>,
+    rattle: Handle<AudioSource>,
+    roar: Handle<AudioSource>,
+    stomp: Handle<AudioSource>,
 }
 
 pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
@@ -123,6 +140,35 @@ pub fn setup_sounds(mut commands: Commands, mut assets: ResMut<Assets<AudioSourc
                 tone(Wave::Sine, 300.0, 700.0, 0.12, 0.35),
             ]),
         )),
+        squelch: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.12, 0.1),
+            tone(Wave::Sine, 130.0, 260.0, 0.14, 0.6),
+        )),
+        melt: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.7, 0.08),
+            tone(Wave::Sine, 320.0, 110.0, 0.7, 0.35),
+        )),
+        munch: add(concat(&[
+            tone(Wave::Noise, 0.0, 0.0, 0.03, 0.16),
+            tone(Wave::Sine, 360.0, 240.0, 0.05, 0.25),
+        ])),
+        rattle: add(concat(&[
+            tone(Wave::Triangle, 900.0, 820.0, 0.03, 0.3),
+            tone(Wave::Sine, 0.0, 0.0, 0.03, 0.0),
+            tone(Wave::Triangle, 1100.0, 980.0, 0.03, 0.3),
+            tone(Wave::Sine, 0.0, 0.0, 0.02, 0.0),
+            tone(Wave::Triangle, 800.0, 740.0, 0.04, 0.3),
+        ])),
+        // Friendly: a yawn that goes up at the end.
+        roar: add(concat(&[
+            tone(Wave::Triangle, 150.0, 210.0, 0.25, 0.55),
+            tone(Wave::Triangle, 210.0, 170.0, 0.15, 0.55),
+            tone(Wave::Triangle, 180.0, 400.0, 0.22, 0.5),
+        ])),
+        stomp: add(mix(
+            tone(Wave::Noise, 0.0, 0.0, 0.12, 0.25),
+            tone(Wave::Sine, 120.0, 45.0, 0.28, 0.9),
+        )),
         // Little bubbles, each rising.
         gurgle: add(concat(&[
             tone(Wave::Sine, 260.0, 420.0, 0.06, 0.16),
@@ -148,6 +194,12 @@ pub fn play_sounds(mut commands: Commands, mut sfx: ResMut<Sfx>, bank: Res<Sound
             Sound::Huh => &bank.huh,
             Sound::Splash => &bank.splash,
             Sound::Gurgle => &bank.gurgle,
+            Sound::Squelch => &bank.squelch,
+            Sound::Melt => &bank.melt,
+            Sound::Munch => &bank.munch,
+            Sound::Rattle => &bank.rattle,
+            Sound::Roar => &bank.roar,
+            Sound::Stomp => &bank.stomp,
         };
         commands.spawn((
             AudioPlayer(handle.clone()),

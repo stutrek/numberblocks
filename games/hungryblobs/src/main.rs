@@ -8,6 +8,7 @@
 //! little green critter, with trampolines, cracked rock and boulders on the way.
 
 mod dev;
+mod dino;
 mod fossils;
 mod game;
 mod ground;
@@ -22,6 +23,7 @@ mod scene;
 mod session;
 mod sound;
 mod water;
+mod worm;
 
 use bevy::prelude::*;
 use kit::fx::{Burst, Fx};
@@ -84,7 +86,13 @@ fn main() {
                 // First, so the rest never see another level's pictures.
                 render::show_level,
                 (
-                    (render::draw_sand, render::draw_water),
+                    (
+                        render::draw_sand,
+                        render::draw_water,
+                        render::draw_clay,
+                        render::draw_worms,
+                        render::draw_dinos,
+                    ),
                     render::draw_blob,
                     render::draw_wobbles,
                     render::draw_critters,
@@ -209,6 +217,62 @@ fn play(
                 fx.add(Burst::sparkle(p, pictures::BALLOON));
             }
             Event::Wake(_) => sfx.play(Sound::Huh),
+            Event::Squelch(p) => {
+                if now >= *next_knock {
+                    *next_knock = now + 0.35;
+                    sfx.play(Sound::Squelch);
+                    fx.add(Burst::puff(p, pictures::CLAY_LIGHT));
+                    mood.clay = 1.0;
+                }
+            }
+            Event::Melt(i) => {
+                sfx.play(Sound::Melt);
+                let (a, b, _) = game.ground.clay[i].shape;
+                for k in 0..=3 {
+                    let p = a.lerp(b, k as f32 / 3.0);
+                    fx.add(Burst::puff(p, pictures::CLAY_LIGHT));
+                }
+            }
+            Event::Wiggle(i) => {
+                sfx.play(Sound::Huh);
+                let head = game.worms[i].trip.here();
+                fx.add(Burst::sparkle(head, pictures::WORM));
+            }
+            Event::Munch(p) => {
+                sfx.play(Sound::Munch);
+                fx.add(Burst {
+                    count: 5,
+                    size: 8.0,
+                    ..Burst::puff(p, pictures::SAND)
+                });
+            }
+            Event::Rattle(i) => {
+                sfx.play(Sound::Rattle);
+                mood.rattle = Some((i, 1.0));
+            }
+            Event::Rise(i) => {
+                sfx.play(Sound::Roar);
+                let at = game.dinos[i].dino.at;
+                fx.add(Burst::firework(at, kit::theme::GOLD));
+            }
+            Event::Stomp(p, last) => {
+                sfx.play(Sound::Stomp);
+                mood.rock = if last { 1.0 } else { 0.6 };
+                for x in [-50.0, 0.0, 50.0] {
+                    fx.add(Burst::puff(p + Vec2::X * x, pictures::SAND));
+                }
+            }
+            Event::Charge(p) => {
+                sfx.play(Sound::Stomp);
+                fx.add(Burst::puff(p, pictures::SAND));
+            }
+            Event::Toss(i) => {
+                sfx.play(Sound::Boing);
+                let d = &game.dinos[i].dino;
+                let head = d.world(dino::Dino::HEAD.0);
+                fx.add(Burst::sparkle(head, Color::WHITE));
+                mood.toss = 1.0;
+            }
             Event::Splash(p) => {
                 sfx.play(Sound::Splash);
                 fx.add(Burst {

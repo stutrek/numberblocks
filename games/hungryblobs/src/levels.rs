@@ -2,10 +2,11 @@
 
 use bevy::math::vec2;
 
+use crate::dino::{Dino, Trick};
 use crate::level::Level;
 use crate::physics::Trampoline;
 
-pub static LEVELS: [Level; 67] = [
+pub static LEVELS: [Level; 84] = [
     // A gentle zigzag of critters down to the right. A rock sits on the
     // straight line between the first two, so the player learns to go around:
     // over the top, or underneath once the blob is up against it.
@@ -410,6 +411,26 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(110.0, 540.0), vec2(190.0, 490.0)),
         ..Level::EMPTY
     },
+    // The blob is down a well. Let the pool out, and the water lifts it to the
+    // critters.
+    Level {
+        name: "High Tide",
+        start: vec2(640.0, 105.0),
+        critters: &[vec2(790.0, 345.0), vec2(880.0, 330.0)],
+        rocks: &[
+            (vec2(590.0, 60.0), vec2(590.0, 330.0), 12.0),
+            (vec2(700.0, 60.0), vec2(700.0, 285.0), 12.0),
+            (vec2(700.0, 285.0), vec2(960.0, 275.0), 12.0),
+        ],
+        water: &[(vec2(0.0, 0.0), vec2(520.0, 560.0))],
+        caves: &[
+            (vec2(160.0, 470.0), vec2(400.0, 470.0), 92.0),
+            (vec2(645.0, 130.0), vec2(645.0, 400.0), 42.0),
+            (vec2(645.0, 400.0), vec2(860.0, 350.0), 50.0),
+        ],
+        hint: (vec2(430.0, 440.0), vec2(620.0, 390.0)),
+        ..Level::EMPTY
+    },
     // A slide with sand stuck in it in two places.
     Level {
         name: "Plugs",
@@ -435,6 +456,27 @@ pub static LEVELS: [Level; 67] = [
             (vec2(590.0, 370.0), vec2(670.0, 310.0), 14.0),
         ],
         hint: (vec2(250.0, 500.0), vec2(225.0, 290.0)),
+        ..Level::EMPTY
+    },
+    // The blob's shelf and the critter's pit share a pointed roof. Flood them from
+    // below, and both float up to its tip.
+    Level {
+        name: "Bubble Up",
+        start: vec2(385.0, 235.0),
+        critters: &[vec2(600.0, 165.0)],
+        rocks: &[
+            (vec2(345.0, 290.0), vec2(480.0, 420.0), 12.0),
+            (vec2(480.0, 420.0), vec2(655.0, 290.0), 12.0),
+            (vec2(655.0, 290.0), vec2(655.0, 215.0), 12.0),
+        ],
+        caves: &[
+            (vec2(385.0, 250.0), vec2(480.0, 360.0), 42.0),
+            (vec2(480.0, 360.0), vec2(600.0, 250.0), 42.0),
+            (vec2(600.0, 250.0), vec2(600.0, 170.0), 42.0),
+            (vec2(570.0, 500.0), vec2(880.0, 500.0), 78.0),
+        ],
+        water: &[(vec2(480.0, 400.0), vec2(960.0, 572.0))],
+        hint: (vec2(880.0, 460.0), vec2(880.0, 200.0)),
         ..Level::EMPTY
     },
     // A face: two eyes, and a smile that catches everything.
@@ -466,6 +508,24 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(130.0, 545.0), vec2(215.0, 380.0)),
         ..Level::EMPTY
     },
+    // Fingers can't dig clay, but water can.
+    Level {
+        name: "Mud Pie",
+        start: vec2(508.0, 352.0),
+        critters: &[vec2(710.0, 240.0), vec2(860.0, 130.0)],
+        rocks: &[
+            (vec2(0.0, 395.0), vec2(540.0, 300.0), 14.0),
+            (vec2(0.0, 520.0), vec2(560.0, 420.0), 14.0),
+        ],
+        clay: &[(vec2(570.0, 340.0), vec2(570.0, 408.0), 24.0)],
+        caves: &[
+            (vec2(110.0, 435.0), vec2(575.0, 353.0), 40.0),
+            (vec2(700.0, 500.0), vec2(790.0, 500.0), 52.0),
+        ],
+        water: &[(vec2(650.0, 0.0), vec2(960.0, 535.0))],
+        hint: (vec2(700.0, 490.0), vec2(620.0, 380.0)),
+        ..Level::EMPTY
+    },
     // Rock fences stand in a row, each lower than the last. Go over them.
     Level {
         name: "Fences",
@@ -495,6 +555,30 @@ pub static LEVELS: [Level; 67] = [
             (vec2(740.0, 125.0), vec2(740.0, 60.0), 14.0),
         ],
         hint: (vec2(110.0, 545.0), vec2(330.0, 430.0)),
+        ..Level::EMPTY
+    },
+    // Everything floats but the stone. It sinks, breaks the plug, and the blob goes
+    // down the drain.
+    Level {
+        name: "Plop",
+        start: vec2(380.0, 330.0),
+        critters: &[vec2(640.0, 160.0), vec2(845.0, 142.0)],
+        rocks: &[
+            (vec2(290.0, 430.0), vec2(290.0, 280.0), 14.0),
+            (vec2(290.0, 280.0), vec2(430.0, 250.0), 14.0),
+            (vec2(530.0, 250.0), vec2(670.0, 280.0), 14.0),
+            (vec2(670.0, 280.0), vec2(670.0, 430.0), 14.0),
+        ],
+        cracked: &[(vec2(436.0, 250.0), vec2(524.0, 250.0), 14.0)],
+        boulders: &[vec2(480.0, 505.0)],
+        caves: &[
+            (vec2(355.0, 350.0), vec2(480.0, 325.0), 52.0),
+            (vec2(480.0, 325.0), vec2(605.0, 350.0), 52.0),
+            (vec2(480.0, 200.0), vec2(480.0, 92.0), 48.0),
+            (vec2(480.0, 205.0), vec2(860.0, 172.0), 60.0),
+        ],
+        water: &[(vec2(300.0, 0.0), vec2(660.0, 335.0))],
+        hint: (vec2(480.0, 500.0), vec2(480.0, 400.0)),
         ..Level::EMPTY
     },
     // One rub, and the blob bounces down between the pins.
@@ -533,6 +617,25 @@ pub static LEVELS: [Level; 67] = [
             (vec2(535.0, 300.0), vec2(710.0, 120.0), 14.0),
         ],
         hint: (vec2(480.0, 540.0), vec2(480.0, 110.0)),
+        ..Level::EMPTY
+    },
+    // The blob sits on a plug of clay. Wash it away.
+    Level {
+        name: "Mud Bath",
+        start: vec2(480.0, 380.0),
+        critters: &[vec2(480.0, 200.0), vec2(760.0, 95.0)],
+        rocks: &[
+            (vec2(230.0, 470.0), vec2(405.0, 335.0), 14.0),
+            (vec2(730.0, 470.0), vec2(555.0, 335.0), 14.0),
+        ],
+        clay: &[(vec2(425.0, 332.0), vec2(535.0, 332.0), 22.0)],
+        caves: &[
+            (vec2(480.0, 275.0), vec2(480.0, 200.0), 46.0),
+            (vec2(480.0, 200.0), vec2(770.0, 90.0), 46.0),
+            (vec2(190.0, 535.0), vec2(300.0, 535.0), 44.0),
+        ],
+        water: &[(vec2(100.0, 400.0), vec2(400.0, 560.0))],
+        hint: (vec2(310.0, 520.0), vec2(440.0, 400.0)),
         ..Level::EMPTY
     },
     // The blob sits in a boat. The last critter has to come over the mast.
@@ -579,6 +682,30 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(480.0, 550.0), vec2(250.0, 470.0)),
         ..Level::EMPTY
     },
+    // Tap the worm, and it digs through the clay to the blob.
+    Level {
+        name: "Wake Up",
+        start: vec2(240.0, 392.0),
+        critters: &[vec2(600.0, 235.0), vec2(870.0, 95.0)],
+        rocks: &[
+            (vec2(0.0, 385.0), vec2(285.0, 340.0), 12.0),
+            (vec2(0.0, 500.0), vec2(320.0, 470.0), 12.0),
+        ],
+        clay: &[(vec2(325.0, 350.0), vec2(325.0, 455.0), 24.0)],
+        caves: &[
+            (vec2(110.0, 425.0), vec2(250.0, 408.0), 36.0),
+            (vec2(820.0, 105.0), vec2(880.0, 92.0), 42.0),
+        ],
+        worms: &[&[
+            vec2(860.0, 95.0),
+            vec2(790.0, 125.0),
+            vec2(600.0, 245.0),
+            vec2(400.0, 345.0),
+            vec2(250.0, 400.0),
+        ]],
+        hint: (vec2(800.0, 122.0), vec2(800.0, 122.0)),
+        ..Level::EMPTY
+    },
     // Out of bed, down the stairs and through the door.
     Level {
         name: "House",
@@ -617,6 +744,28 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(110.0, 545.0), vec2(250.0, 480.0)),
         ..Level::EMPTY
     },
+    // Dig out the dinosaur. Three stomps, and the floor is gone.
+    Level {
+        name: "Big Foot",
+        start: vec2(200.0, 372.0),
+        critters: &[vec2(200.0, 215.0), vec2(560.0, 95.0)],
+        rocks: &[
+            (vec2(0.0, 325.0), vec2(125.0, 325.0), 14.0),
+            (vec2(275.0, 325.0), vec2(960.0, 325.0), 14.0),
+        ],
+        cracked: &[(vec2(140.0, 325.0), vec2(260.0, 325.0), 14.0)],
+        caves: &[
+            (vec2(200.0, 270.0), vec2(200.0, 215.0), 46.0),
+            (vec2(200.0, 215.0), vec2(570.0, 90.0), 46.0),
+        ],
+        dinos: &[Dino {
+            at: vec2(620.0, 408.0),
+            right: false,
+            trick: Trick::Stomp,
+        }],
+        hint: (vec2(520.0, 380.0), vec2(720.0, 380.0)),
+        ..Level::EMPTY
+    },
     // Balloons go up: dig above one and it comes to the blob.
     Level {
         name: "Up Up",
@@ -633,6 +782,26 @@ pub static LEVELS: [Level; 67] = [
         critters: &[vec2(480.0, 520.0), vec2(480.0, 150.0)],
         balloons: &[1],
         hint: (vec2(480.0, 520.0), vec2(480.0, 340.0)),
+        ..Level::EMPTY
+    },
+    // The pool is on the far side: bring the water along the top and down.
+    Level {
+        name: "Long Way Round",
+        start: vec2(222.0, 232.0),
+        critters: &[vec2(620.0, 175.0), vec2(850.0, 110.0)],
+        rocks: &[
+            (vec2(330.0, 400.0), vec2(960.0, 330.0), 14.0),
+            (vec2(0.0, 340.0), vec2(255.0, 330.0), 12.0),
+            (vec2(0.0, 205.0), vec2(420.0, 165.0), 12.0),
+        ],
+        clay: &[(vec2(265.0, 224.0), vec2(265.0, 312.0), 22.0)],
+        caves: &[
+            (vec2(95.0, 262.0), vec2(300.0, 226.0), 32.0),
+            (vec2(300.0, 232.0), vec2(860.0, 110.0), 44.0),
+            (vec2(760.0, 500.0), vec2(860.0, 500.0), 52.0),
+        ],
+        water: &[(vec2(600.0, 400.0), vec2(960.0, 535.0))],
+        hint: (vec2(760.0, 480.0), vec2(560.0, 450.0)),
         ..Level::EMPTY
     },
     // No digging: tap the balloon, and down comes the critter.
@@ -666,6 +835,34 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(200.0, 452.0), vec2(200.0, 452.0)),
         ..Level::EMPTY
     },
+    // The worm knows the way down, through every door.
+    Level {
+        name: "Spaghetti",
+        start: vec2(106.0, 545.0),
+        critters: &[vec2(815.0, 340.0), vec2(190.0, 205.0), vec2(860.0, 85.0)],
+        rocks: &[
+            (vec2(0.0, 450.0), vec2(680.0, 350.0), 14.0),
+            (vec2(960.0, 280.0), vec2(300.0, 185.0), 14.0),
+        ],
+        clay: &[
+            (vec2(430.0, 466.0), vec2(430.0, 570.0), 24.0),
+            (vec2(560.0, 266.0), vec2(560.0, 330.0), 24.0),
+            (vec2(430.0, 113.0), vec2(430.0, 165.0), 24.0),
+        ],
+        worms: &[&[
+            vec2(140.0, 533.0),
+            vec2(300.0, 500.0),
+            vec2(730.0, 420.0),
+            vec2(815.0, 335.0),
+            vec2(730.0, 300.0),
+            vec2(240.0, 232.0),
+            vec2(185.0, 175.0),
+            vec2(250.0, 142.0),
+            vec2(860.0, 78.0),
+        ]],
+        hint: (vec2(200.0, 520.0), vec2(200.0, 520.0)),
+        ..Level::EMPTY
+    },
     // Three balloons follow the same slope up, one behind the other.
     Level {
         name: "Escalator",
@@ -697,6 +894,31 @@ pub static LEVELS: [Level; 67] = [
             (vec2(540.0, 330.0), vec2(570.0, 345.0), 12.0),
         ],
         hint: (vec2(280.0, 160.0), vec2(290.0, 350.0)),
+        ..Level::EMPTY
+    },
+    // The long-neck tosses whatever comes to its head.
+    Level {
+        name: "Heads Up",
+        start: vec2(130.0, 410.0),
+        critters: &[vec2(320.0, 280.0), vec2(870.0, 400.0)],
+        rocks: &[
+            (vec2(330.0, 150.0), vec2(520.0, 112.0), 14.0),
+            (vec2(520.0, 112.0), vec2(800.0, 112.0), 14.0),
+        ],
+        caves: &[
+            (vec2(530.0, 230.0), vec2(571.0, 302.0), 50.0),
+            (vec2(571.0, 302.0), vec2(626.0, 397.0), 50.0),
+            (vec2(626.0, 397.0), vec2(681.0, 457.0), 50.0),
+            (vec2(681.0, 457.0), vec2(744.0, 481.0), 50.0),
+            (vec2(744.0, 481.0), vec2(791.0, 468.0), 50.0),
+            (vec2(791.0, 468.0), vec2(880.0, 410.0), 50.0),
+        ],
+        dinos: &[Dino {
+            at: vec2(625.0, 190.0),
+            right: false,
+            trick: Trick::Toss(vec2(275.0, 748.0)),
+        }],
+        hint: (vec2(510.0, 165.0), vec2(740.0, 165.0)),
         ..Level::EMPTY
     },
     // Two fall, and two float.
@@ -739,6 +961,31 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(150.0, 500.0), vec2(240.0, 350.0)),
         ..Level::EMPTY
     },
+    // Off the trampoline and into the pool. Then pull the plug.
+    Level {
+        name: "High Dive",
+        start: vec2(140.0, 480.0),
+        critters: &[vec2(670.0, 285.0), vec2(860.0, 90.0)],
+        trampolines: &[Trampoline {
+            at: vec2(150.0, 250.0),
+            launch: vec2(315.0, 600.0),
+        }],
+        rocks: &[(vec2(470.0, 330.0), vec2(480.0, 110.0), 12.0)],
+        caves: &[
+            (vec2(150.0, 290.0), vec2(213.0, 387.0), 54.0),
+            (vec2(213.0, 387.0), vec2(276.0, 453.0), 54.0),
+            (vec2(276.0, 453.0), vec2(361.0, 485.0), 54.0),
+            (vec2(361.0, 485.0), vec2(449.0, 449.0), 54.0),
+            (vec2(449.0, 449.0), vec2(530.0, 350.0), 54.0),
+            (vec2(545.0, 250.0), vec2(545.0, 170.0), 50.0),
+            (vec2(545.0, 278.0), vec2(670.0, 250.0), 40.0),
+            (vec2(670.0, 250.0), vec2(670.0, 170.0), 50.0),
+            (vec2(760.0, 100.0), vec2(870.0, 90.0), 46.0),
+        ],
+        water: &[(vec2(480.0, 0.0), vec2(740.0, 285.0))],
+        hint: (vec2(140.0, 470.0), vec2(145.0, 330.0)),
+        ..Level::EMPTY
+    },
     // The balloon carries the blob up over the edge of the bowl.
     Level {
         name: "Lift",
@@ -775,7 +1022,7 @@ pub static LEVELS: [Level; 67] = [
     // A long ride up, from balloon to balloon.
     Level {
         name: "Snake",
-        start: vec2(130.0, 120.0),
+        start: vec2(130.0, 140.0),
         critters: &[
             vec2(250.0, 90.0),
             vec2(420.0, 230.0),
@@ -783,7 +1030,41 @@ pub static LEVELS: [Level; 67] = [
             vec2(790.0, 520.0),
         ],
         balloons: &[0, 1, 2],
-        hint: (vec2(130.0, 120.0), vec2(250.0, 95.0)),
+        hint: (vec2(130.0, 140.0), vec2(250.0, 95.0)),
+        ..Level::EMPTY
+    },
+    // One worm for each side.
+    Level {
+        name: "Worm Races",
+        start: vec2(480.0, 110.0),
+        critters: &[vec2(220.0, 420.0), vec2(740.0, 420.0), vec2(480.0, 540.0)],
+        rocks: &[
+            (vec2(250.0, 270.0), vec2(420.0, 90.0), 12.0),
+            (vec2(710.0, 270.0), vec2(540.0, 90.0), 12.0),
+            (vec2(260.0, 470.0), vec2(420.0, 330.0), 12.0),
+            (vec2(700.0, 470.0), vec2(540.0, 330.0), 12.0),
+        ],
+        clay: &[
+            (vec2(330.0, 300.0), vec2(330.0, 380.0), 24.0),
+            (vec2(630.0, 300.0), vec2(630.0, 380.0), 24.0),
+        ],
+        worms: &[
+            &[
+                vec2(90.0, 470.0),
+                vec2(190.0, 410.0),
+                vec2(330.0, 310.0),
+                vec2(420.0, 200.0),
+                vec2(480.0, 135.0),
+            ],
+            &[
+                vec2(870.0, 470.0),
+                vec2(770.0, 410.0),
+                vec2(630.0, 310.0),
+                vec2(540.0, 200.0),
+                vec2(480.0, 135.0),
+            ],
+        ],
+        hint: (vec2(130.0, 446.0), vec2(130.0, 446.0)),
         ..Level::EMPTY
     },
     // The wall reaches the ground, so go up and over it.
@@ -804,6 +1085,27 @@ pub static LEVELS: [Level; 67] = [
         balloons: &[0],
         rocks: &[(vec2(430.0, 315.0), vec2(680.0, 245.0), 14.0)],
         hint: (vec2(150.0, 150.0), vec2(280.0, 95.0)),
+        ..Level::EMPTY
+    },
+    // Dig out the three-horns and stand back.
+    Level {
+        name: "Charge",
+        start: vec2(80.0, 455.0),
+        critters: &[vec2(520.0, 255.0), vec2(880.0, 130.0)],
+        rocks: &[
+            (vec2(0.0, 262.0), vec2(200.0, 228.0), 12.0),
+            (vec2(200.0, 228.0), vec2(800.0, 125.0), 12.0),
+            (vec2(330.0, 385.0), vec2(800.0, 310.0), 14.0),
+        ],
+        clay: &[(vec2(400.0, 246.0), vec2(400.0, 350.0), 26.0)],
+        cracked: &[(vec2(620.0, 196.0), vec2(620.0, 312.0), 12.0)],
+        dinos: &[Dino {
+            at: vec2(200.0, 290.0),
+            right: true,
+            trick: Trick::Charge(&[vec2(200.0, 290.0), vec2(780.0, 190.0)]),
+        }],
+        caves: &[(vec2(830.0, 150.0), vec2(890.0, 125.0), 44.0)],
+        hint: (vec2(110.0, 275.0), vec2(290.0, 275.0)),
         ..Level::EMPTY
     },
     // Ride up to the critter at the top, then roll down to the last.
@@ -828,6 +1130,32 @@ pub static LEVELS: [Level; 67] = [
             (vec2(675.0, 230.0), vec2(690.0, 290.0), 12.0),
         ],
         hint: (vec2(200.0, 165.0), vec2(330.0, 115.0)),
+        ..Level::EMPTY
+    },
+    // The stone is stuck on a lump of clay, over a floor only it can break.
+    Level {
+        name: "Stone Soup",
+        start: vec2(680.0, 440.0),
+        critters: &[vec2(725.0, 135.0), vec2(865.0, 85.0)],
+        rocks: &[
+            (vec2(0.0, 250.0), vec2(420.0, 230.0), 14.0),
+            (vec2(720.0, 230.0), vec2(960.0, 250.0), 14.0),
+            (vec2(400.0, 520.0), vec2(400.0, 400.0), 12.0),
+            (vec2(560.0, 520.0), vec2(560.0, 400.0), 12.0),
+            (vec2(606.0, 130.0), vec2(606.0, 290.0), 12.0),
+        ],
+        cracked: &[(vec2(434.0, 230.0), vec2(706.0, 230.0), 14.0)],
+        clay: &[(vec2(436.0, 392.0), vec2(524.0, 392.0), 22.0)],
+        boulders: &[vec2(480.0, 450.0)],
+        caves: &[
+            (vec2(200.0, 530.0), vec2(290.0, 530.0), 46.0),
+            (vec2(480.0, 380.0), vec2(480.0, 290.0), 40.0),
+            (vec2(480.0, 170.0), vec2(480.0, 92.0), 46.0),
+            (vec2(690.0, 170.0), vec2(690.0, 150.0), 44.0),
+            (vec2(690.0, 150.0), vec2(865.0, 86.0), 44.0),
+        ],
+        water: &[(vec2(100.0, 400.0), vec2(380.0, 555.0))],
+        hint: (vec2(290.0, 500.0), vec2(440.0, 340.0)),
         ..Level::EMPTY
     },
     // Snacks pop off the trampoline like popcorn, right into the blob's mouth.
@@ -930,6 +1258,43 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(200.0, 360.0), vec2(200.0, 150.0)),
         ..Level::EMPTY
     },
+    // The critters are on shelves, and the dinosaur can shake them down.
+    Level {
+        name: "Shake It",
+        start: vec2(480.0, 115.0),
+        critters: &[
+            vec2(150.0, 440.0),
+            vec2(290.0, 440.0),
+            vec2(670.0, 440.0),
+            vec2(810.0, 440.0),
+        ],
+        rocks: &[
+            (vec2(390.0, 395.0), vec2(570.0, 395.0), 14.0),
+            (vec2(0.0, 400.0), vec2(90.0, 400.0), 14.0),
+            (vec2(870.0, 400.0), vec2(960.0, 400.0), 14.0),
+        ],
+        cracked: &[
+            (vec2(110.0, 400.0), vec2(350.0, 400.0), 14.0),
+            (vec2(610.0, 400.0), vec2(850.0, 400.0), 14.0),
+        ],
+        caves: &[
+            (vec2(130.0, 285.0), vec2(130.0, 350.0), 46.0),
+            (vec2(830.0, 285.0), vec2(830.0, 350.0), 46.0),
+            (vec2(130.0, 285.0), vec2(300.0, 335.0), 46.0),
+            (vec2(830.0, 285.0), vec2(660.0, 335.0), 46.0),
+            (vec2(130.0, 285.0), vec2(210.0, 230.0), 46.0),
+            (vec2(210.0, 230.0), vec2(480.0, 120.0), 50.0),
+            (vec2(830.0, 285.0), vec2(750.0, 230.0), 46.0),
+            (vec2(750.0, 230.0), vec2(480.0, 120.0), 50.0),
+        ],
+        dinos: &[Dino {
+            at: vec2(480.0, 478.0),
+            right: false,
+            trick: Trick::Stomp,
+        }],
+        hint: (vec2(390.0, 445.0), vec2(570.0, 445.0)),
+        ..Level::EMPTY
+    },
     // One stone falls through three floors. Follow it down.
     Level {
         name: "Domino",
@@ -1001,6 +1366,35 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(480.0, 520.0), vec2(480.0, 345.0)),
         ..Level::EMPTY
     },
+    // The worm pulls the plug, and the water lifts the blob.
+    Level {
+        name: "Plumber",
+        start: vec2(400.0, 90.0),
+        critters: &[vec2(235.0, 249.0), vec2(120.0, 234.0)],
+        rocks: &[
+            (vec2(345.0, 40.0), vec2(345.0, 197.0), 12.0),
+            (vec2(345.0, 197.0), vec2(0.0, 170.0), 12.0),
+            (vec2(455.0, 200.0), vec2(455.0, 420.0), 12.0),
+            (vec2(560.0, 420.0), vec2(580.0, 410.0), 14.0),
+            (vec2(700.0, 410.0), vec2(960.0, 410.0), 14.0),
+            (vec2(560.0, 420.0), vec2(560.0, 600.0), 14.0),
+        ],
+        clay: &[(vec2(610.0, 405.0), vec2(670.0, 405.0), 22.0)],
+        caves: &[
+            (vec2(400.0, 100.0), vec2(400.0, 276.0), 40.0),
+            (vec2(400.0, 276.0), vec2(120.0, 244.0), 44.0),
+            (vec2(660.0, 510.0), vec2(870.0, 510.0), 72.0),
+        ],
+        water: &[(vec2(570.0, 380.0), vec2(960.0, 580.0))],
+        worms: &[&[
+            vec2(415.0, 110.0),
+            vec2(530.0, 120.0),
+            vec2(640.0, 230.0),
+            vec2(640.0, 460.0),
+        ]],
+        hint: (vec2(450.0, 113.0), vec2(450.0, 113.0)),
+        ..Level::EMPTY
+    },
     // Eat up, and a balloon lifts a blob big enough to break the ceiling.
     Level {
         name: "Skylight",
@@ -1018,7 +1412,7 @@ pub static LEVELS: [Level; 67] = [
         ],
         cracked: &[(vec2(405.0, 330.0), vec2(555.0, 330.0), 14.0)],
         caves: &[
-            (vec2(480.0, 225.0), vec2(480.0, 275.0), 50.0),
+            (vec2(480.0, 238.0), vec2(480.0, 275.0), 50.0),
             (vec2(480.0, 385.0), vec2(480.0, 440.0), 40.0),
         ],
         hint: (vec2(150.0, 265.0), vec2(260.0, 205.0)),
@@ -1055,6 +1449,44 @@ pub static LEVELS: [Level; 67] = [
         boulders: &[vec2(715.0, 320.0)],
         caves: &[(vec2(480.0, 130.0), vec2(480.0, 310.0), 66.0)],
         hint: (vec2(700.0, 310.0), vec2(500.0, 200.0)),
+        ..Level::EMPTY
+    },
+    // The three-horns lets the pool out, the water lifts the blob, and the
+    // long-neck does the rest.
+    Level {
+        name: "Dino Express",
+        start: vec2(560.0, 190.0),
+        critters: &[vec2(480.0, 535.0), vec2(415.0, 505.0)],
+        rocks: &[
+            (vec2(0.0, 241.0), vec2(300.0, 241.0), 14.0),
+            (vec2(300.0, 241.0), vec2(490.0, 218.0), 14.0),
+            (vec2(505.0, 215.0), vec2(505.0, 140.0), 12.0),
+            (vec2(615.0, 140.0), vec2(615.0, 225.0), 12.0),
+            (vec2(615.0, 225.0), vec2(960.0, 215.0), 14.0),
+        ],
+        caves: &[
+            (vec2(345.0, 335.0), vec2(410.0, 325.0), 76.0),
+            (vec2(560.0, 200.0), vec2(560.0, 330.0), 42.0),
+            (vec2(600.0, 290.0), vec2(690.0, 280.0), 46.0),
+            (vec2(690.0, 300.0), vec2(650.0, 420.0), 50.0),
+            (vec2(650.0, 420.0), vec2(590.0, 500.0), 50.0),
+            (vec2(590.0, 500.0), vec2(540.0, 535.0), 46.0),
+            (vec2(540.0, 535.0), vec2(420.0, 505.0), 46.0),
+        ],
+        water: &[(vec2(200.0, 0.0), vec2(500.0, 395.0))],
+        dinos: &[
+            Dino {
+                at: vec2(150.0, 305.0),
+                right: true,
+                trick: Trick::Charge(&[vec2(150.0, 305.0), vec2(440.0, 290.0), vec2(530.0, 290.0)]),
+            },
+            Dino {
+                at: vec2(800.0, 290.0),
+                right: false,
+                trick: Trick::Toss(vec2(-230.0, 720.0)),
+            },
+        ],
+        hint: (vec2(60.0, 285.0), vec2(240.0, 285.0)),
         ..Level::EMPTY
     },
     // Thrown to the balloon, and the balloon does the rest.
@@ -1277,24 +1709,52 @@ pub static LEVELS: [Level; 67] = [
         hint: (vec2(110.0, 565.0), vec2(230.0, 510.0)),
         ..Level::EMPTY
     },
-    // The blob is down a well. Let the pool out, and the water lifts it to the
-    // critters.
+    // Stomp, munch and toss.
     Level {
-        name: "High Tide",
-        start: vec2(640.0, 105.0),
-        critters: &[vec2(790.0, 345.0), vec2(880.0, 330.0)],
+        name: "Dino Park",
+        start: vec2(110.0, 407.0),
+        critters: &[vec2(110.0, 250.0), vec2(430.0, 160.0), vec2(870.0, 420.0)],
         rocks: &[
-            (vec2(590.0, 60.0), vec2(590.0, 330.0), 12.0),
-            (vec2(700.0, 60.0), vec2(700.0, 285.0), 12.0),
-            (vec2(700.0, 285.0), vec2(960.0, 275.0), 12.0),
+            (vec2(0.0, 360.0), vec2(50.0, 360.0), 14.0),
+            (vec2(175.0, 360.0), vec2(560.0, 360.0), 14.0),
+            (vec2(0.0, 170.0), vec2(380.0, 106.0), 12.0),
+            (vec2(380.0, 106.0), vec2(800.0, 165.0), 14.0),
+            (vec2(230.0, 290.0), vec2(560.0, 260.0), 12.0),
         ],
-        water: &[(vec2(0.0, 0.0), vec2(520.0, 560.0))],
+        cracked: &[(vec2(62.0, 360.0), vec2(163.0, 360.0), 14.0)],
+        clay: &[(vec2(330.0, 180.0), vec2(330.0, 255.0), 24.0)],
+        worms: &[&[
+            vec2(520.0, 173.0),
+            vec2(430.0, 163.0),
+            vec2(330.0, 190.0),
+            vec2(210.0, 215.0),
+        ]],
         caves: &[
-            (vec2(160.0, 470.0), vec2(400.0, 470.0), 92.0),
-            (vec2(645.0, 130.0), vec2(645.0, 400.0), 42.0),
-            (vec2(645.0, 400.0), vec2(860.0, 350.0), 50.0),
+            (vec2(110.0, 300.0), vec2(110.0, 250.0), 46.0),
+            (vec2(110.0, 250.0), vec2(190.0, 215.0), 46.0),
+            (vec2(560.0, 210.0), vec2(590.0, 290.0), 50.0),
+            (vec2(590.0, 290.0), vec2(640.0, 390.0), 50.0),
+            (vec2(640.0, 390.0), vec2(690.0, 450.0), 50.0),
+            (vec2(690.0, 450.0), vec2(750.0, 475.0), 50.0),
+            (vec2(750.0, 475.0), vec2(800.0, 460.0), 50.0),
+            (vec2(800.0, 460.0), vec2(880.0, 420.0), 50.0),
+            (vec2(585.0, 235.0), vec2(630.0, 310.0), 46.0),
+            (vec2(630.0, 310.0), vec2(690.0, 400.0), 46.0),
+            (vec2(690.0, 400.0), vec2(750.0, 460.0), 46.0),
         ],
-        hint: (vec2(430.0, 440.0), vec2(620.0, 390.0)),
+        dinos: &[
+            Dino {
+                at: vec2(330.0, 442.0),
+                right: true,
+                trick: Trick::Stomp,
+            },
+            Dino {
+                at: vec2(640.0, 218.0),
+                right: false,
+                trick: Trick::Toss(vec2(275.0, 748.0)),
+            },
+        ],
+        hint: (vec2(230.0, 410.0), vec2(430.0, 410.0)),
         ..Level::EMPTY
     },
 ];

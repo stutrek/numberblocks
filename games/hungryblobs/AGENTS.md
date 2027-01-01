@@ -2,7 +2,7 @@
 
 Read [the guide for the whole repo](../../AGENTS.md) first: stack, commands, the sandbox and commit rules. Paths here are relative to this folder, and commands run from it.
 
-The player rubs away sand with a finger, and a blob rolls down the tunnels and eats critters. Trampolines, cracked rock and sleepy boulders make the puzzles. [README.md](README.md) covers the controls and has a code map.
+The player rubs away sand with a finger, and a blob rolls down the tunnels and eats critters. Trampolines, cracked rock, sleepy boulders, water, clay, worms and dinosaurs make the puzzles. [README.md](README.md) covers the controls and has a code map.
 
 ## Rules of the game (keep these true)
 
@@ -19,6 +19,11 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **A trampoline throws everything the same way** (`Trampoline::launch`), however it was hit, so a level can count on where the blob goes.
 - **Cracked rock** breaks for a blob that has grown past `STRONG_R`, or for any boulder that touches it. Otherwise it says no, like rock. When the blob is big enough, it grins and the rock shivers. Whatever breaks it also clears the sand just around the hole (`ROOM`), or the round end of its tunnel would pinch it there.
 - **Boulders** can't be rubbed away. They sleep until dug out, push the blob about, and never eat.
+- **Water never appears or disappears,** and always settles. The blob and critters float, boulders sink, and balloons ignore it. A floating blob paddles slowly along the surface to the nearest critter, or to the head of a long-neck that's awake, or the two would bob side by side for ever.
+- **Clay** squelches at a finger. Water, a worm or a charging triceratops melts a whole lump at once: worn away bit by bit, it left lips that trapped the blob. The blob and boulders don't affect it.
+- **A worm** wakes at a touch and digs its path once, the same way every time, through sand and clay. The blob always fits its tunnel.
+- **A placed dinosaur** (`Level::dinos`) wakes once `CLEAR` of its bones have no sand on them, and stays awake. A T. rex stomps three times, and the last breaks all the cracked rock and wakes every boulder. A long-neck tosses whatever touches its head, always the same way, as often as you like. A triceratops charges along its path once.
+- **Anything that opens a hole clears the sand just around it** (`Game::clear_way`), or a ring of it pinches whatever falls through.
 - **No fail screen.** When the blob can't go on (`Game::stuck`: nothing has happened for 8 seconds), the start-again button beats. It always works, at once.
 - **No words or numbers** on screen. The hint is a hand showing the first rub, until the player rubs some sand.
 - **Every level is open** from the start. The menu has pages of sixteen, and opens on the one with the next level. It ticks the finished ones and beats the next, or the arrow towards it.
@@ -33,7 +38,9 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The menu's column on the left is for `LEAVE`, the button to the site's front page (`kit::site`), which only shows on the site or with `NB_SITE=1`. The game waits while the menu is open. A page's pictures are painted when it's first opened, one a frame, so the game starts quickly.
 - **Drawing:** [src/render.rs](src/render.rs) reads `Game` and moves the pictures to match; [src/pictures.rs](src/pictures.rs) paints them. `show_level` swaps one level's pictures for the next's; starting a level again spawns nothing. Pupils are apart from the faces, to look about (`draw_pupils`).
 - **The ground is drawn by a shader.** Each grid goes to the graphics card as a small picture, a byte to a cell, slightly blurred so gentle slopes don't ripple (`Grid::write`). [src/ground.wesl](src/ground.wesl) finds where it crosses 0.5 at every screen pixel, and adds the soil's layers, stones, light and shadows. Only what was dug is rewritten (`Ground::take_dirty`). It must work in WebGL2.
-- **Fossils** ([src/fossils.rs](src/fossils.rs)) are only for show. Each level's are placed by its number, in sand that starts out whole, and painted as distances for the same shader. They show in the back of a tunnel too. Keep them pale, so they don't look like rock or critters.
+- **Water** ([src/water.rs](src/water.rs)) is an amount in each cell of the same grid as the sand. It falls, spreads and evens out a few times a tick, only in levels that have some. It's drawn with the ground's shader, as a plain material.
+- **Worms and charges** share `Trip` ([src/worm.rs](src/worm.rs)), which follows a path.
+- **Fossils** ([src/fossils.rs](src/fossils.rs)) are only for show, except the dinosaurs a level places ([src/dino.rs](src/dino.rs)), which are golden so they stand out. They share their shapes. Each level's are placed by its number, in sand that starts out whole, and painted as distances for the same shader. They show in the back of a tunnel too. Keep them pale, so they don't look like rock or critters.
 - **The sky and plants** ([src/scene.rs](src/scene.rs)) are only for show too. A plant goes when the sand under it does.
 - **Wobble:** the blob and the bubbles flip through 32 pictures of an uneven outline (`Wobble`, `soft_circle`). It's only for show; physics uses a true circle.
 - **Input:** mouse, touches and scripts all go through `Input::press` and `lift`. A press that starts on a button never rubs.
@@ -54,11 +61,17 @@ NB_SCRIPT="30*,30*@170:520>350:420,60*" NB_SHOTS=100 NB_SHOT_DIR=$TMPDIR NB_EXIT
 
 Before you commit, `tools/playtest.sh` must pass if you touched anything but the docs. 
 
+To see how a solution goes without a window, run `trace`. It prints what happens, and `NB_MAP` saves a map with the blob's route (`NB_MAP_AT` picks the tick, `NB_TICKS` how long to play):
+
+```sh
+NB_LEVEL="Mud Pie" NB_TICKS=600 NB_MAP=$TMPDIR/map.ppm cargo test -p hungryblobs trace -- --ignored --nocapture
+```
+
 ## Adding or changing a level
 
 1. Edit `LEVELS` in [src/levels.rs](src/levels.rs); [src/level.rs](src/level.rs) says what each part is. Leave out what a level hasn't got with `..Level::EMPTY`. The menu makes its own pages. Its order is the order in the file.
 2. Add its line to `SOLUTIONS` in [tools/playtest.sh](tools/playtest.sh). Unit tests play the same lines, and check they still work when each rub is a bit off (`solutions_forgive_wobbly_rubs`). If that one fails, change the level, not the test.
-3. `every_gimmick_is_needed` checks the same rubs don't win without the trampolines, or without the boulders. It doesn't check balloons. Check by hand that another route doesn't skip them.
+3. `every_gimmick_is_needed` checks the same rubs don't win without the trampolines, boulders, water, worms or dinosaurs. It doesn't check balloons. Check by hand that another route doesn't skip them.
 
 Hard-won advice:
 
@@ -74,6 +87,14 @@ Hard-won advice:
 - **Give a boulder somewhere steep to end up,** or it bounces back and blocks the way.
 - **Slope shelves by 1 in 9 or more,** or friction holds the blob.
 - **Don't rely on a gap catching the blob:** at speed it flies over, and a boulder filling the gap leaves crevices to stick in. A floor to break is dependable.
+
+- **Put a new element's first level before any that mixes it** with others. `LEVELS` can be reordered freely, as progress is saved by name, but the README's list must match.
+- **End clay and cracked rock at the tunnel's floor,** or stand them on rock. Lower, they leave a pit when they go.
+- **Run a cave right through clay,** or a lip of sand is left where it was.
+- **Put rock under a dinosaur,** so digging it out doesn't dig the floor away. A charge's floor is its path less `Dino::feet`.
+- **Keep worm and charge paths `FULL_R` or more from rock** (`worms_and_charges_keep_clear_of_rock`).
+- **Critters in a pool float to the top,** so don't count on finding one at the bottom.
+- **Put rock between a pool and a falling blob** that mustn't land in it. It skims across a sand ledge.
 
 ## Gotchas
 

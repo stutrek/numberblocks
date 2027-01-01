@@ -2,9 +2,11 @@
 
 use bevy::math::{Vec2, vec2};
 
+use crate::dino::Dino;
 pub use crate::levels::LEVELS;
 use crate::physics::{HUNGRY_R, Trampoline};
 use crate::sand::{Area, Capsule, Grid, Ground, WORLD, capsule};
+use crate::worm::{Trip, Worm};
 
 #[derive(Clone, Copy)]
 pub struct Level {
@@ -21,6 +23,13 @@ pub struct Level {
     pub trampolines: &'static [Trampoline],
     /// Where sleepy boulders start.
     pub boulders: &'static [Vec2],
+    /// Lumps of clay, which fingers can't dig but water melts.
+    pub clay: &'static [Capsule],
+    /// The paths of sleepy worms. Each lies along the first `Worm::LONG` units
+    /// of its path.
+    pub worms: &'static [&'static [Vec2]],
+    /// Skeletons that wake up when the sand over them is gone.
+    pub dinos: &'static [Dino],
     /// Water, filling whatever is open in these areas.
     pub water: &'static [Area],
     /// Caves that are there from the start.
@@ -40,6 +49,9 @@ impl Level {
         cracked: &[],
         trampolines: &[],
         boulders: &[],
+        clay: &[],
+        worms: &[],
+        dinos: &[],
         water: &[],
         caves: &[],
         hint: (Vec2::ZERO, Vec2::ZERO),
@@ -78,6 +90,12 @@ impl Level {
             // A snug fit, so a boulder stays asleep until it's dug out.
             .chain(self.boulders.iter().map(|c| round(c, BOULDER_R)))
             .chain(self.caves.iter().copied())
+            .chain(self.worms.iter().map(|path| {
+                let trip = Trip::new(path, 0.0);
+                (path[0], trip.at(Worm::LONG), Worm::R + 4.0)
+            }))
+            // The clay is there instead.
+            .chain(self.clay.iter().copied())
             .collect();
         let sand = Grid::new(|p| {
             holes
@@ -100,6 +118,7 @@ impl Level {
         });
         let mut ground = Ground::new(sand, rock);
         ground.cracked = self.cracked.iter().map(|&c| (c, true)).collect();
+        ground.add_clay(self.clay);
         ground
     }
 }
@@ -107,6 +126,8 @@ impl Level {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dino::Trick;
+    use crate::physics::FULL_R;
 
     #[test]
     fn names_differ() {
@@ -133,5 +154,35 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A worm can't dig rock of either kind. A charging dinosaur breaks the
+    /// cracked kind, but not the other.
+    #[test]
+    fn worms_and_charges_keep_clear_of_rock() {
+        for l in &LEVELS {
+            let worms = l.worms.iter().map(|&w| (w, l.cracked));
+            let charges = l.dinos.iter().filter_map(|d| match d.trick {
+                Trick::Charge(path) => Some((path, [].as_slice())),
+                _ => None,
+            });
+            for (path, cracked) in worms.chain(charges) {
+                for &(a, b, r) in l.rocks.iter().chain(cracked) {
+                    for (from, to) in path.iter().zip(&path[1..]) {
+                        for i in 0..=50 {
+                            let p = from.lerp(*to, i as f32 / 50.0);
+                            let near = a + (b - a) * closest(p, a, b);
+                            let gap = p.distance(near) - r;
+                            assert!(gap > FULL_R, "{}: rock {gap} from {p}", l.name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// How far along from `a` to `b` the nearest spot to `p` is, 0 to 1.
+    fn closest(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+        ((p - a).dot(b - a) / (b - a).length_squared().max(1.0)).clamp(0.0, 1.0)
     }
 }

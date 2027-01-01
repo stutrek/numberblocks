@@ -6,6 +6,7 @@ use kit::paint::v;
 use kit::rng::XorShift;
 use kit::theme::GOLD;
 
+use crate::dino::Trick;
 use crate::fossils;
 use crate::game::{CRITTER_R, Game, Phase};
 use crate::ground::{GroundMaterial, byte_image, grid_image, update_image};
@@ -16,6 +17,7 @@ use crate::session::{
     AGAIN, BACK, HOME, LEAVE, NEXT, ON, PAGES, RESTART, Session, TILE, page_of, tile_at,
 };
 use crate::water::Water;
+use crate::worm::Worm;
 
 /// The blob opens its mouth for a critter this near, and the critter cheers.
 const NEAR: f32 = 110.0;
@@ -38,6 +40,10 @@ pub struct Mood {
     pub chomp: f32,
     pub rock: f32,
     pub boing: f32,
+    pub clay: f32,
+    pub toss: f32,
+    /// Which dinosaur rattled, and how much it still does.
+    pub rattle: Option<(usize, f32)>,
     /// How far the blob has turned.
     roll: f32,
 }
@@ -46,6 +52,27 @@ pub struct Mood {
 pub struct SandPicture(Handle<Image>);
 #[derive(Component)]
 pub struct WaterPicture(Handle<Image>);
+#[derive(Component)]
+pub struct Clay(usize);
+/// A ring of a worm: which worm, and how far back.
+#[derive(Component)]
+pub struct WormPart(usize, usize);
+#[derive(Component)]
+pub struct WormFace {
+    of: usize,
+    awake: bool,
+}
+/// A dot where a worm will go, and how far along its path.
+#[derive(Component)]
+pub struct Trail(usize, f32);
+#[derive(Component)]
+pub struct DinoPicture {
+    of: usize,
+    awake: bool,
+}
+/// The bubble a sleeping dinosaur snores.
+#[derive(Component)]
+pub struct DinoSnore(usize);
 #[derive(Component)]
 pub struct Rock;
 #[derive(Component)]
@@ -168,6 +195,10 @@ pub struct Art {
     asleep: Sprite,
     awake: Sprite,
     snore: Sprite,
+    worm: Sprite,
+    /// Asleep, and awake.
+    worm_faces: [Sprite; 2],
+    dot: Sprite,
 }
 /// The picture of what's buried in the level.
 #[derive(Resource)]
@@ -365,6 +396,13 @@ pub fn setup(
         asleep: picture(boulder_face(false), round),
         awake: picture(boulder_face(true), round),
         snore: picture(snore_picture(), Vec2::splat(18.0)),
+        worm: picture(worm_part(), Vec2::splat(Worm::R * 2.0)),
+        worm_faces: [false, true]
+            .map(|awake| picture(worm_face(awake), Vec2::splat(Worm::R * 2.6))),
+        dot: Sprite {
+            color: GOLDEN_EDGE.with_alpha(0.45),
+            ..picture(dot_picture(), Vec2::splat(7.0))
+        },
     };
     commands.insert_resource(art);
 
@@ -523,6 +561,59 @@ pub fn show_level(
                 picture(glow, size),
                 Transform::from_xyz(0.0, 0.0, 0.01),
             ));
+    }
+    for (i, lump) in game.ground.clay.iter().enumerate() {
+        let (a, b, r) = lump.shape;
+        let long = a.distance(b);
+        commands.spawn((
+            LevelPicture,
+            Clay(i),
+            picture(clay_picture(long, r), Vec2::new(long + 2.0 * r, 2.0 * r)),
+            at((a + b) / 2.0, 1.8).with_rotation(Quat::from_rotation_z((b - a).to_angle())),
+        ));
+    }
+    for (i, worm) in game.worms.iter().enumerate() {
+        for (far, p) in worm.trip.dots(26.0) {
+            commands.spawn((LevelPicture, Trail(i, far), art.dot.clone(), at(p, 1.2)));
+        }
+        for (k, p) in worm.parts().into_iter().enumerate() {
+            let mut part = commands.spawn((
+                LevelPicture,
+                WormPart(i, k),
+                art.worm.clone(),
+                at(p, 1.45 - 0.01 * k as f32),
+            ));
+            if k == 0 {
+                for awake in [false, true] {
+                    part.with_child((
+                        WormFace { of: i, awake },
+                        art.worm_faces[awake as usize].clone(),
+                        Transform::from_xyz(0.0, 0.0, 0.005),
+                    ));
+                }
+            }
+        }
+    }
+    for (i, d) in game.level.dinos.iter().enumerate() {
+        for awake in [false, true] {
+            commands.spawn((
+                LevelPicture,
+                DinoPicture { of: i, awake },
+                Sprite {
+                    flip_x: d.right,
+                    ..picture(dino_picture(d, awake), (d.half() + DINO_ROOM) * 2.0)
+                },
+                // In front of clay, as it charges through.
+                at(d.at, 1.9),
+            ));
+        }
+        let nose = d.eye(false).0 + Vec2::new(-16.0, -10.0);
+        commands.spawn((
+            LevelPicture,
+            DinoSnore(i),
+            art.snore.clone(),
+            at(d.world(nose), 1.95),
+        ));
     }
     for t in game.level.trampolines {
         commands
@@ -833,6 +924,114 @@ pub fn draw_water(
         && let Some(data) = image.data.as_mut()
     {
         water.write(data);
+    }
+}
+
+/// Clay wobbles when it's rubbed, and shrinks as it melts.
+pub fn draw_clay(
+    time: Res<Time>,
+    mut mood: ResMut<Mood>,
+    game: Res<Game>,
+    mut lumps: Query<(&Clay, &mut Transform, &mut Visibility)>,
+) {
+    mood.clay = (mood.clay - time.delta_secs() * 2.0).max(0.0);
+    let jelly = (mood.clay * 24.0).sin() * 0.12 * mood.clay;
+    for (c, mut at, mut shown) in &mut lumps {
+        let lump = &game.ground.clay[c.0];
+        show(&mut shown, lump.left > 0.0);
+        let ((a, b, r), long) = (lump.shape, lump.shape.0.distance(lump.shape.1));
+        let wide = (long + 2.0 * r * lump.left) / (long + 2.0 * r);
+        at.scale = Vec3::new(wide * (1.0 - jelly * 0.2), lump.left * (1.0 + jelly), 1.0);
+        let drip = if lump.is_melting() { 1.5 } else { 0.0 };
+        let shake = (time.elapsed_secs() * 45.0).sin() * drip;
+        at.translation.x = (a.x + b.x) / 2.0 + shake;
+    }
+}
+
+/// Worms breathe while they sleep and wriggle along when they're awake. The
+/// dots show where one will go.
+pub fn draw_worms(
+    time: Res<Time>,
+    game: Res<Game>,
+    mut parts: Query<(&WormPart, &mut Transform)>,
+    mut faces: Query<(&WormFace, &mut Visibility), Without<Trail>>,
+    mut trail: Query<(&Trail, &mut Visibility)>,
+) {
+    let t = time.elapsed_secs();
+    let busy = |i: usize| game.worms[i].awake && !game.worms[i].trip.is_over();
+    for (&WormPart(i, k), mut at) in &mut parts {
+        let worm = &game.worms[i];
+        let p = worm.parts()[k];
+        let wave = t * if busy(i) { 16.0 } else { 2.2 } - k as f32 * 1.1;
+        let (bob, puff) = if busy(i) {
+            (wave.sin() * 2.5, 0.08)
+        } else {
+            (0.0, 0.05)
+        };
+        at.translation = (p + Vec2::Y * bob).extend(at.translation.z);
+        // Thinner towards the tail.
+        let size = if k == 0 { 1.25 } else { 1.0 - 0.06 * k as f32 };
+        at.scale = Vec3::splat(size * (1.0 + puff * wave.sin())).with_z(1.0);
+    }
+    for (face, mut shown) in &mut faces {
+        show(&mut shown, face.awake == busy(face.of));
+    }
+    for (&Trail(i, far), mut shown) in &mut trail {
+        show(&mut shown, far > game.worms[i].trip.gone() + Worm::R);
+    }
+}
+
+/// Skeletons snore, rattle as they're dug out, then get up and do their trick.
+pub fn draw_dinos(
+    time: Res<Time>,
+    fixed: Res<Time<Fixed>>,
+    mut mood: ResMut<Mood>,
+    game: Res<Game>,
+    mut dinos: Query<(&DinoPicture, &mut Transform, &mut Visibility)>,
+    mut snores: Query<(&DinoSnore, &mut Transform, &mut Visibility), Without<DinoPicture>>,
+) {
+    let t = time.elapsed_secs();
+    let dt = time.delta_secs();
+    mood.toss = (mood.toss - dt * 2.2).max(0.0);
+    mood.rattle = mood
+        .rattle
+        .map(|(i, left)| (i, left - dt * 2.5))
+        .filter(|(_, left)| *left > 0.0);
+    for (pic, mut at, mut shown) in &mut dinos {
+        let d = &game.dinos[pic.of];
+        show(&mut shown, pic.awake == d.awake.is_some());
+        let mut p = d.last_pos.lerp(d.pos(), fixed.overstep_fraction());
+        let side = if d.dino.right { 1.0 } else { -1.0 };
+        let mut turn = 0.0;
+        if let Some((_, left)) = mood.rattle.filter(|(i, _)| *i == pic.of) {
+            turn = (t * 50.0).sin() * 0.035 * left;
+        }
+        if let Some(ticks) = d.awake {
+            match d.dino.trick {
+                Trick::Stomp if d.is_busy() => {
+                    // Up, and down just as each stomp lands.
+                    let hop = (ticks as f32 % 30.0 - 10.0).rem_euclid(30.0) / 30.0;
+                    p.y += 26.0 * (hop * std::f32::consts::PI).sin();
+                }
+                Trick::Charge(_) if d.is_busy() => {
+                    // It scrapes the ground, then gallops.
+                    turn = if d.is_ready() {
+                        (t * 26.0).sin() * 0.07
+                    } else {
+                        (t * 18.0).sin() * 0.04
+                    };
+                    p.y += (t * 26.0).cos().abs() * 5.0;
+                }
+                Trick::Toss(_) => turn = -side * 0.5 * (mood.toss * 3.0).sin() * mood.toss,
+                _ => p.y += (t * 3.0).sin().max(0.0) * 3.0,
+            }
+        }
+        at.translation = p.extend(at.translation.z);
+        at.rotation = Quat::from_rotation_z(turn);
+    }
+    for (s, mut at, mut shown) in &mut snores {
+        show(&mut shown, game.dinos[s.0].awake.is_none());
+        at.scale = Vec3::splat(0.9 + 0.5 * (t * 2.0).sin()).with_z(1.0);
     }
 }
 

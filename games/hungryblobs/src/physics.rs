@@ -53,6 +53,8 @@ pub struct Body {
     kind: Kind,
     /// Held up by a helium balloon, so it falls up, gently.
     pub floating: bool,
+    /// How fast it swims, and which way, when it's in water.
+    pub paddle: f32,
 }
 
 /// A springy mushroom. Whatever lands on it leaves at `launch`, however it
@@ -83,10 +85,12 @@ pub struct World<'a> {
     pub ground: &'a Ground,
     pub trampolines: &'a [Trampoline],
     pub water: Option<&'a Water>,
+    /// Heads that toss whatever touches them: where, how big, and how fast.
+    pub tossers: &'a [(Vec2, f32, Vec2)],
 }
 
 /// Move everything on by one tick. `bodies` can push each other. Says which
-/// trampolines flung something.
+/// trampolines flung something; tossers come after them.
 pub fn step(bodies: &mut [Body], world: &World) -> Vec<usize> {
     let mut flung = Vec::new();
     for b in bodies.iter_mut() {
@@ -116,6 +120,15 @@ pub fn step(bodies: &mut [Body], world: &World) -> Vec<usize> {
             for (i, t) in world.trampolines.iter().enumerate() {
                 if b.bounce_on(t) && !flung.contains(&i) {
                     flung.push(i);
+                }
+            }
+            for (i, &(at, r, launch)) in world.tossers.iter().enumerate() {
+                if b.pos.distance(at) < b.r + r {
+                    b.vel = launch;
+                    let i = world.trampolines.len() + i;
+                    if !flung.contains(&i) {
+                        flung.push(i);
+                    }
                 }
             }
             b.leave_ground(world.ground, dt);
@@ -156,6 +169,7 @@ impl Body {
             grow_to: HUNGRY_R,
             kind: Kind::Blob,
             floating: false,
+            paddle: 0.0,
         }
     }
 
@@ -222,7 +236,7 @@ impl Body {
             _ => BUOYANT,
         };
         self.vel.y += GRAVITY * lift * under * dt;
-        let with = Vec2::new(current / wet, 0.0);
+        let with = Vec2::new(current / wet + self.paddle, 0.0);
         self.vel += (with - self.vel) * (DRAG * under * dt).min(1.0);
     }
 
@@ -289,6 +303,7 @@ mod tests {
             ground,
             trampolines,
             water: None,
+            tossers: &[],
         }
     }
 

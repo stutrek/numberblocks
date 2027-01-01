@@ -97,11 +97,23 @@ fn ribs(p: Vec2, from: Vec2, to: Vec2, count: u32, long: f32) -> f32 {
         .fold(f32::MAX, f32::min)
 }
 
-fn long_neck(p: Vec2) -> f32 {
+pub fn long_neck(p: Vec2) -> f32 {
+    long_neck_with(p, LOOKING_UP, v(-113.0, 48.0), v(-101.0, 53.0))
+}
+
+/// With its head on the ground, ready to toss something.
+pub fn long_neck_down(p: Vec2) -> f32 {
+    long_neck_with(p, HEAD_DOWN, v(-112.0, -46.0), v(-98.0, -38.0))
+}
+
+const LOOKING_UP: [(f32, f32); 3] = [(-98.0, 50.0), (-84.0, 42.0), (-70.0, 24.0)];
+const HEAD_DOWN: [(f32, f32); 3] = [(-94.0, -34.0), (-84.0, -18.0), (-70.0, 2.0)];
+
+fn long_neck_with(p: Vec2, neck: [(f32, f32); 3], nose: Vec2, brow: Vec2) -> f32 {
     let spine = [
-        (-98.0, 50.0),
-        (-84.0, 42.0),
-        (-70.0, 24.0),
+        neck[0],
+        neck[1],
+        neck[2],
         (-52.0, 10.0),
         (-28.0, 12.0),
         (0.0, 16.0),
@@ -110,7 +122,7 @@ fn long_neck(p: Vec2) -> f32 {
         (84.0, -20.0),
         (118.0, -22.0),
     ];
-    let head = lines(p, &[(-113.0, 48.0, -101.0, 53.0, 6.5)]).max(-circle(p, v(-102.0, 53.5), 2.6));
+    let head = segment(p, nose, brow, 6.5).max(-circle(p, brow + v(-1.0, 0.5), 2.6));
     let legs = lines(
         p,
         &[
@@ -136,7 +148,7 @@ fn long_neck(p: Vec2) -> f32 {
 }
 
 /// A big head on its left, tiny arms, and a tail held out.
-fn rex(p: Vec2) -> f32 {
+pub fn rex(p: Vec2) -> f32 {
     let spine = [
         (-58.0, 34.0),
         (-46.0, 22.0),
@@ -212,6 +224,43 @@ fn three_horns(p: Vec2) -> f32 {
         .min(horns)
         .max(-circle(p, v(-6.0, -4.0), 4.5))
         .max(-segment(p, v(-22.0, -27.0), v(-46.0, -33.0), 1.4))
+}
+
+/// A whole triceratops: the skull, on a low, sturdy body.
+pub fn horned(p: Vec2) -> f32 {
+    const SIZE: f32 = 0.74;
+    let skull = three_horns((p - v(-58.0, 8.0)) / SIZE) * SIZE;
+    let spine = [
+        (-34.0, 12.0),
+        (-14.0, 20.0),
+        (14.0, 22.0),
+        (38.0, 14.0),
+        (64.0, -2.0),
+        (96.0, -16.0),
+    ];
+    let legs = lines(
+        p,
+        &[
+            (-22.0, 12.0, -30.0, -16.0, 5.0),
+            (-30.0, -16.0, -25.0, -44.0, 4.0),
+            (-25.0, -46.0, -33.0, -47.0, 3.6),
+            (-10.0, 10.0, -8.0, -16.0, 3.8),
+            (-8.0, -16.0, -10.0, -44.0, 3.0),
+            (34.0, 12.0, 24.0, -12.0, 5.4),
+            (24.0, -12.0, 34.0, -44.0, 4.2),
+            (34.0, -46.0, 25.0, -47.0, 3.8),
+            (44.0, 8.0, 50.0, -14.0, 3.8),
+            (50.0, -14.0, 52.0, -42.0, 3.0),
+        ],
+    );
+    let body = backbone(p, &spine, 3.8, 1.5).min(legs).min(ribs(
+        p,
+        v(-12.0, 19.0),
+        v(24.0, 19.0),
+        6,
+        36.0,
+    ));
+    body.max(2.0 - skull).min(skull)
 }
 
 /// A spiral shell, its turns marked by a groove, with notches around the
@@ -335,17 +384,39 @@ fn bury(game: &Game, level: usize) -> Vec<Buried> {
             let clear = found.iter().all(|o| {
                 ((b.at - o.at).abs() - b.fossil.half - o.fossil.half).max_element() > 24.0
             });
+            let sleepers = game
+                .level
+                .dinos
+                .iter()
+                .all(|d| ((b.at - d.at).abs() - b.fossil.half - d.half()).max_element() > 16.0);
+            let worms = game.worms.iter().all(|w| {
+                let near = b.fossil.half.max_element() + 20.0;
+                w.trip
+                    .dots(20.0)
+                    .iter()
+                    .all(|(_, p)| p.distance(b.at) > near)
+            });
             let stems = game.level.trampolines.iter().all(|t| {
                 segment(b.at, t.at, t.at - t.facing() * 60.0, 0.0) > b.fossil.half.max_element()
             });
             let hidden = b.hidden(&game.ground);
-            if clear && stems && hidden >= need && best.as_ref().is_none_or(|(h, _)| hidden > *h) {
+            if clear
+                && stems
+                && sleepers
+                && worms
+                && hidden >= need
+                && best.as_ref().is_none_or(|(h, _)| hidden > *h)
+            {
                 best = Some((hidden, b));
             }
         }
         best.map(|(_, b)| found.push(b)).is_some()
     };
     for i in 0..BIG.len() {
+        // One that wakes up is enough.
+        if !game.level.dinos.is_empty() {
+            break;
+        }
         if place(&BIG[(level + i) % BIG.len()], 0.88, 0.2) {
             break;
         }

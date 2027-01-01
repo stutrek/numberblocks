@@ -6,12 +6,14 @@ use kit::paint::{Canvas, arc, circle, rbox, segment, v};
 use kit::rng::XorShift;
 use kit::theme::INK;
 
+use crate::dino::Dino;
 use crate::game::CRITTER_R;
 use crate::level::{self, BOULDER_R, Level};
 use crate::physics::{HUNGRY_R, Trampoline};
 use crate::render::Face;
 use crate::sand::{Grid, RAMP, WORLD, capsule};
 use crate::session::TILE;
+use crate::worm::Worm;
 
 pub const SKY: Color = Color::srgb(0.66, 0.88, 0.97);
 pub const SAND: Color = Color::srgb(0.96, 0.8, 0.47);
@@ -27,6 +29,14 @@ pub const SHADOW: Color = Color::srgba(0.2, 0.08, 0.2, 0.45);
 pub const WATER: Color = Color::srgb(0.27, 0.66, 0.93);
 pub const DEEP_WATER: Color = Color::srgb(0.13, 0.4, 0.78);
 pub const WATER_TOP: Color = Color::srgba(0.8, 0.96, 1.0, 0.9);
+pub const CLAY: Color = Color::srgb(0.56, 0.3, 0.24);
+const CLAY_DARK: Color = Color::srgb(0.38, 0.18, 0.17);
+pub const CLAY_LIGHT: Color = Color::srgb(0.74, 0.44, 0.34);
+pub const WORM: Color = Color::srgb(1.0, 0.56, 0.66);
+const WORM_DARK: Color = Color::srgb(0.78, 0.3, 0.44);
+/// A skeleton that can wake up is more golden than the rest.
+const GOLDEN: Color = Color::srgb(1.0, 0.86, 0.5);
+pub const GOLDEN_EDGE: Color = Color::srgb(0.62, 0.36, 0.16);
 pub const BONE: Color = Color::srgb(1.0, 0.93, 0.76);
 pub const BONE_EDGE: Color = Color::srgb(0.84, 0.7, 0.58);
 pub const OLD_BONE: Color = Color::srgb(0.72, 0.52, 0.5);
@@ -451,6 +461,95 @@ pub fn cracked_pictures(long: f32, r: f32) -> [Image; 2] {
     [c.into_image(), glow.into_image()]
 }
 
+/// A smooth lump of clay lying flat, `long` units between its round ends.
+pub fn clay_picture(long: f32, r: f32) -> Image {
+    let (w, h) = ((long + 2.0 * r) * 2.0, 4.0 * r);
+    let (a, b) = (v(2.0 * r, h / 2.0), v(w - 2.0 * r, h / 2.0));
+    let all = |p: Vec2| capsule(p, a, b, 2.0 * r);
+    let mut c = Canvas::new(w as usize, h as usize);
+    c.fill(CLAY_DARK, all);
+    c.fill(CLAY, |p| all(p) + 5.0);
+    // Wet-looking: a long shine, and swirls.
+    c.fill(CLAY_LIGHT, |p| {
+        (all(p) + 9.0).max(-(all(p + v(0.0, -6.0)) + 9.0))
+    });
+    let count = (w / 52.0) as usize;
+    for i in 0..count {
+        let x = (i as f32 + 0.5) / count as f32 * w;
+        let y = h * if i % 2 == 0 { 0.58 } else { 0.44 };
+        c.fill(CLAY_DARK.with_alpha(0.55), |p| {
+            arc(p, v(x, y), 9.0, 0.3, 4.2, 1.8).max(all(p) + 9.0)
+        });
+    }
+    c.into_image()
+}
+
+/// A ring of a worm's body.
+pub fn worm_part() -> Image {
+    let mut c = Canvas::new(64, 64);
+    let o = v(32.0, 32.0);
+    c.fill(WORM_DARK, |p| circle(p, o, 31.0));
+    c.fill(WORM, |p| circle(p, o, 27.0));
+    c.fill(Color::srgba(1.0, 1.0, 1.0, 0.4), |p| {
+        segment(p, v(24.0, 15.0), v(38.0, 13.0), 4.0)
+    });
+    c.into_image()
+}
+
+pub fn worm_face(awake: bool) -> Image {
+    let mut c = Canvas::new(64, 64);
+    for x in [21.0, 43.0] {
+        if awake {
+            c.fill(Color::WHITE, |p| circle(p, v(x, 26.0), 9.0));
+            c.fill(INK, |p| circle(p, v(x, 27.0), 5.0));
+        } else {
+            c.fill(INK, |p| arc(p, v(x, 24.0), 7.0, 0.3, 2.84, 2.0));
+        }
+        c.fill(BLUSH, |p| circle(p, v(x, 39.0), 4.5));
+    }
+    if awake {
+        c.fill(INK, |p| circle(p, v(32.0, 43.0), 5.5));
+    } else {
+        c.fill(INK, |p| arc(p, v(32.0, 38.0), 5.0, 0.4, 2.74, 1.8));
+    }
+    c.into_image()
+}
+
+/// Room around a dinosaur's bones in its picture.
+pub const DINO_ROOM: f32 = 10.0;
+
+/// A dinosaur's bones, facing left, two pixels to a unit.
+pub fn dino_picture(dino: &Dino, awake: bool) -> Image {
+    let half = dino.half() + DINO_ROOM;
+    let mut c = Canvas::new((half.x * 4.0) as usize, (half.y * 4.0) as usize);
+    let local = |p: Vec2| Vec2::new(p.x / 2.0 - half.x, half.y - p.y / 2.0);
+    let bones = dino.bones(awake);
+    c.fill(GOLDEN_EDGE, |p| (bones(local(p)) - 2.2) * 2.0);
+    c.fill(GOLDEN, |p| bones(local(p)) * 2.0);
+    let (eye, r) = dino.eye(awake);
+    if awake {
+        c.fill(INK, |p| (circle(local(p), eye, r) - 1.2) * 2.0);
+        c.fill(Color::WHITE, |p| circle(local(p), eye, r) * 2.0);
+        let look = eye - v(1.5, 0.5);
+        c.fill(INK, |p| circle(local(p), look, r * 0.55) * 2.0);
+    } else {
+        // Shut: a curve, like the boulder's.
+        c.fill(GOLDEN, |p| circle(local(p), eye, r) * 2.0);
+        c.fill(INK, |p| {
+            let p = local(p);
+            arc(
+                v(p.x, -p.y),
+                v(eye.x, -eye.y - 1.5),
+                r * 0.7,
+                0.2,
+                2.94,
+                1.0,
+            ) * 2.0
+        });
+    }
+    c.into_image()
+}
+
 /// A bit of smashed rock.
 pub fn shard_picture(kind: usize) -> Image {
     let mut c = Canvas::new(64, 64);
@@ -493,6 +592,20 @@ pub fn level_picture(level: &Level) -> Image {
             let open = (ground.solid(at) - 0.5) * RAMP / SCALE;
             (rbox(at, lo + half, half, 0.0) / SCALE).max(open)
         });
+    }
+    for &(a, b, r) in level.clay {
+        c.fill(CLAY, |p| capsule(world(p), a, b, r) / SCALE);
+    }
+    for path in level.worms {
+        let worm = Worm::new(path);
+        for part in worm.parts() {
+            c.fill(WORM, |p| (world(p).distance(part) - 18.0) / SCALE);
+        }
+    }
+    for d in level.dinos {
+        let bones = d.bones(false);
+        // A bit fatter, to show when it's this small.
+        c.fill(BONE, |p| (bones(d.local(world(p))) - 2.0) / SCALE);
     }
     for t in level.trampolines {
         let (a, b, r) = t.cap();

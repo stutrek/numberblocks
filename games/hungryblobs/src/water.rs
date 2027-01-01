@@ -354,9 +354,9 @@ mod tests {
         g.dig(Vec2::new(200.0, 340.0), low, 36.0);
         g.dig(low, Vec2::new(600.0, 290.0), 36.0);
         // Enough to fill it all.
-        for i in 0..COLS * ROWS {
+        for (i, amount) in w.amount.iter_mut().enumerate() {
             if middle(i).y < 290.0 && g.solid(middle(i)) < 0.5 {
-                w.amount[i] = 1.0;
+                *amount = 1.0;
             }
         }
         run(&mut g, &mut w, 1500);

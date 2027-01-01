@@ -473,3 +473,173 @@ fn rising_water_lifts_the_blob() {
     wait(&mut g, 900);
     assert!(g.blob.pos.y > 300.0, "{:?}", g.blob);
 }
+
+/// The blob in a cave with a wall of clay in it.
+static MUDDY: Level = Level {
+    clay: &[(Vec2::new(450.0, 310.0), Vec2::new(450.0, 410.0), 24.0)],
+    ..CAVE
+};
+
+#[test]
+fn clay_stops_fingers_the_blob_and_boulders() {
+    let mut g = Game::new(&MUDDY);
+    g.boulders.push(Boulder::at(Vec2::new(600.0, 332.0)));
+    g.boulders[0].body.vel.x = -400.0;
+    g.blob.vel.x = 400.0;
+    let at = Vec2::new(450.0, 350.0);
+    let events = rub(&mut g, &[(at, at)]);
+    assert!(events.contains(&Event::Squelch(at)), "{events:?}");
+    wait(&mut g, 200);
+    assert_eq!(g.ground.clay[0].left, 1.0);
+    assert!(g.ground.solid(at) > 0.9 && g.blob.pos.x < 430.0);
+}
+
+#[test]
+fn water_melts_clay() {
+    static WET: Level = Level {
+        clay: MUDDY.clay,
+        water: &[(Vec2::new(480.0, 0.0), Vec2::new(960.0, 340.0))],
+        ..CAVE
+    };
+    let mut g = Game::new(&WET);
+    let events = watch(&mut g, 300);
+    assert!(events.contains(&Event::Melt(0)));
+    assert!(g.ground.solid(Vec2::new(450.0, 350.0)) < 0.1);
+}
+
+#[test]
+fn a_worm_eats_through_sand_and_clay_and_the_blob_fits_behind_it() {
+    static WORMY: Level = Level {
+        start: Vec2::new(300.0, 450.0),
+        critters: &[Vec2::new(900.0, 600.0)],
+        worms: &[&[
+            Vec2::new(300.0, 420.0),
+            Vec2::new(500.0, 350.0),
+            Vec2::new(700.0, 200.0),
+        ]],
+        clay: &[(Vec2::new(600.0, 266.0), Vec2::new(600.0, 380.0), 24.0)],
+        ..Level::EMPTY
+    };
+    let mut g = Game::new(&WORMY);
+    wait(&mut g, 60);
+    assert!(!g.worms[0].awake);
+    let head = g.worms[0].trip.here();
+    let events = g.tick(&[Stroke::start(head)]);
+    assert!(events.contains(&Event::Wiggle(0)), "{events:?}");
+    let events = watch(&mut g, 400);
+    assert!(events.contains(&Event::Melt(0)));
+    assert!(g.worms[0].trip.is_over());
+    // As big as it gets, from just behind the worm's first bite.
+    g.blob = Body::at(Vec2::new(400.0, 385.0));
+    g.blob.grow_to = FULL_R;
+    wait(&mut g, 400);
+    assert!(
+        g.blob.pos.distance(Vec2::new(700.0, 196.0)) < 20.0,
+        "{:?}",
+        g.blob
+    );
+}
+
+const SLEEPER: Dino = Dino {
+    at: Vec2::new(500.0, 300.0),
+    right: false,
+    trick: Trick::Stomp,
+};
+
+/// Rub all the sand off a dinosaur.
+fn dig_out(g: &mut Game, d: &Dino) {
+    let (at, half) = (d.at, d.half());
+    for row in 0..4 {
+        let y = at.y - half.y + 20.0 + row as f32 * 30.0;
+        rub(
+            g,
+            &[(Vec2::new(at.x - half.x, y), Vec2::new(at.x + half.x, y))],
+        );
+    }
+}
+
+#[test]
+fn a_stomp_breaks_all_cracked_rock_and_shakes_boulders_loose() {
+    static REX: Level = Level {
+        start: Vec2::new(100.0, 400.0),
+        critters: &[Vec2::new(900.0, 500.0)],
+        dinos: &[SLEEPER],
+        boulders: &[Vec2::new(250.0, 500.0)],
+        cracked: &[
+            (Vec2::new(100.0, 200.0), Vec2::new(200.0, 200.0), 12.0),
+            (Vec2::new(700.0, 200.0), Vec2::new(800.0, 200.0), 12.0),
+        ],
+        ..Level::EMPTY
+    };
+    let mut g = Game::new(&REX);
+    // One rub isn't enough to wake it.
+    let p = Vec2::new(480.0, 300.0);
+    let events = rub(&mut g, &[(p, p + Vec2::X * 60.0)]);
+    wait(&mut g, 200);
+    assert!(events.iter().any(|e| matches!(e, Event::Rattle(0))) || g.dinos[0].clear > 0.0);
+    assert!(g.dinos[0].awake.is_none(), "{}", g.dinos[0].clear);
+    dig_out(&mut g, &SLEEPER);
+    let events = watch(&mut g, 200);
+    assert!(g.dinos[0].awake.is_some(), "{}", g.dinos[0].clear);
+    for e in [Event::Smash(0), Event::Smash(1), Event::Wake(0)] {
+        assert!(events.contains(&e), "{e:?}");
+    }
+    let stomps = events.iter().filter(|e| matches!(e, Event::Stomp(..)));
+    assert_eq!(stomps.count(), 3);
+    assert!(g.boulders[0].body.pos.y < 460.0);
+}
+
+#[test]
+fn a_long_neck_tosses_only_when_awake_and_always_the_same_way() {
+    const LAUNCH: Vec2 = Vec2::new(200.0, 600.0);
+    static NECK: Level = Level {
+        start: Vec2::new(100.0, 400.0),
+        critters: &[Vec2::new(900.0, 500.0)],
+        dinos: &[Dino {
+            trick: Trick::Toss(LAUNCH),
+            ..SLEEPER
+        }],
+        ..Level::EMPTY
+    };
+    let d = NECK.dinos[0];
+    let head = d.world(Dino::HEAD.0);
+    for x in [-12.0, 0.0, 12.0] {
+        let mut g = Game::new(&NECK);
+        g.ground.dig(head, head, 50.0);
+        g.blob = Body::at(head + Vec2::new(x, 20.0));
+        assert!(!watch(&mut g, 60).contains(&Event::Toss(0)));
+        dig_out(&mut g, &d);
+        g.blob = Body::at(Vec2::new(100.0, 400.0));
+        wait(&mut g, 80);
+        g.blob = Body::at(head + Vec2::new(x, 30.0));
+        let events = g.tick(&[]);
+        assert!(events.contains(&Event::Toss(0)), "{x}");
+        assert!((g.blob.vel.x - LAUNCH.x).abs() < 40.0, "{:?}", g.blob);
+    }
+}
+
+#[test]
+fn a_charge_goes_through_sand_clay_and_cracked_rock() {
+    static HORNS: Level = Level {
+        start: Vec2::new(100.0, 500.0),
+        critters: &[Vec2::new(900.0, 500.0)],
+        dinos: &[Dino {
+            at: Vec2::new(200.0, 300.0),
+            right: true,
+            trick: Trick::Charge(&[Vec2::new(200.0, 300.0), Vec2::new(800.0, 250.0)]),
+        }],
+        // Down to the tunnel's floor: any lower would leave a pit.
+        clay: &[(Vec2::new(450.0, 256.0), Vec2::new(450.0, 340.0), 24.0)],
+        cracked: &[(Vec2::new(600.0, 248.0), Vec2::new(600.0, 340.0), 12.0)],
+        ..Level::EMPTY
+    };
+    let mut g = Game::new(&HORNS);
+    dig_out(&mut g, &HORNS.dinos[0]);
+    let events = watch(&mut g, 300);
+    assert!(events.contains(&Event::Melt(0)) && events.contains(&Event::Smash(0)));
+    assert_eq!(g.dinos[0].pos(), Vec2::new(800.0, 250.0));
+    g.blob = Body::at(Vec2::new(300.0, 280.0));
+    g.blob.grow_to = FULL_R;
+    wait(&mut g, 500);
+    assert!(g.blob.pos.x > 740.0, "{:?}", g.blob);
+}
