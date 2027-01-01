@@ -7,7 +7,7 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 ## Rules of the game (keep these true)
 
 - **Sand never moves by itself.** It's there until it's rubbed away, except that thin bits left near a rub crumble (`Ground::crumble`): lips, spikes and crusts trapped the blob. Sand only ever goes, and never falls or piles up.
-- **The finger draws the line the blob's middle rolls along.** A tunnel's floor is the blob's radius and `SPARE` below the finger, and the rest of the tunnel is above. A rub that starts on the blob starts at its own floor, so no lip holds it in.
+- **The finger draws the line the blob's middle rolls along.** A tunnel's floor is the blob's radius and `SPARE` below the finger, and the rest of the tunnel is above. A rub that starts on the blob or a critter starts at that one's own floor, and doesn't climb first on the way down, so no lip holds it in.
 - **A rubbed tunnel always fits the blob:** `RUB_R` (game.rs) stays above `FULL_R` (physics.rs), the blob's size once it has eaten everything.
 - **Touching an edge takes a sliver, not a pit.** At first the cleared circle leans up or sideways into the open (`Ground::gentlest`), and digs just `NIBBLE` past the finger. It leans less the further the finger goes, and is a full tunnel by `DRAG`, with no sudden jump. Children touch edges to tidy them, and a whole circle there dropped the blob in a hole.
 - **The blob grows with every critter it eats,** from `HUNGRY_R` to `FULL_R` in equal shares, however many critters the level has. It really is bigger: physics uses the same radius.
@@ -17,11 +17,11 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **A tap pops a balloon,** the blob's too. Only a finger that goes down and up in one place (`STEADY`, input.rs) is a tap, so a tunnel can be dug from a balloon.
 - **Rock can't be rubbed away,** and says so with a knock, dust and a shake.
 - **A trampoline throws everything the same way** (`Trampoline::launch`), however it was hit, so a level can count on where the blob goes.
-- **Cracked rock** breaks for a blob that has grown past `STRONG_R`, or for any boulder that touches it. Otherwise it says no, like rock. When the blob is big enough, it grins and the rock shivers.
+- **Cracked rock** breaks for a blob that has grown past `STRONG_R`, or for any boulder that touches it. Otherwise it says no, like rock. When the blob is big enough, it grins and the rock shivers. Whatever breaks it also clears the sand just around the hole (`ROOM`), or the round end of its tunnel would pinch it there.
 - **Boulders** can't be rubbed away. They sleep until dug out, push the blob about, and never eat.
 - **No fail screen.** When the blob can't go on (`Game::stuck`: nothing has happened for 8 seconds), the start-again button beats. It always works, at once.
 - **No words or numbers** on screen. The hint is a hand showing the first rub, until the player rubs some sand.
-- **Every level is open** from the start. The menu ticks the finished ones and beats the next.
+- **Every level is open** from the start. The menu has pages of sixteen, and opens on the one with the next level. It ticks the finished ones and beats the next, or the arrow towards it.
 - Finished levels are saved under `hungryblobs-progress`, **by level name**. Never change that name, or a level's.
 
 ## How the code fits together
@@ -30,7 +30,7 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **The world** is 960 x 720 units with y up, always all on screen. Rock is drawn past its edges to fill the window.
 - **The ground** is two 240 x 180 grids, sand and rock, of how solid each spot is. The edge is at 0.5, with a ramp `RAMP` units wide, and a rub lowers the sand's values to the shape of the stroke. The ramp gives the blob a slope to be pushed out along, and the picture something to find the edge in.
 - **The blob** is a circle checked at 32 points around its edge, eight times a tick. Critters and boulders are the same, and `physics::step` moves them all together. `MAX_SPEED` keeps each small step under `RAMP / 2`, the furthest it can be pushed out in one go; raise it and the blob can pass through thin walls.
-- **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The menu's column on the left is for `LEAVE`, the button to the site's front page (`kit::site`), which only shows on the site or with `NB_SITE=1`. The game waits while the menu is open.
+- **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The menu's column on the left is for `LEAVE`, the button to the site's front page (`kit::site`), which only shows on the site or with `NB_SITE=1`. The game waits while the menu is open. A page's pictures are painted when it's first opened, one a frame, so the game starts quickly.
 - **Drawing:** [src/render.rs](src/render.rs) reads `Game` and moves the pictures to match. `show_level` swaps one level's pictures for the next's; starting a level again spawns nothing. Pupils are apart from the faces, to look about (`draw_pupils`).
 - **The ground is drawn by a shader.** Each grid goes to the graphics card as a small picture, a byte to a cell, slightly blurred so gentle slopes don't ripple (`Grid::write`). [src/ground.wesl](src/ground.wesl) finds where it crosses 0.5 at every screen pixel, and adds the soil's layers, stones, light and shadows. Only what was dug is rewritten (`Ground::take_dirty`). It must work in WebGL2.
 - **Fossils** ([src/fossils.rs](src/fossils.rs)) are only for show. Each level's are placed by its number, in sand that starts out whole, and painted as distances for the same shader. They show in the back of a tunnel too. Keep them pale, so they don't look like rock or critters.
@@ -56,12 +56,15 @@ Before you commit, `tools/playtest.sh` must pass if you touched anything but the
 
 ## Adding or changing a level
 
-1. Edit `LEVELS` in [src/level.rs](src/level.rs). The menu is full at sixteen, four rows of four (`tile_at`), so another needs a second page: smaller pictures would be too small to tap.
+1. Edit `LEVELS` in [src/levels.rs](src/levels.rs); [src/level.rs](src/level.rs) says what each part is. Leave out what a level hasn't got with `..Level::EMPTY`. The menu makes its own pages. Its order is the order in the file.
 2. Add its line to `SOLUTIONS` in [tools/playtest.sh](tools/playtest.sh). Unit tests play the same lines, and check they still work when each rub is a bit off (`solutions_forgive_wobbly_rubs`). If that one fails, change the level, not the test.
-3. `every_gimmick_is_needed` checks the same rubs don't win without the trampolines, or without the boulders. Check by hand that another route doesn't skip them.
+3. `every_gimmick_is_needed` checks the same rubs don't win without the trampolines, or without the boulders. It doesn't check balloons. Check by hand that another route doesn't skip them.
 
 Hard-won advice:
 
+- **Slope a critter's tunnel by 1 in 3 or more.** It has to start rolling by itself, and a shallow start can hold it.
+- **Dig towards a balloon or a moving thing one step at a time,** with waits between. Opened too early, a balloon drifts off.
+- **Start a cave that follows a throw about 26 units off the trampoline,** or sand is left on top of it.
 - **Keep hollows smaller than a rub.** From a roomy one, a slightly high rub leaves a lip that traps the blob.
 - **A critter placed in mid-air in a cave drops to the floor** as the level starts, so place it just above where it should lie, and where a thrown blob lands. To catch one in flight, put it in a balloon at the top of the throw.
 - **Where the blob will float up to a roof, put the roof's highest point over a sloping floor.** Straight above the floor's peak, the blob balances on it when it's let down.

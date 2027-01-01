@@ -24,16 +24,29 @@ pub const NEXT: (Vec2, f32) = (Vec2::new(570.0, 380.0), 105.0);
 /// was, so tapping that twice doesn't leave the game.
 pub const LEAVE: (Vec2, f32) = (Vec2::new(56.0, 64.0), 46.0);
 
-/// The size of a level's picture on the menu.
-pub const TILE: Vec2 = Vec2::new(184.0, 138.0);
-const COLUMNS: usize = 4;
+/// Turn the menu's page, when there's one that way.
+pub const BACK: (Vec2, f32) = (Vec2::new(52.0, 360.0), 42.0);
+pub const ON: (Vec2, f32) = (Vec2::new(908.0, 360.0), 42.0);
 
-/// The middle of level `i`'s picture on the menu: four rows of four,
-/// with room for `LEAVE` on their left.
+/// The size of a level's picture on the menu.
+pub const TILE: Vec2 = Vec2::new(172.0, 129.0);
+const COLUMNS: usize = 4;
+/// How many levels are on a page of the menu. More would be too small to tap.
+const PER_PAGE: usize = 16;
+pub const PAGES: usize = LEVELS.len().div_ceil(PER_PAGE);
+
+/// Which page of the menu level `i` is on.
+pub fn page_of(i: usize) -> usize {
+    i / PER_PAGE
+}
+
+/// The middle of level `i`'s picture on its page: four rows of four, with
+/// room for buttons at both sides.
 pub fn tile_at(i: usize) -> Vec2 {
+    let i = i % PER_PAGE;
     Vec2::new(
-        212.0 + 205.0 * (i % COLUMNS) as f32,
-        607.5 - 165.0 * (i / COLUMNS) as f32,
+        195.0 + 190.0 * (i % COLUMNS) as f32,
+        612.0 - 163.0 * (i / COLUMNS) as f32,
     )
 }
 
@@ -46,6 +59,8 @@ pub enum Press {
     Restart,
     Next,
     Level(usize),
+    /// Turn the menu to this page.
+    Page(usize),
 }
 
 #[derive(Resource, Default)]
@@ -53,6 +68,8 @@ pub struct Session {
     pub index: usize,
     /// The menu is open, and the game waits.
     pub menu: bool,
+    /// Which page of it is showing.
+    pub page: usize,
     /// There's a front page to go back to.
     pub can_leave: bool,
     /// Names of the levels finished. Names, not numbers, so adding or
@@ -62,12 +79,14 @@ pub struct Session {
 
 impl Session {
     pub fn load() -> Self {
-        Self {
+        let mut session = Self {
             menu: true,
             can_leave: kit::site::has_front_page(),
             done: parse(&storage::read(SAVE).unwrap_or_default()),
             ..default()
-        }
+        };
+        session.page = page_of(session.next_up().unwrap_or(0));
+        session
     }
 
     pub fn level(&self) -> &'static Level {
@@ -81,6 +100,21 @@ impl Session {
     /// The first level not finished yet.
     pub fn next_up(&self) -> Option<usize> {
         (0..LEVELS.len()).find(|&i| !self.is_done(i))
+    }
+
+    /// The pages before and after this one, if there are any.
+    pub fn page_back(&self) -> Option<usize> {
+        self.page.checked_sub(1)
+    }
+
+    pub fn page_on(&self) -> Option<usize> {
+        Some(self.page + 1).filter(|&p| p < PAGES)
+    }
+
+    /// Open the menu at the page of the level being played.
+    fn open_menu(&mut self) {
+        self.menu = true;
+        self.page = page_of(self.index);
     }
 
     /// Remember that this level is finished.
@@ -97,7 +131,14 @@ impl Session {
             if self.can_leave && on(LEAVE) {
                 return Some(Press::Leave);
             }
+            if let Some(page) = self.page_back().filter(|_| on(BACK)) {
+                return Some(Press::Page(page));
+            }
+            if let Some(page) = self.page_on().filter(|_| on(ON)) {
+                return Some(Press::Page(page));
+            }
             return (0..LEVELS.len())
+                .filter(|&i| page_of(i) == self.page)
                 .find(|&i| (p - tile_at(i)).abs().cmple(TILE / 2.0).all())
                 .map(Press::Level);
         }
@@ -115,12 +156,13 @@ impl Session {
 
     pub fn press(&mut self, press: Press, game: &mut Game) {
         match press {
-            Press::Menu => self.menu = true,
+            Press::Menu => self.open_menu(),
             Press::Leave => kit::site::leave(),
-            Press::Next if self.index + 1 == LEVELS.len() => self.menu = true,
+            Press::Next if self.index + 1 == LEVELS.len() => self.open_menu(),
             Press::Next => self.open(self.index + 1, game),
             Press::Restart => self.open(self.index, game),
             Press::Level(i) => self.open(i, game),
+            Press::Page(p) => self.page = p,
         }
     }
 
@@ -158,15 +200,37 @@ mod tests {
     #[test]
     fn every_level_has_its_own_tile_on_screen() {
         let game = Game::new(&LEVELS[0]);
-        let s = Session {
+        let mut s = Session {
             menu: true,
             ..default()
         };
         for i in 0..LEVELS.len() {
+            s.page = page_of(i);
             assert_eq!(s.button_at(tile_at(i), &game), Some(Press::Level(i)));
             let edge = tile_at(i) - TILE / 2.0;
             assert!(edge.min_element() > 0.0);
         }
+    }
+
+    #[test]
+    fn arrows_turn_through_every_page() {
+        let mut game = Game::new(&LEVELS[0]);
+        let mut s = Session {
+            menu: true,
+            ..default()
+        };
+        assert_eq!(s.button_at(BACK.0, &game), None);
+        for page in 1..PAGES {
+            let press = s.button_at(ON.0, &game).unwrap();
+            s.press(press, &mut game);
+            assert_eq!((s.page, s.menu), (page, true));
+        }
+        assert_eq!(s.button_at(ON.0, &game), None);
+        assert_eq!(s.button_at(BACK.0, &game), Some(Press::Page(PAGES - 2)));
+        // The menu opens where the level is.
+        s.open(0, &mut game);
+        s.press(Press::Menu, &mut game);
+        assert_eq!(s.page, 0);
     }
 
     #[test]

@@ -13,6 +13,7 @@ mod game;
 mod ground;
 mod input;
 mod level;
+mod levels;
 mod physics;
 mod render;
 mod sand;

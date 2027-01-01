@@ -254,9 +254,11 @@ mod tests {
             for _ in 0..TRIES {
                 let mut script = Script::parse(text);
                 for (a, b) in script.steps.iter_mut().filter_map(|s| s.rub.as_mut()) {
-                    for p in [a, b] {
-                        *p += Vec2::new(rng.signed(), rng.signed()) * 8.0;
-                    }
+                    let tap = a == b;
+                    let mut off = || Vec2::new(rng.signed(), rng.signed()) * 8.0;
+                    *a += off();
+                    // A tap is still a tap: down and up in one place.
+                    *b = if tap { *a } else { *b + off() };
                 }
                 let (_, game) = run(i, script, ticks.parse::<u32>().unwrap() + 300);
                 if game.phase != Phase::Complete {
