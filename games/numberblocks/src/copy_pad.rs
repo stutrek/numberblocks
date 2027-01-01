@@ -9,7 +9,7 @@ use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, fits};
 use crate::piece::shape::{Shape, copy_candidates};
 use crate::piece::{Body, Leader, Piece, bottom_center, place_near, top_center};
-use crate::render::{INK, ray_color};
+use crate::render::{INK, darker, ray_color, rounded};
 
 /// The biggest number a copy pad makes: past this there's no room.
 const MOST: u32 = 100;
@@ -64,12 +64,12 @@ impl CopyPad {
             ))
             .with_children(|c| {
                 c.spawn((
-                    Sprite::from_color(crate::render::darker(GOLD, 0.65), Vec2::new(w, h)),
+                    rounded(darker(GOLD, 0.65), Vec2::new(w, h), 4.5),
                     Transform::default(),
                 ));
                 c.spawn((
                     PadTop,
-                    Sprite::from_color(GOLD, Vec2::new(w - 4.0, h - 4.0)),
+                    rounded(GOLD, Vec2::new(w - 4.0, h - 4.0), 3.0),
                     Transform::from_xyz(0.0, 0.0, 0.01),
                 ));
                 c.spawn((
@@ -194,7 +194,7 @@ pub fn run_copying(
             commands.spawn((
                 LevelEntity,
                 CopyGhost,
-                Sprite::from_color(ray_color(v).with_alpha(0.45), size - 2.0),
+                rounded(ray_color(v).with_alpha(0.45), size - 2.0, 7.0),
                 Transform::from_translation((at + size / 2.0).extend(9.0)),
             ));
             c.done += 1;

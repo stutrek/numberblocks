@@ -11,6 +11,7 @@
 //! `k` is the one for building step `k`.
 
 use bevy::prelude::*;
+use bevy::text::TextLayoutInfo;
 
 use crate::game::{Game, Phase};
 use crate::level::LevelData;
@@ -18,7 +19,7 @@ use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, Tile, TileGrid};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Leader, Piece, top_center};
-use crate::render::{Art, INK, block_style, ray_color, spawn_tiles};
+use crate::render::{INK, WHITE, badge, block, ray_color, rounded, spawn_tiles};
 use crate::sound::{Sfx, Sound};
 use kit::fx::{Burst, Fx};
 
@@ -81,6 +82,11 @@ pub struct StairGhost;
 pub struct StairTotal;
 #[derive(Component)]
 pub struct StairTotalNumber;
+/// The white plate behind the total, and its dark edge: how much bigger
+/// than the plate it is all round.
+#[derive(Component)]
+pub struct StairTotalPlate(f32);
+const PLATE: Vec2 = Vec2::new(16.0, 62.0);
 
 fn parse_tile(s: &str) -> Tile {
     match s.to_ascii_lowercase().as_str() {
@@ -124,13 +130,25 @@ pub fn spawn_staircase(commands: &mut Commands, level: &LevelData, rect: Aabb, s
         TextFont::from_font_size(26.0),
         TextColor(INK),
         bevy::sprite::Anchor::CENTER_LEFT,
-        Transform::from_translation(top.extend(3.0)),
-        children![(
-            StairTotalNumber,
-            TextSpan::new(""),
-            TextFont::from_font_size(56.0),
-            TextColor(INK),
-        )],
+        Transform::from_translation((top + Vec2::new(PLATE.x + 8.0, 0.0)).extend(3.0)),
+        children![
+            (
+                StairTotalNumber,
+                TextSpan::new(""),
+                TextFont::from_font_size(56.0),
+                TextColor(INK),
+            ),
+            (
+                StairTotalPlate(0.0),
+                rounded(WHITE, PLATE, 20.0),
+                Transform::from_xyz(0.0, 0.0, -0.1),
+            ),
+            (
+                StairTotalPlate(3.0),
+                rounded(INK, PLATE, 23.0),
+                Transform::from_xyz(0.0, 0.0, -0.2),
+            ),
+        ],
     ));
     commands.spawn((
         LevelEntity,
@@ -158,23 +176,12 @@ fn spawn_column(commands: &mut Commands, rect: Aabb, k: u32, alpha: f32, ghost: 
     }
     e.with_children(|c| {
         for i in 0..k {
-            let (fill, border) = block_style(k, i);
             let center = Vec2::new(TILE / 2.0, (i as f32 + 0.5) * TILE);
-            c.spawn((
-                Sprite::from_color(border.with_alpha(alpha), Vec2::splat(TILE)),
-                Transform::from_translation(center.extend(0.0)),
-            ));
-            c.spawn((
-                Sprite::from_color(fill.with_alpha(alpha), Vec2::splat(TILE - 6.0)),
-                Transform::from_translation(center.extend(0.01)),
-            ));
+            let mut sprite = block(k, i, TILE);
+            sprite.color = Color::WHITE.with_alpha(alpha);
+            c.spawn((sprite, Transform::from_translation(center.extend(0.0))));
         }
-        c.spawn((
-            Text2d::new(k.to_string()),
-            TextFont::from_font_size(if ghost { 26.0 } else { 18.0 }),
-            TextColor(INK.with_alpha(if ghost { 0.8 } else { 1.0 })),
-            Transform::from_xyz(TILE / 2.0, k as f32 * TILE + 14.0, 0.02),
-        ));
+        badge(c, k, Vec2::new(TILE / 2.0, k as f32 * TILE + 15.0), 0.02);
     });
 }
 
@@ -183,7 +190,6 @@ fn spawn_column(commands: &mut Commands, rect: Aabb, k: u32, alpha: f32, ghost: 
 fn show_round(
     commands: &mut Commands,
     game: &mut Game,
-    art: &Art,
     s: &mut Staircase,
     tiles: &Query<Entity, With<TileLayer>>,
     pickups: &Query<Entity, With<Pickup>>,
@@ -210,7 +216,13 @@ fn show_round(
             Transform::default(),
             Visibility::default(),
         ))
-        .with_children(|c| spawn_tiles(c, &game.level.grid, art, kind));
+        .with_children(|c| {
+            // The steps built so far are blocks (see `spawn_column`), so no
+            // earth or grass there.
+            let at = (s.origin / TILE).round().as_ivec2();
+            let steps = IRect::from_corners(at, at + IVec2::splat(s.built as i32));
+            spawn_tiles(c, &game.level.grid, kind, steps)
+        });
 
     for e in pickups {
         commands.entity(e).despawn();
@@ -234,7 +246,6 @@ fn show_round(
 pub fn build_stairs(
     mut commands: Commands,
     mut game: ResMut<Game>,
-    art: Res<Art>,
     mut sfx: ResMut<Sfx>,
     mut fx: ResMut<Fx>,
     mut stairs: Query<&mut Staircase>,
@@ -251,15 +262,7 @@ pub fn build_stairs(
     }
     // Everyone was lost (or this is the start): put the round out afresh.
     if pieces.is_empty() || s.shown != s.round() {
-        show_round(
-            &mut commands,
-            &mut game,
-            &art,
-            &mut s,
-            &tiles,
-            &pickups,
-            &ghosts,
-        );
+        show_round(&mut commands, &mut game, &mut s, &tiles, &pickups, &ghosts);
     }
 
     let k = s.built + 1;
@@ -320,7 +323,16 @@ pub fn build_stairs(
 pub fn show_stair_total(
     time: Res<Time>,
     stairs: Query<&Staircase>,
-    mut total: Query<(&mut Text2d, &mut Transform), With<StairTotal>>,
+    mut total: Query<(&mut Text2d, &mut Transform, &TextLayoutInfo), With<StairTotal>>,
+    mut plates: Query<
+        (
+            &StairTotalPlate,
+            &mut Sprite,
+            &mut Transform,
+            &mut Visibility,
+        ),
+        Without<StairTotal>,
+    >,
     mut number: Query<&mut TextSpan, With<StairTotalNumber>>,
     mut shown: Local<Option<u32>>,
     mut pop: Local<f32>,
@@ -329,7 +341,7 @@ pub fn show_stair_total(
         *shown = None;
         return;
     };
-    let Ok((mut text, mut tf)) = total.single_mut() else {
+    let Ok((mut text, mut tf, layout)) = total.single_mut() else {
         return;
     };
     if *shown != Some(s.built) {
@@ -354,4 +366,17 @@ pub fn show_stair_total(
     }
     *pop = (*pop - time.delta_secs() * 2.5).max(0.0);
     tf.scale = Vec3::splat(1.0 + 0.3 * *pop * *pop);
+    let w = layout.size.x / layout.scale_factor.max(0.01);
+    for (plate, mut sprite, mut at, mut vis) in &mut plates {
+        let size = Vec2::new(w + 2.0 * PLATE.x, PLATE.y) + 2.0 * plate.0;
+        if sprite.custom_size != Some(size) {
+            *sprite = rounded(sprite.color, size, 20.0 + plate.0);
+        }
+        at.translation.x = w / 2.0;
+        vis.set_if_neq(if s.built == 0 {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
+    }
 }

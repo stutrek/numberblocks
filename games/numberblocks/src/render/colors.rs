@@ -29,17 +29,42 @@ const RAINBOW: [Color; 7] = [
 ];
 const GREYS: [Color; 3] = [rgb(94, 96, 100), rgb(142, 144, 148), rgb(191, 193, 196)];
 
-pub const SKY: Color = rgb(159, 216, 245);
-pub const CANYON_SKY: Color = rgb(255, 214, 170);
-pub const SPACE: Color = rgb(14, 16, 40);
-pub const TRACK_SKY: Color = rgb(206, 238, 196);
+/// What a kind of level looks like: its sky from top to bottom, three rows
+/// of hills from the furthest to the nearest, and its ground.
+pub struct Scenery {
+    pub sky: [Color; 2],
+    pub hills: [Color; 3],
+    pub earth: Color,
+    /// Grass, sand or dust on top of the earth.
+    pub top: Color,
+}
 
-pub fn sky_for(kind: LevelKind) -> Color {
+pub fn scenery(kind: LevelKind) -> Scenery {
     match kind {
-        LevelKind::Land => SKY,
-        LevelKind::Rays => CANYON_SKY,
-        LevelKind::Rocket => SPACE,
-        LevelKind::Race => TRACK_SKY,
+        LevelKind::Land => Scenery {
+            sky: [rgb(116, 196, 242), rgb(217, 242, 251)],
+            hills: [rgb(181, 223, 214), rgb(147, 207, 166), rgb(116, 189, 120)],
+            earth: rgb(138, 90, 54),
+            top: rgb(93, 187, 76),
+        },
+        LevelKind::Rays => Scenery {
+            sky: [rgb(255, 185, 138), rgb(255, 233, 196)],
+            hills: [rgb(244, 180, 140), rgb(231, 154, 114), rgb(213, 127, 91)],
+            earth: rgb(178, 84, 54),
+            top: rgb(244, 168, 100),
+        },
+        LevelKind::Rocket => Scenery {
+            sky: [rgb(21, 19, 58), rgb(64, 44, 120)],
+            hills: [rgb(43, 35, 88), rgb(58, 45, 112), rgb(75, 58, 136)],
+            earth: rgb(109, 106, 134),
+            top: rgb(179, 176, 204),
+        },
+        LevelKind::Race => Scenery {
+            sky: [rgb(122, 206, 232), rgb(226, 246, 226)],
+            hills: [rgb(196, 229, 205), rgb(160, 214, 160), rgb(128, 196, 118)],
+            earth: rgb(84, 86, 100),
+            top: rgb(245, 245, 240),
+        },
     }
 }
 pub const INK: Color = rgb(30, 30, 50);
@@ -47,6 +72,13 @@ pub const INK: Color = rgb(30, 30, 50);
 pub(crate) fn darker(c: Color, f: f32) -> Color {
     let s = c.to_srgba();
     Color::srgb(s.red * f, s.green * f, s.blue * f)
+}
+
+/// `c`, mixed `f` of the way to white.
+pub(crate) fn lighter(c: Color, f: f32) -> Color {
+    let s = c.to_srgba();
+    let up = |v: f32| v + (1.0 - v) * f;
+    Color::srgb(up(s.red), up(s.green), up(s.blue))
 }
 
 /// Colour of the `j`th block (counting from the bottom-left, row by row) of

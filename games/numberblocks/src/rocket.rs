@@ -10,7 +10,7 @@ use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, fits};
 use crate::pickups::Pickup;
 use crate::piece::{Body, Intent, Leader, Piece, bottom_center};
-use crate::render::{Art, INK, ray_color};
+use crate::render::{Paint, ink_on, pic, ray_color, rounded, tinted};
 use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
 use kit::fx::{Burst, Fx};
@@ -92,65 +92,80 @@ pub fn spawn_launch_pad(commands: &mut Commands, rect: Aabb) {
     commands.spawn((
         LevelEntity,
         LaunchPad(rect),
-        Sprite::from_color(Color::srgb(0.55, 0.57, 0.62), Vec2::new(w, 10.0)),
+        rounded(Color::srgb(0.45, 0.47, 0.56), Vec2::new(w, 11.0), 4.5),
         Transform::from_translation(Vec2::new(rect.center().x, rect.min.y + 5.0).extend(1.0)),
         children![
             (
-                Sprite::from_color(Color::srgb(1.0, 0.82, 0.12), Vec2::new(w, 3.0)),
-                Transform::from_xyz(0.0, 4.0, 0.1)
+                rounded(Color::srgb(1.0, 0.82, 0.12), Vec2::new(w - 5.0, 4.0), 2.0),
+                Transform::from_xyz(0.0, 2.0, 0.1)
             ),
             (
                 Text2d::new("10"),
-                TextFont::from_font_size(14.0),
-                TextColor(INK),
-                Transform::from_xyz(0.0, -14.0, 0.1),
+                TextFont::from_font_size(16.0),
+                TextColor(Color::WHITE),
+                Transform::from_xyz(0.0, -19.0, 0.1),
             ),
         ],
     ));
 }
 
-pub fn spawn_planet(
-    commands: &mut Commands,
-    art: &Art,
-    mats: &mut Assets<ColorMaterial>,
-    rect: Aabb,
-    number: u32,
-) {
+pub fn spawn_planet(commands: &mut Commands, rect: Aabb, number: u32) {
     let radius = rect.size().min_element() / 2.0;
-    let color = ray_color(number).mix(&Color::WHITE, 0.15);
-    let ring = if number >= 10 { Color::WHITE } else { color };
-    commands.spawn((
-        LevelEntity,
-        Planet {
-            center: rect.center(),
-            radius,
-            number,
-            visited: false,
-        },
-        Transform::from_translation(rect.center().extend(0.3)),
-        Visibility::default(),
-        children![
-            (
-                Mesh2d(art.circle.clone()),
-                MeshMaterial2d(mats.add(ring)),
-                Transform::from_scale(Vec3::splat(radius + 5.0)),
-            ),
-            (
-                Mesh2d(art.circle.clone()),
-                MeshMaterial2d(mats.add(color)),
-                Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(radius)),
-            ),
-            (
-                Text2d::new(number.to_string()),
-                TextFont::from_font_size(30.0),
-                TextColor(INK),
-                Transform::from_xyz(0.0, 0.0, 0.2),
-            ),
-        ],
-    ));
+    let color = ray_color(number).mix(&Color::WHITE, 0.08);
+    let ink = ink_on(color);
+    let full = Vec2::splat(radius * 2.0);
+    commands
+        .spawn((
+            LevelEntity,
+            Planet {
+                center: rect.center(),
+                radius,
+                number,
+                visited: false,
+            },
+            Transform::from_translation(rect.center().extend(0.3)),
+            Visibility::default(),
+            children![
+                (
+                    tinted(Paint::Dot, full + 26.0, color.with_alpha(0.25)),
+                    Transform::default(),
+                ),
+                (
+                    tinted(Paint::Dot, full, color),
+                    Transform::from_xyz(0.0, 0.0, 0.05),
+                ),
+                (
+                    pic(Paint::PlanetSkin, full),
+                    Transform::from_xyz(0.0, 0.0, 0.1),
+                ),
+                (
+                    Text2d::new(number.to_string()),
+                    TextFont::from_font_size((radius * 0.72).max(24.0)),
+                    TextColor(ink),
+                    Transform::from_xyz(0.0, radius * 0.3, 0.2),
+                ),
+            ],
+        ))
+        // A friendly face under its number.
+        .with_children(|c| {
+            c.spawn((
+                Transform::from_xyz(0.0, 0.0, 0.2).with_scale(Vec3::splat(radius / 42.0)),
+                Visibility::default(),
+            ))
+            .with_children(|c| {
+                crate::render::face(
+                    c,
+                    Vec2::new(0.0, -8.0),
+                    8.0,
+                    -19.0,
+                    0.0,
+                    Some(crate::piece::Mood::default()),
+                )
+            });
+        });
 }
 
-pub fn spawn_asteroid(commands: &mut Commands, art: &Art, rect: Aabb, offset: Vec2, speed: f32) {
+pub fn spawn_asteroid(commands: &mut Commands, rect: Aabb, offset: Vec2, speed: f32) {
     let radius = rect.size().min_element() / 2.0 * 0.9;
     let from = rect.center();
     commands.spawn((
@@ -162,21 +177,8 @@ pub fn spawn_asteroid(commands: &mut Commands, art: &Art, rect: Aabb, offset: Ve
             radius,
             t: 0.0,
         },
-        Mesh2d(art.circle.clone()),
-        MeshMaterial2d(art.rock_mat.clone()),
-        Transform::from_translation(from.extend(2.5)).with_scale(Vec3::splat(radius)),
-        children![
-            (
-                Mesh2d(art.circle.clone()),
-                MeshMaterial2d(art.crater_mat.clone()),
-                Transform::from_xyz(-0.3, 0.25, 0.1).with_scale(Vec3::splat(0.28)),
-            ),
-            (
-                Mesh2d(art.circle.clone()),
-                MeshMaterial2d(art.crater_mat.clone()),
-                Transform::from_xyz(0.35, -0.2, 0.1).with_scale(Vec3::splat(0.18)),
-            ),
-        ],
+        pic(Paint::Asteroid, Vec2::splat(radius * 2.1)),
+        Transform::from_translation(from.extend(2.5)),
     ));
 }
 

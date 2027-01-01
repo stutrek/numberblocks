@@ -6,7 +6,7 @@ use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE, move_and_collide};
 use crate::piece::{Body, GRAVITY, MAX_FALL, Piece, bottom_center, rect_at, refit, top_center};
-use crate::render::{INK, block_style};
+use crate::render::{INK, Paint, block, block_style, ink_on, rounded, tinted};
 
 #[derive(Component)]
 pub struct Pickup {
@@ -96,6 +96,16 @@ impl Pickup {
         } else {
             format!("+{value}")
         };
+        // A plain block is drawn like any other; the gold doubler and the
+        // white bundle card are a frame with a face on it.
+        let plain = !double && bundle.is_none();
+        let size = Vec2::splat(PICKUP_SIZE);
+        let (body, face, ink) = if plain {
+            (block(value, 0, PICKUP_SIZE), Color::NONE, ink_on(fill))
+        } else {
+            let frame = rounded(border, size, 5.5);
+            (frame, fill, INK)
+        };
         let mut e = commands.spawn((
             LevelEntity,
             Pickup {
@@ -109,16 +119,25 @@ impl Pickup {
             Transform::from_translation(rect.center().extend(5.0)),
             Visibility::default(),
             children![
-                Sprite::from_color(border, Vec2::splat(PICKUP_SIZE)),
+                // A soft light behind it: "come and get me".
                 (
-                    Sprite::from_color(fill, Vec2::splat(PICKUP_SIZE - 6.0)),
-                    Transform::from_xyz(0.0, 0.0, 0.01)
+                    tinted(
+                        Paint::Glow,
+                        Vec2::splat(PICKUP_SIZE * 2.3),
+                        Color::srgba(1.0, 0.97, 0.75, 0.85),
+                    ),
+                    Transform::from_xyz(0.0, 0.0, -0.02),
+                ),
+                (body, Transform::default()),
+                (
+                    rounded(face, size - 5.0, 4.0),
+                    Transform::from_xyz(0.0, 0.0, 0.01),
                 ),
                 (
                     Text2d::new(label),
-                    TextFont::from_font_size(14.0),
-                    TextColor(INK),
-                    Transform::from_xyz(0.0, label_y, 0.02),
+                    TextFont::from_font_size(if value > 9 { 13.0 } else { 15.5 }),
+                    TextColor(ink),
+                    Transform::from_xyz(0.0, label_y, 0.03),
                 ),
             ],
         ));
@@ -133,18 +152,13 @@ impl Pickup {
             e.with_children(|c| {
                 for r in 0..s.rows {
                     for col in 0..s.cols {
-                        let (f, b) = block_style(value, r * s.cols + col);
                         let at = Vec2::new(
                             (col as f32 - (s.cols as f32 - 1.0) / 2.0) * cell,
                             (r as f32 - (s.rows as f32 - 1.0) / 2.0) * cell,
                         );
                         c.spawn((
-                            Sprite::from_color(b, Vec2::splat(cell - 0.5)),
+                            block(value, r * s.cols + col, cell - 0.5),
                             Transform::from_translation(at.extend(0.015)),
-                            children![(
-                                Sprite::from_color(f, Vec2::splat(cell - 2.5)),
-                                Transform::from_xyz(0.0, 0.0, 0.001),
-                            )],
                         ));
                     }
                 }

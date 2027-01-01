@@ -257,9 +257,9 @@ fn build_panel(c: &mut ChildSpawnerCommands, game: &Game, art: &PartyArt, last: 
                                 let at = SLOTS_AT + SLOT_EVERY * i as f32;
                                 slot.spawn((
                                     Node {
-                                        width: px(36),
-                                        height: px(36),
-                                        border: UiRect::all(px(5)),
+                                        width: px(30),
+                                        height: px(30),
+                                        border: UiRect::all(px(4)),
                                         border_radius: BorderRadius::all(px(6)),
                                         ..default()
                                     },

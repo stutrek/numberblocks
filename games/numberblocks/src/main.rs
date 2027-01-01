@@ -62,7 +62,7 @@ fn main() {
             "Number Blocks",
             kit::dev::window_size(),
         ))
-        .insert_resource(ClearColor(render::SKY))
+        .insert_resource(ClearColor(render::scenery(level::LevelKind::Land).sky[1]))
         .insert_resource(Time::<Fixed>::from_hz(60.0))
         .insert_resource(levels)
         .insert_resource(game)
@@ -84,7 +84,7 @@ fn main() {
         .add_systems(
             Startup,
             (
-                render::setup_art,
+                render::paint_art,
                 sound::setup_sounds,
                 camera::spawn_camera,
                 (
@@ -103,7 +103,7 @@ fn main() {
                 ui::shape_chooser::spawn_shape_modal,
                 ui::actions_menu::spawn_actions_menu,
                 kit::dev::set_speed,
-                fx::spawn_saying(render::INK),
+                ui::sums::spawn_sum,
             ),
         )
         .add_systems(
@@ -130,12 +130,14 @@ fn main() {
         .add_systems(
             Update,
             (
+                render::dress_backdrop,
                 render::rebuild_piece_visuals,
                 naughty::draw_naughty,
                 ui::party::run_party,
                 ui::party::animate_party,
                 fx::spawn_bursts,
                 fx::update_particles,
+                ui::sums::round_particles,
             )
                 .after(level::spawn::load_pending_level),
         )
@@ -197,6 +199,8 @@ fn main() {
                     render::animate_outline,
                     rays::animate_rays,
                     render::animate_lava,
+                    render::animate_flags,
+                    render::blink,
                     pickups::animate_pickups,
                     hazards::place_fireballs,
                     mechanisms::show_plates,
@@ -205,12 +209,13 @@ fn main() {
                 ),
                 (
                     camera::follow_camera,
+                    render::move_backdrop.after(camera::follow_camera),
                     ui::hud::update_hud,
                     ui::split::update_split_modal,
                     ui::shape_chooser::update_shape_modal,
                     ui::actions_menu::update_actions_menu,
                     sound::play_sounds,
-                    fx::show_says,
+                    ui::sums::show_sums.after(render::sync_piece_transforms),
                     mechanisms::show_doors,
                     ui::toolbar::update_toolbar,
                     ui::toolbar::apply_layout,

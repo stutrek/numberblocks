@@ -17,6 +17,7 @@ use crate::game::{Game, Levels, world_name};
 use crate::input::{MenuAction, MenuInput};
 use crate::level::{LevelKind, endless};
 use crate::progress::Progress;
+use crate::render::{darker, ink_on, number_color};
 use crate::sound::{Sfx, Sound};
 use crate::ui::controls::{Do, paint_action};
 use crate::ui::preview;
@@ -78,7 +79,12 @@ pub struct TabLock(u32);
 #[derive(Component)]
 pub struct LockedPage;
 
-const TAB: Color = Color::srgba(1.0, 1.0, 1.0, 0.55);
+/// Stands up off the page, like a toy: a solid edge underneath.
+pub fn raised(color: Color) -> BoxShadow {
+    BoxShadow::new(color, px(0), px(5), px(0), px(1))
+}
+
+const TAB: Color = Color::srgba(1.0, 1.0, 1.0, 0.6);
 const TAB_ON: Color = Color::srgb(1.0, 1.0, 1.0);
 const TAB_LOCKED: Color = Color::srgba(0.6, 0.6, 0.65, 0.5);
 
@@ -135,6 +141,7 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
             (w, first.map(|l| images.add(preview::paint(l))))
         })
         .collect();
+    let meadow = images.add(preview::paint_meadow());
     let root = commands
         .spawn((
             MenuRoot,
@@ -148,11 +155,23 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
                 padding: UiRect::top(px(16)),
                 ..default()
             },
-            BackgroundColor(Color::srgba(0.62, 0.85, 0.96, 0.96)),
             GlobalZIndex(20),
         ))
         .id();
     commands.entity(root).with_children(|c| {
+        // The meadow, right to the edges of the screen.
+        c.spawn((
+            ImageNode::new(meadow).with_mode(NodeImageMode::Stretch),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(0),
+                top: px(0),
+                width: percent(100),
+                height: percent(100),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
         // Back to the site's front page, in the other corner from the house
         // that opens this menu, so tapping that twice doesn't leave.
         if kit::site::has_front_page() {
@@ -178,11 +197,32 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
             ..default()
         })
         .with_children(|row| {
+            // Each letter in a number's colour, on a white plate.
             row.spawn((
-                Text::new("Number Blocks"),
-                TextFont::from_font_size(46.0),
-                TextColor(INK),
-            ));
+                Node {
+                    padding: UiRect::axes(px(22), px(2)),
+                    border: UiRect::all(px(4)),
+                    border_radius: BorderRadius::all(px(26)),
+                    ..default()
+                },
+                BackgroundColor(Color::WHITE),
+                BorderColor::all(INK),
+                raised(INK.with_alpha(0.25)),
+            ))
+            .with_children(|plate| {
+                plate
+                    .spawn((Text::new(""), TextFont::from_font_size(46.0)))
+                    .with_children(|t| {
+                        for (i, ch) in "Number Blocks".chars().enumerate() {
+                            let n = [1, 2, 4, 5, 6, 8][i % 6];
+                            t.spawn((
+                                TextSpan::new(ch),
+                                TextFont::from_font_size(46.0),
+                                TextColor(darker(number_color(n), 0.94)),
+                            ));
+                        }
+                    });
+            });
             row.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::FlexEnd,
@@ -221,6 +261,7 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
                     },
                     BackgroundColor(TAB),
                     BorderColor::all(Color::WHITE),
+                    raised(INK.with_alpha(0.18)),
                 ))
                 .with_children(|tab| {
                     tab.spawn(Node {
@@ -258,7 +299,7 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
                     tab.spawn((
                         Text::new(world_name(world)),
                         TextFont::from_font_size(13.0),
-                        TextColor(INK.with_alpha(0.7)),
+                        TextColor(INK.with_alpha(0.85)),
                     ));
                 })
                 .observe(
@@ -272,7 +313,7 @@ pub fn spawn_menu(mut commands: Commands, levels: Res<Levels>, mut images: ResMu
             PageTitle,
             Text::new(""),
             TextFont::from_font_size(15.0),
-            TextColor(INK.with_alpha(0.6)),
+            TextColor(INK.with_alpha(0.75)),
         ));
         c.spawn((
             LockedPage,
@@ -529,6 +570,7 @@ pub fn build_level_tiles(
                 },
                 BackgroundColor(color),
                 BorderColor::all(Color::WHITE),
+                raised(INK.with_alpha(0.22)),
             ))
             .with_children(|t| {
                 t.spawn((
@@ -557,7 +599,7 @@ pub fn build_level_tiles(
                 t.spawn((
                     Text::new(label),
                     TextFont::from_font_size(16.0),
-                    TextColor(INK.with_alpha(0.75)),
+                    TextColor(ink_on(color)),
                     TextLayout::justify(Justify::Center),
                 ));
                 // The level's number, on the picture's top-left corner.

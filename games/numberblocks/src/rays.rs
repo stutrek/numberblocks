@@ -10,7 +10,7 @@ use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, TILE};
 use crate::piece::shape::{Shape, ray_shape};
 use crate::piece::{Body, Leader, Piece, Riding, bottom_center, place_near};
-use crate::render::{INK, ray_color};
+use crate::render::{Paint, badge, ray_color, rounded, tinted};
 use crate::rocket::Rocket;
 use crate::say::{Glyph, Pic, Say};
 
@@ -97,7 +97,7 @@ pub fn spawn_ray(commands: &mut Commands, rect: Aabb, k: u32, dir: Vec2) {
         children.push(
             commands
                 .spawn((
-                    Sprite::from_color(color.with_alpha(0.35), sz),
+                    rounded(color.with_alpha(0.32), sz, strand_w / 2.0),
                     Transform::from_translation(pos.extend(0.0)),
                 ))
                 .id(),
@@ -105,11 +105,8 @@ pub fn spawn_ray(commands: &mut Commands, rect: Aabb, k: u32, dir: Vec2) {
         let length = if vertical { size.y } else { size.x };
         let dashes = (length / (TILE * 1.5)).ceil() as i32;
         for d in 0..dashes {
-            let dash_size = if vertical {
-                Vec2::new(strand_w, TILE * 0.5)
-            } else {
-                Vec2::new(TILE * 0.5, strand_w)
-            };
+            // Arrow heads, pointing the way it goes.
+            let turn = dir.to_angle() - std::f32::consts::FRAC_PI_2;
             children.push(
                 commands
                     .spawn((
@@ -117,8 +114,9 @@ pub fn spawn_ray(commands: &mut Commands, rect: Aabb, k: u32, dir: Vec2) {
                             ray,
                             phase: d as f32 * TILE * 1.5,
                         },
-                        Sprite::from_color(color.with_alpha(0.9), dash_size),
-                        Transform::from_translation(pos.extend(0.1)),
+                        tinted(Paint::Chevron, Vec2::new(18.0, 16.5), color),
+                        Transform::from_translation(pos.extend(0.1))
+                            .with_rotation(Quat::from_rotation_z(turn)),
                     ))
                     .id(),
             );
@@ -133,17 +131,10 @@ pub fn spawn_ray(commands: &mut Commands, rect: Aabb, k: u32, dir: Vec2) {
         } else {
             Vec2::new(16.0 * dir.x, size.y.max(strands) - size.y / 2.0 + 14.0)
         };
-    children.push(
-        commands
-            .spawn((
-                Text2d::new(format!("{k}")),
-                TextFont::from_font_size(22.0),
-                TextColor(INK),
-                Transform::from_translation(label_pos.extend(0.3)),
-            ))
-            .id(),
-    );
-    commands.entity(ray).add_children(&children);
+    commands
+        .entity(ray)
+        .add_children(&children)
+        .with_children(|c| badge(c, k, label_pos, 0.3));
 }
 
 pub fn animate_rays(

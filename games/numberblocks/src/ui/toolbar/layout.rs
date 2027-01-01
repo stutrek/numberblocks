@@ -66,6 +66,15 @@ impl ScreenLayout {
         }
     }
 
+    /// A button's colour while pressed.
+    pub(super) fn held_bg(&self) -> Color {
+        if self.compact {
+            Color::WHITE.with_alpha(0.9)
+        } else {
+            Color::srgb(0.86, 0.87, 0.89)
+        }
+    }
+
     /// A button's colour when not pressed: see-through over the game when
     /// compact.
     pub(super) fn button_bg(&self) -> Color {
@@ -126,6 +135,7 @@ pub(super) fn bar_node(l: &ScreenLayout) -> Node {
         Node {
             height: px(TOOLBAR_H),
             padding: UiRect::horizontal(px(PAD)),
+            border: UiRect::top(px(TURF_H)),
             ..base
         }
     }
@@ -194,6 +204,7 @@ pub fn apply_layout(
     texts: Query<(Entity, &HudText)>,
     mut nodes: Query<&mut Node>,
     mut colors: Query<&mut BackgroundColor>,
+    mut shadows: Query<&mut BoxShadow>,
 ) {
     if !layout.is_changed() {
         return;
@@ -220,6 +231,14 @@ pub fn apply_layout(
     }
     for (e, b) in &buttons {
         let size = l.size_of(b.action);
+        // A see-through button can't stand on a solid edge.
+        if let Ok(mut s) = shadows.get_mut(e) {
+            *s = if l.compact {
+                BoxShadow::default()
+            } else {
+                raised(darker(ring_color(b.action), 0.72))
+            };
+        }
         if let Ok(mut n) = nodes.get_mut(e) {
             n.width = px(size);
             n.height = px(size);
@@ -256,7 +275,9 @@ pub fn apply_layout(
     }
     for (e, t) in &texts {
         let show = match t {
-            HudText::Title | HudText::Hint => l.details,
+            HudText::Title => l.details,
+            // See `update_team`.
+            HudText::Hint => continue,
             HudText::Pieces => true,
         };
         if let Ok(mut n) = nodes.get_mut(e) {

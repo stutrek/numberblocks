@@ -47,7 +47,7 @@ Then add the key to the README's controls table and a letter to the script parse
 
 ## 5. Feel: visuals, sound and particles
 
-- Draw with simple meshes and sprites. The shared meshes and materials are in `src/render/level.rs` (`Art`), pieces in `src/render/piece.rs`, and colours from `src/render/colors.rs` (`block_style`, `ray_color`).
+- Draw with the pictures in `src/render/art.rs`, which any spawn function can use without a resource: `pic(Paint::X, size)`, `tinted(Paint::X, size, color)`, `rounded(color, size, radius)` for panels and posts, `block(value, i, size)` for a number's blocks and `badge` for a number on a white plate. For a new picture, add a `Paint` variant with an id of its own, list it in `all()` and paint it in `paint()`. Colours come from `src/render/colors.rs` (`block_style`, `ray_color`, `scenery`). It must read well on grass, sand and the night sky.
 - Sound: add a variant to `Sound` in `src/sound.rs` with a synthesised waveform, then call `sfx.play(Sound::X)`.
 - Particles: `fx.add(Burst::sparkle(pos, color))`; there are also `puff`, `smoke` and `confetti`.
 - When the game refuses something, call `game.refuse(&mut sfx, &mut piece, "why, in words a 5-year-old gets")`: it wobbles the piece, plays `Sound::Nope` and shows the toast. For something the player keeps doing every tick (pushing on a door, standing on the wrong spot), use `game.refuse_once`, which doesn't repeat the same no straight away.

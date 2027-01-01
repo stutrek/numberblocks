@@ -9,7 +9,7 @@ use kit::theme::{FAINT, INK};
 
 use crate::input::Action;
 use crate::piece::actions::MenuItem;
-use crate::render::block_style;
+use crate::render::{block_style, paint_block};
 
 /// Something there is a picture of.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -151,10 +151,8 @@ impl PaintPiece for Canvas {
                 // Blocks are numbered from the bottom-left, row by row.
                 let i = (rows - 1 - r) * cols + col;
                 let (fill, border) = block_style(value, i);
-                let c = at + Vec2::new(col as f32 + 0.5, r as f32 + 0.5) * cell;
-                let half = Vec2::splat(cell / 2.0);
-                self.fill(border, |p| rbox(p, c, half, 3.0));
-                self.fill(fill, |p| rbox(p, c, half - 2.5, 1.5));
+                let at = at + Vec2::new(col as f32, r as f32) * cell;
+                paint_block(self, at, cell, (fill, border));
             }
         }
     }

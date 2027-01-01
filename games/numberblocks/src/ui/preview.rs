@@ -10,7 +10,7 @@ use crate::level::{LevelData, LevelKind};
 use crate::mechanisms::{Gate, Plate};
 use crate::physics::Tile;
 use crate::piece::shape::default_shape;
-use crate::render::{block_style, darker, ray_color, rgb, sky_for};
+use crate::render::{block_style, hill_height, paint_block, ray_color, rgb, scenery};
 use kit::paint::{Canvas, circle, rbox, segment};
 use kit::rng::XorShift;
 
@@ -82,28 +82,53 @@ fn dot(c: &mut Canvas, v: &View, color: Color, x: f32, y: f32, r_tiles: f32) {
 /// A piece of `value` with its bottom-left at tile (x, y).
 fn piece(c: &mut Canvas, v: &View, value: u32, x: f32, y: f32) {
     let s = default_shape(value);
-    let edge = (v.s * 0.18).max(1.0) / v.s;
     for i in 0..value {
         let (col, row) = ((i % s.cols) as f32, (i / s.cols) as f32);
-        let (fill, border) = block_style(value, i);
-        tile_box(c, v, border, x + col, y + row, 1.0, 1.0);
-        tile_box(
-            c,
-            v,
-            fill,
-            x + col + edge,
-            y + row + edge,
-            1.0 - 2.0 * edge,
-            1.0 - 2.0 * edge,
+        let at = v.at(x + col, y + row + 1.0);
+        paint_block(c, at, v.s, block_style(value, i));
+    }
+}
+
+/// The sky from top to bottom, and the hills, as behind the level itself.
+fn backdrop(c: &mut Canvas, level: &LevelData) {
+    let look = scenery(level.kind);
+    const BANDS: usize = 24;
+    for i in 0..BANDS {
+        let t = i as f32 / (BANDS - 1) as f32;
+        let h = H as f32 / BANDS as f32;
+        let top = i as f32 * h;
+        let color = look.sky[0].mix(&look.sky[1], t);
+        c.fill_within(
+            color,
+            Vec2::new(0.0, top),
+            Vec2::new(W as f32, H as f32),
+            |_| -1.0,
         );
+    }
+    if level.kind == LevelKind::Rocket {
+        return;
+    }
+    // The picture is about 14 tiles of hills high, whatever the level's size.
+    let zoom = 448.0 / H as f32;
+    for (row, hill) in look.hills.into_iter().enumerate() {
+        let over =
+            |p: Vec2| (H as f32 - p.y) * zoom - hill_height(level.kind, row, p.x * zoom + 200.0);
+        c.fill(hill, |p| over(p) / zoom);
+    }
+    for (x, y, k) in [(0.22, 0.2, 1.0), (0.66, 0.13, 0.75), (0.88, 0.3, 0.6)] {
+        let at = Vec2::new(x * W as f32, y * H as f32);
+        c.fill(Color::WHITE.with_alpha(0.9), |p| {
+            rbox(p, at, Vec2::new(25.0, 7.0) * k, 7.0 * k)
+                .min(circle(p, at - Vec2::new(8.0, 7.0) * k, 9.0 * k))
+                .min(circle(p, at - Vec2::new(-6.0, 9.0) * k, 12.0 * k))
+        });
     }
 }
 
 pub fn paint(level: &LevelData) -> Image {
     let mut c = Canvas::new(W, H);
     let v = View::new(level);
-    let sky = sky_for(level.kind);
-    c.fill(sky, |_| -1.0);
+    backdrop(&mut c, level);
     if level.kind == LevelKind::Rocket {
         let mut rng = XorShift::new(7);
         for _ in 0..90 {
@@ -116,28 +141,23 @@ pub fn paint(level: &LevelData) -> Image {
     }
 
     // Tiles, only the ones in view.
-    let (earth, grass) = match level.kind {
-        LevelKind::Land => (rgb(122, 82, 48), rgb(88, 178, 72)),
-        LevelKind::Rays => (rgb(190, 96, 58), rgb(232, 150, 92)),
-        LevelKind::Rocket => (rgb(110, 108, 120), rgb(170, 168, 180)),
-        LevelKind::Race => (rgb(84, 86, 96), rgb(245, 245, 240)),
-    };
+    let look = scenery(level.kind);
     let grid = &level.grid;
     let first = v.x0.floor() as i32;
     let last = (v.x0 + W as f32 / v.s).ceil() as i32;
+    let mut turf = Vec::new();
     for y in 0..grid.height {
         for x in first.max(0)..last.min(grid.width) {
             let (fx, fy) = (x as f32, y as f32);
             match grid.get(x, y) {
                 Tile::Solid => {
-                    let shade = if (x + y) % 2 == 0 {
-                        earth
-                    } else {
-                        darker(earth, 0.92)
-                    };
-                    tile_box(&mut c, &v, shade, fx, fy, 1.0, 1.0);
-                    if grid.get(x, y + 1) != Tile::Solid {
-                        tile_box(&mut c, &v, grass, fx, fy + 0.72, 1.0, 0.28);
+                    // A little over its edges, so no seams show.
+                    let o = 0.5 / v.s;
+                    let bare = grid.get(x, y + 1) != Tile::Solid;
+                    let h = if bare { 1.0 } else { 1.0 + o };
+                    tile_box(&mut c, &v, look.earth, fx - o, fy - o, 1.0 + 2.0 * o, h + o);
+                    if bare && grid.get(x, y + 1) != Tile::Lava {
+                        turf.push((fx - o, fy + 0.7, 1.0 + 2.0 * o));
                     }
                 }
                 Tile::Lava => {
@@ -145,16 +165,20 @@ pub fn paint(level: &LevelData) -> Image {
                     tile_box(&mut c, &v, rgb(255, 180, 60), fx, fy + 0.65, 1.0, 0.15);
                 }
                 Tile::Spikes => {
-                    let spike = rgb(170, 176, 184);
+                    let spike = rgb(122, 131, 155);
                     let (a, b, tip) = (v.at(fx, fy), v.at(fx + 1.0, fy), v.at(fx + 0.5, fy + 0.7));
                     c.fill_within(spike, Vec2::new(a.x, tip.y) - 1.0, b + 1.0, |p| {
                         kit::paint::triangle(p, a, b, tip)
                     });
                 }
-                Tile::OneWay => tile_box(&mut c, &v, rgb(200, 163, 106), fx, fy + 0.75, 1.0, 0.25),
+                Tile::OneWay => tile_box(&mut c, &v, rgb(214, 158, 92), fx, fy + 0.75, 1.0, 0.25),
                 Tile::Empty => {}
             }
         }
+    }
+
+    for (x, y, w) in turf {
+        tile_box(&mut c, &v, look.top, x, y, w, 0.3);
     }
 
     // Big things behind, small things in front.
@@ -182,7 +206,10 @@ pub fn paint(level: &LevelData) -> Image {
             "Gate" => tile_box(&mut c, &v, Gate::COLOR, x, y, w, h),
             "Plate" => tile_box(&mut c, &v, Plate::COLOR, x, y, w, 0.3),
             "CopyPad" => tile_box(&mut c, &v, rgb(255, 214, 51), x, y, w, 0.3),
-            "NumberDoor" => tile_box(&mut c, &v, rgb(150, 98, 60), x, y, w, h),
+            "NumberDoor" => {
+                let n = e.int("Number", 2).max(1) as u32;
+                tile_box(&mut c, &v, ray_color(n).with_alpha(0.85), x, y, w, h);
+            }
             "LaunchPad" => {
                 tile_box(&mut c, &v, rgb(140, 145, 158), x, y, w, 0.35);
                 tile_box(&mut c, &v, rgb(255, 209, 31), x, y + 0.3, w, 0.1);
@@ -214,10 +241,28 @@ pub fn paint(level: &LevelData) -> Image {
                 dot(&mut c, &v, rgb(60, 50, 50), cx, cy, 0.25);
             }
             "Octonaughty" => piece(&mut c, &v, 8, x, y),
-            "Checkpoint" => flag(&mut c, &v, rgb(232, 38, 43), x + 0.3, y),
-            "Exit" | "Stairs" => flag(&mut c, &v, rgb(255, 209, 31), x + 0.3, y),
+            "Checkpoint" => flag(&mut c, &v, rgb(184, 186, 196), x + 0.3, y),
+            "Exit" | "Stairs" => flag(&mut c, &v, rgb(61, 181, 74), x + 0.3, y),
             _ => {}
         }
+    }
+    c.into_image()
+}
+
+/// The meadow behind the menu. Its sky and hills stretch to any screen.
+pub fn paint_meadow() -> Image {
+    const N: (usize, usize) = (960, 600);
+    let mut c = Canvas::new(N.0, N.1);
+    let look = scenery(LevelKind::Land);
+    for y in 0..N.1 / 3 {
+        let color = look.sky[0].mix(&look.sky[1], y as f32 * 3.0 / (N.1 as f32 * 0.8));
+        let top = Vec2::new(0.0, y as f32 * 3.0);
+        c.fill_within(color, top, Vec2::new(N.0 as f32, top.y + 3.0), |_| -1.0);
+    }
+    for (row, hill) in look.hills.into_iter().enumerate() {
+        c.fill(hill, |p| {
+            N.1 as f32 - p.y - hill_height(LevelKind::Land, row, p.x * 1.6 + 150.0) * 0.95
+        });
     }
     c.into_image()
 }
@@ -267,6 +312,6 @@ pub fn paint_star() -> Image {
             .fold(f32::MAX, f32::min)
     };
     c.fill(Color::WHITE, |p| star(p, 35.0, 16.0) - 1.5);
-    c.fill(rgb(255, 196, 0), |p| star(p, 28.0, 12.5));
+    c.fill(rgb(255, 196, 0), |p| star(p, 27.0, 11.5) - 1.0);
     c.into_image()
 }

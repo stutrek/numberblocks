@@ -32,7 +32,7 @@ use crate::numbers::{RaceOp, race_gates};
 use crate::physics::{Aabb, TILE};
 use crate::piece::shape::race_shape;
 use crate::piece::{Body, Intent, Leader, Piece, shape_size, top_center};
-use crate::render::{INK, ray_color};
+use crate::render::{INK, ray_color, rounded};
 use crate::say::{Glyph, Pic, Say};
 use crate::sound::{Sfx, Sound};
 use kit::fx::{Burst, Fx};
@@ -214,17 +214,17 @@ fn spawn_gate(
         ))
         .with_children(|c| {
             c.spawn((
-                Sprite::from_color(color.with_alpha(0.35), Vec2::new(w, h)),
+                rounded(color.with_alpha(0.35), Vec2::new(w, h), 9.0),
                 Transform::from_xyz(0.0, h / 2.0, 0.0),
             ));
             for side in [-1.0, 1.0] {
                 c.spawn((
-                    Sprite::from_color(color, Vec2::new(5.0, h)),
+                    rounded(color, Vec2::new(7.0, h), 3.5),
                     Transform::from_xyz(side * w / 2.0, h / 2.0, 0.01),
                 ));
             }
             c.spawn((
-                Sprite::from_color(color, Vec2::new(w + 5.0, 5.0)),
+                rounded(color, Vec2::new(w + 7.0, 7.0), 3.5),
                 Transform::from_xyz(0.0, h, 0.01),
             ));
             c.spawn((
@@ -606,6 +606,7 @@ fn spawn_goal_sign(commands: &mut Commands) {
                                 left: percent(50),
                                 width: percent(50),
                                 height: percent(100),
+                                border_radius: BorderRadius::right(px(11)),
                                 ..default()
                             },
                             BackgroundColor(Color::srgb(1.0, 0.78, 0.76)),
@@ -616,6 +617,7 @@ fn spawn_goal_sign(commands: &mut Commands) {
                                 position_type: PositionType::Absolute,
                                 width: percent(0),
                                 height: percent(100),
+                                border_radius: BorderRadius::left(px(11)),
                                 ..default()
                             },
                             BackgroundColor(Color::WHITE),

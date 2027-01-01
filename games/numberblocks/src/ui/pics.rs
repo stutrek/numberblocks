@@ -269,7 +269,6 @@ pub fn spawn_say(c: &mut ChildSpawnerCommands, say: &Say, pics: &Pics, size: f32
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         column_gap: px(size * 0.18),
-        flex_wrap: FlexWrap::Wrap,
         ..default()
     })
     .with_children(|row| {

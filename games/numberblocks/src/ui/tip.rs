@@ -74,7 +74,7 @@ pub fn spawn_tip(
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.55)),
+            BackgroundColor(Color::srgb(0.78, 0.92, 0.98)),
         ))
         .with_children(|c| {
             c.spawn((

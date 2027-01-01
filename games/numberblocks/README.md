@@ -105,9 +105,11 @@ Coding agents (and people) should start with [AGENTS.md](AGENTS.md). Step-by-ste
 | `src/numbers.rs` | Door rules and the floating sums' text (pure, unit-tested) |
 | `src/level/` | LDtk loading and spawning |
 | `src/level/endless.rs` | The Number Trail's level generator (pure, unit-tested) |
-| `src/render/` | Number colours, piece and rocket drawing, level art |
-| `src/ui/` | HUD, toolbar (`toolbar/`: buttons, layout, badges), level menu, the split, shape and actions choosers (`chooser.rs` is what they share) |
+| `src/render/` | Number colours, the painted pictures (`art.rs`), pieces and rockets, the ground (`level.rs`), sky and hills (`backdrop.rs`) |
+| `src/ui/` | HUD, the floating sums (`sums.rs`), toolbar (`toolbar/`: buttons, layout, badges), level menu, the split, shape and actions choosers (`chooser.rs` is what they share) |
 | `src/sound.rs` | The game's sound effects |
 | `src/progress.rs` | Saving which levels are done |
 
 Sound synthesis, particles, the picture painter, scrolling and other parts any game can use are in [crates/kit](../../crates/kit).
+
+The lettering is [Fredoka](https://github.com/hafontia/Fredoka-One), cut down to plain English letters, under the [SIL Open Font License](assets/fonts/OFL.txt).

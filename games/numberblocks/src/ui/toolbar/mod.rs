@@ -39,10 +39,11 @@ use crate::input::{Action, Actions, Device, LastDevice, TouchUi};
 use crate::level::LevelKind;
 use crate::piece::actions::{JOIN_REACH, MenuItem, item_ready, menu_items};
 use crate::piece::{Body, Leader, Piece, RAY_ENERGY};
+use crate::render::darker;
 use crate::rocket::Rocket;
 use crate::ui::controls::{ControlIcons, TouchMode};
 use crate::ui::hud::{GoalPanel, HudColumn, HudText};
-use crate::ui::menu::MenuOpen;
+use crate::ui::menu::{MenuOpen, raised};
 use kit::paint::{Canvas, v};
 use kit::theme::INK;
 
@@ -57,6 +58,19 @@ const PAD: f32 = 14.0;
 /// The X in the top-right corner.
 const CLOSE: f32 = 56.0;
 const PANEL: Color = Color::srgb(0.99, 0.97, 0.92);
+/// The strip of turf along the top of the bar.
+const TURF: Color = Color::srgb(0.365, 0.733, 0.298);
+const TURF_H: f32 = 6.0;
+
+/// The colour round a button, so they're easy to tell apart: green to jump,
+/// blue to walk, and gold for everything else.
+fn ring_color(a: Action) -> Color {
+    match a {
+        Action::Jump => TURF,
+        Action::Left | Action::Right => Color::srgb(0.25, 0.66, 0.9),
+        _ => Color::srgb(0.98, 0.75, 0.2),
+    }
+}
 /// Badge keycaps.
 const CAP: f32 = 26.0;
 
@@ -135,6 +149,7 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
         .spawn((
             bar_node(&l),
             BackgroundColor(PANEL),
+            BorderColor::all(TURF),
             GlobalZIndex(10),
             // When compact the bar covers the screen; let clicks through.
             Pickable::IGNORE,
@@ -162,8 +177,8 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
                     ImageNode::new(ring_steps[RING_STEPS].clone()),
                     Node {
                         position_type: PositionType::Absolute,
-                        left: px(-3),
-                        top: px(-3),
+                        left: px(-4),
+                        top: px(-4),
                         width: px(SMALL),
                         height: px(SMALL),
                         ..default()
@@ -205,13 +220,13 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
                     HudText::Title,
                     Text::new(""),
                     TextFont::from_font_size(17.0),
-                    TextColor(INK.with_alpha(0.7))
+                    TextColor(INK.with_alpha(0.85))
                 ),
                 (
                     HudText::Hint,
                     Text::new(""),
                     TextFont::from_font_size(14.0),
-                    TextColor(INK.with_alpha(0.55))
+                    TextColor(INK.with_alpha(0.7))
                 ),
                 (
                     HudText::Pieces,
@@ -263,7 +278,8 @@ pub fn spawn_toolbar(mut commands: Commands, mut images: ResMut<Assets<Image>>) 
                 ..default()
             },
             BackgroundColor(PANEL),
-            BorderColor::all(INK.with_alpha(0.35)),
+            BorderColor::all(ring_color(Action::Menu)),
+            raised(darker(ring_color(Action::Menu), 0.72)),
             GlobalZIndex(10),
             children![(
                 ImageNode::new(home),
@@ -321,11 +337,12 @@ fn spawn_button(commands: &mut Commands, action: Action, size: f32) -> Entity {
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 border_radius: BorderRadius::all(px(size / 2.0)),
-                border: UiRect::all(px(3)),
+                border: UiRect::all(px(4)),
                 ..default()
             },
             BackgroundColor(Color::WHITE),
-            BorderColor::all(INK.with_alpha(0.3)),
+            BorderColor::all(ring_color(action)),
+            raised(darker(ring_color(action), 0.72)),
         ))
         .add_children(&[icon, badge])
         .id()
@@ -418,7 +435,7 @@ pub fn update_toolbar(
             node.display = display;
         }
         let held = if actions.held(b.action) {
-            INK.with_alpha(0.22)
+            layout.held_bg()
         } else {
             layout.button_bg()
         };

@@ -3,6 +3,7 @@
 //! `say`) for toasts, the rocket countdown and level complete.
 
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
 
 use crate::game::{Game, Levels, Phase};
 use crate::input::{Action, Actions};
@@ -90,6 +91,7 @@ pub fn update_hud(
     levels: Res<Levels>,
     pics: Res<Pics>,
     countdown: Query<&Countdown>,
+    window: Single<&Window, With<PrimaryWindow>>,
     mut texts: Query<(&HudText, &mut Text), Without<BannerCaption>>,
     banner: Single<(&mut Banner, &mut Node, &mut UiTransform)>,
     row: Single<Entity, With<BannerRow>>,
@@ -128,10 +130,12 @@ pub fn update_hud(
         node.margin.top = drop;
     }
     if banner.shown != msg {
+        // The pictures stay on one line, so they're smaller on a narrow screen.
+        let size = (window.width() * 0.125).clamp(36.0, 64.0);
         commands.entity(*row).despawn_related::<Children>();
         commands
             .entity(*row)
-            .with_children(|c| spawn_say(c, &msg, &pics, 64.0));
+            .with_children(|c| spawn_say(c, &msg, &pics, size));
         words.0.clone_from(&msg.caption);
         banner.age = 0.0;
         node.display = if msg.is_empty() {
@@ -173,9 +177,21 @@ pub fn update_team(
     mut commands: Commands,
     pics: Option<Res<Pics>>,
     pieces: Query<(&Piece, Has<Leader>)>,
+    layout: Res<crate::ui::toolbar::ScreenLayout>,
     slots: Query<(Entity, &HudText)>,
+    mut nodes: Query<&mut Node>,
     mut shown: Local<Option<TeamKey>>,
 ) {
+    // A team brings more buttons, which leave the bar no room for the hint.
+    let hint = layout.details && (layout.compact || pieces.iter().count() < 2);
+    let display = if hint { Display::Flex } else { Display::None };
+    for (e, _) in slots.iter().filter(|(_, t)| **t == HudText::Hint) {
+        if let Ok(mut n) = nodes.get_mut(e)
+            && n.display != display
+        {
+            n.display = display;
+        }
+    }
     let Some(pics) = pics else { return };
     let Some((row, _)) = slots.iter().find(|(_, t)| **t == HudText::Pieces) else {
         return;
@@ -197,7 +213,7 @@ pub fn update_team(
             // Small enough to fit under the name and hint.
             let block = (24.0 / shape.rows as f32)
                 .min(40.0 / shape.cols as f32)
-                .clamp(3.0, 7.0);
+                .clamp(1.7, 7.0);
             c.spawn(Node {
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::FlexEnd,
@@ -312,6 +328,7 @@ pub fn update_goal(
                                     width: px(block),
                                     height: px(block),
                                     border: UiRect::all(px(2)),
+                                    border_radius: BorderRadius::all(px(block * 0.2)),
                                     ..default()
                                 },
                                 BackgroundColor(fill),

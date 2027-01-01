@@ -14,7 +14,7 @@ use crate::game::Game;
 use crate::level::spawn::LevelEntity;
 use crate::physics::{Aabb, Solid, TILE, fits, move_and_collide};
 use crate::piece::{Body, GRAVITY, JUMP_SPEED, Leader, MAX_FALL, Piece, top_center};
-use crate::render::{INK, MAGENTA, WHITE, block_style, darker};
+use crate::render::{MAGENTA, Paint, badge, block, darker, pic, rounded};
 use crate::say::{Glyph, Pic};
 use crate::sound::{Sfx, Sound};
 use kit::fx::{Burst, Fx};
@@ -115,12 +115,7 @@ fn spawn_two(commands: &mut Commands, pos: Vec2, dir: f32, wait: f32) {
         .with_children(|c| {
             c.spawn((TwoFigure, Transform::default(), Visibility::default()))
                 .with_children(build_two);
-            c.spawn((
-                Text2d::new("2"),
-                TextFont::from_font_size(20.0),
-                TextColor(INK),
-                Transform::from_xyz(0.0, TILE + 14.0, 0.2),
-            ));
+            badge(c, 2, Vec2::new(0.0, TILE + 16.0), 0.2);
         });
 }
 
@@ -358,48 +353,40 @@ pub fn draw_naughty(
 /// purple arms and legs, and pink shoes.
 fn build_two(c: &mut ChildSpawnerCommands) {
     for (i, y) in [-TILE / 2.0, TILE / 2.0].into_iter().enumerate() {
-        let (fill, border) = block_style(2, i as u32);
-        c.spawn((
-            Sprite::from_color(border, Vec2::splat(TILE)),
-            Transform::from_xyz(0.0, y, 0.0),
-        ));
-        c.spawn((
-            Sprite::from_color(fill, Vec2::splat(TILE - 6.0)),
-            Transform::from_xyz(0.0, y, 0.01),
-        ));
+        c.spawn((block(2, i as u32, TILE), Transform::from_xyz(0.0, y, 0.0)));
     }
     // Mask with eyes looking ahead, and a cheeky grin.
     c.spawn((
-        Sprite::from_color(MASK_PINK, Vec2::new(TILE + 4.0, 15.0)),
+        rounded(MASK_PINK, Vec2::new(TILE + 4.0, 15.0), 9.0),
         Transform::from_xyz(0.0, TILE * 0.62, 0.05),
     ));
     for side in [-1.0, 1.0] {
         c.spawn((
-            Sprite::from_color(WHITE, Vec2::new(9.0, 10.0)),
+            pic(Paint::Eye, Vec2::new(10.5, 12.5)),
             Transform::from_xyz(side * 7.0, TILE * 0.62, 0.06),
         ));
         c.spawn((
-            Sprite::from_color(INK, Vec2::new(4.0, 6.0)),
+            pic(Paint::Pupil, Vec2::splat(6.4)),
             Transform::from_xyz(side * 7.0 + 2.5, TILE * 0.6, 0.07),
         ));
     }
     c.spawn((
-        Sprite::from_color(Color::srgb(0.9, 0.45, 0.45), Vec2::new(11.0, 4.0)),
+        rounded(Color::srgb(0.9, 0.45, 0.45), Vec2::new(11.0, 4.0), 9.0),
         Transform::from_xyz(2.0, TILE * 0.22, 0.05),
     ));
     // Arms, legs and shoes.
     for side in [-1.0, 1.0] {
         c.spawn((
-            Sprite::from_color(TWO_PURPLE, Vec2::new(5.0, 20.0)),
+            rounded(TWO_PURPLE, Vec2::new(5.0, 20.0), 9.0),
             Transform::from_xyz(side * (TILE / 2.0 + 2.0), -6.0, -0.01)
                 .with_rotation(Quat::from_rotation_z(side * 0.35)),
         ));
         c.spawn((
-            Sprite::from_color(TWO_PURPLE, Vec2::new(5.0, 8.0)),
+            rounded(TWO_PURPLE, Vec2::new(5.0, 8.0), 9.0),
             Transform::from_xyz(side * 7.0, -TILE - 3.0, -0.01),
         ));
         c.spawn((
-            Sprite::from_color(MASK_PINK, Vec2::new(11.0, 6.0)),
+            rounded(MASK_PINK, Vec2::new(11.0, 6.0), 9.0),
             Transform::from_xyz(side * 7.0 + 2.0, -TILE - 7.0, 0.0),
         ));
     }
@@ -416,15 +403,10 @@ fn build_octonaughty(c: &mut ChildSpawnerCommands, twos: u32) {
     for r in 0..twos {
         for col in 0..2 {
             let i = r * 2 + col;
-            let (fill, border) = block_style(8, i);
             let center = Vec2::new(col as f32 + 0.5, r as f32 + 0.5) * TILE;
             c.spawn((
-                Sprite::from_color(border, Vec2::splat(TILE)),
+                block(8, i, TILE),
                 Transform::from_translation(center.extend(0.0)),
-            ));
-            c.spawn((
-                Sprite::from_color(fill, Vec2::splat(TILE - 6.0)),
-                Transform::from_translation(center.extend(0.01)),
             ));
         }
         // Tentacles out of each side of every row.
@@ -435,7 +417,7 @@ fn build_octonaughty(c: &mut ChildSpawnerCommands, twos: u32) {
                     phase: r as f32 * 1.3 + side,
                     base: -side * 0.5,
                 },
-                Sprite::from_color(MASK_GREEN, Vec2::new(22.0, 8.0)),
+                rounded(MASK_GREEN, Vec2::new(22.0, 8.0), 9.0),
                 Transform::from_xyz(x, (r as f32 + 0.4) * TILE, -0.02),
             ));
         }
@@ -443,43 +425,38 @@ fn build_octonaughty(c: &mut ChildSpawnerCommands, twos: u32) {
     // Stubby tentacle legs.
     for side in [-1.0, 1.0] {
         c.spawn((
-            Sprite::from_color(MASK_GREEN, Vec2::new(9.0, 10.0)),
+            rounded(MASK_GREEN, Vec2::new(9.0, 10.0), 9.0),
             Transform::from_xyz(size.x / 2.0 + side * 16.0, -4.0, -0.02),
         ));
     }
     // The mask, across the top row.
     let eye_y = size.y - TILE * 0.42;
     c.spawn((
-        Sprite::from_color(MASK_GREEN, Vec2::new(size.x + 6.0, 16.0)),
+        rounded(MASK_GREEN, Vec2::new(size.x + 6.0, 16.0), 9.0),
         Transform::from_xyz(size.x / 2.0, eye_y, 0.05),
     ));
     for side in [-1.0, 1.0] {
         let x = size.x / 2.0 + side * 12.0;
         c.spawn((
-            Sprite::from_color(WHITE, Vec2::new(12.0, 10.0)),
+            pic(Paint::Eye, Vec2::new(13.0, 12.0)),
             Transform::from_xyz(x, eye_y, 0.06),
         ));
         c.spawn((
-            Sprite::from_color(INK, Vec2::new(5.0, 4.0)),
+            pic(Paint::Pupil, Vec2::splat(6.0)),
             Transform::from_xyz(x - 3.0, eye_y - 2.0, 0.07),
         ));
         // Heavy lids: a sly, sleepy look.
         let lid = 5.0;
         c.spawn((
-            Sprite::from_color(darker(MAGENTA, 0.75), Vec2::new(13.0, lid)),
+            rounded(darker(MAGENTA, 0.75), Vec2::new(13.0, lid), 9.0),
             Transform::from_xyz(x, eye_y + 5.0 - lid / 2.0, 0.08),
         ));
     }
     if twos >= 2 {
         c.spawn((
-            Sprite::from_color(darker(MAGENTA, 0.5), Vec2::new(16.0, 4.0)),
+            rounded(darker(MAGENTA, 0.5), Vec2::new(16.0, 4.0), 9.0),
             Transform::from_xyz(size.x / 2.0 + 3.0, size.y - TILE * 1.05, 0.05),
         ));
     }
-    c.spawn((
-        Text2d::new((twos * 2).to_string()),
-        TextFont::from_font_size(20.0),
-        TextColor(INK),
-        Transform::from_xyz(size.x / 2.0, size.y + 14.0, 0.2),
-    ));
+    badge(c, twos * 2, Vec2::new(size.x / 2.0, size.y + 16.0), 0.2);
 }

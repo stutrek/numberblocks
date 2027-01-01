@@ -3,7 +3,8 @@
 
 use bevy::prelude::*;
 
-use super::colors::{INK, RED, WHITE, block_style, ray_color};
+use super::art::{Paint, badge, block, pic, rounded, tinted};
+use super::colors::{INK, WHITE, block_style, lighter, ray_color};
 use crate::game::Game;
 use crate::game::Phase;
 use crate::physics::TILE;
@@ -171,46 +172,44 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     let top_w = k.value.saturating_sub((rows - 1) * cols).clamp(1, cols);
     // The piece you control: a dark ring and a bright glow around it, so it
     // stands out from its team against any background.
-    if k.outline {
-        // The full rows, then the top row (the same rectangle when it's full).
+    // The blocks as boxes (size, centre): all of them, or the full rows and
+    // then the top row.
+    let boxes = if top_w == cols {
+        vec![(size, size / 2.0)]
+    } else {
         let lower = Vec2::new(size.x, (rows - 1) as f32 * TILE);
         let top = Vec2::new(top_w as f32 * TILE, TILE);
-        let parts = [
+        vec![
             (lower, lower / 2.0),
             (top, Vec2::new(top.x / 2.0, size.y - TILE / 2.0)),
-        ];
-        for (grow, z, glow) in [(16.0, -0.06, true), (6.0, -0.05, false)] {
-            for (part, center) in parts {
-                if part.y <= 0.0 {
-                    continue;
-                }
-                let sprite =
-                    Sprite::from_color(if glow { GLOW } else { INK }, part + Vec2::splat(grow));
-                let tf = Transform::from_translation(center.extend(z));
-                if glow {
-                    c.spawn((Outline, sprite, tf));
-                } else {
-                    c.spawn((sprite, tf));
-                }
-            }
+        ]
+    };
+    for (i, &(part, center)) in boxes.iter().enumerate() {
+        let at = |z: f32| Transform::from_translation(center.extend(z + i as f32 * 0.001));
+        if k.outline {
+            c.spawn((Outline, rounded(GLOW, part + 15.0, 13.0), at(-0.06)));
+            c.spawn((rounded(INK, part + 5.0, 8.5), at(-0.05)));
         }
+        // Behind the blocks, so nothing shows between their round corners.
+        let (_, edge) = block_style(k.value, 0);
+        c.spawn((rounded(edge, part - 4.0, 5.0), at(-0.02)));
     }
     // Ray jets, hidden until used: one per column below, one per row each side.
-    let down = ray_color(cols).with_alpha(0.85);
+    let down = lighter(ray_color(cols), 0.15).with_alpha(0.9);
     for col in 0..cols {
         c.spawn((
             Jet { down: true },
-            Sprite::from_color(down, Vec2::new(TILE * 0.45, TILE * 0.9)),
-            Transform::from_xyz((col as f32 + 0.5) * TILE, -TILE * 0.45, -0.1),
+            rounded(down, Vec2::new(TILE * 0.45, TILE), 7.0),
+            Transform::from_xyz((col as f32 + 0.5) * TILE, -TILE * 0.42, -0.1),
             Visibility::Hidden,
         ));
     }
-    let side = ray_color(rows).with_alpha(0.85);
+    let side = lighter(ray_color(rows), 0.15).with_alpha(0.9);
     for r in 0..rows {
-        for x in [-TILE * 0.45, size.x + TILE * 0.45] {
+        for x in [-TILE * 0.42, size.x + TILE * 0.42] {
             c.spawn((
                 Jet { down: false },
-                Sprite::from_color(side, Vec2::new(TILE * 0.9, TILE * 0.45)),
+                rounded(side, Vec2::new(TILE, TILE * 0.45), 7.0),
                 Transform::from_xyz(x, (r as f32 + 0.5) * TILE, -0.1),
                 Visibility::Hidden,
             ));
@@ -222,21 +221,16 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
             if i >= k.value {
                 continue;
             }
-            let (fill, border) = block_style(k.value, i);
             let center = Vec2::new(col as f32 + 0.5, r as f32 + 0.5) * TILE;
             c.spawn((
-                Sprite::from_color(border, Vec2::splat(TILE)),
+                block(k.value, i, TILE),
                 Transform::from_translation(center.extend(0.0)),
-            ));
-            c.spawn((
-                Sprite::from_color(fill, Vec2::splat(TILE - 6.0)),
-                Transform::from_translation(center.extend(0.01)),
             ));
             if let Some(split) = k.split_k
                 && i >= k.value - split
             {
                 c.spawn((
-                    Sprite::from_color(Color::srgba(1.0, 1.0, 1.0, 0.55), Vec2::splat(TILE - 6.0)),
+                    rounded(WHITE.with_alpha(0.55), Vec2::splat(TILE - 4.0), 5.0),
                     Transform::from_translation(center.extend(0.02)),
                 ));
             }
@@ -250,32 +244,37 @@ fn build_piece(c: &mut ChildSpawnerCommands, k: VisualKey) {
     face(
         c,
         Vec2::new(face_x, size.y - TILE * 0.42),
-        7.0,
-        size.y - TILE * 0.75,
+        6.8,
+        size.y - TILE * 0.74,
         look,
         mood,
     );
 
-    // Number label above the piece.
-    c.spawn((
-        Text2d::new(k.value.to_string()),
-        TextFont::from_font_size(20.0),
-        TextColor(INK),
-        Transform::from_translation(Vec2::new(face_x, size.y + 14.0).extend(0.2)),
-    ));
+    // The number, on a badge above the piece.
+    badge(
+        c,
+        k.value,
+        Vec2::new(face_x, size.y + if k.outline { 21.0 } else { 15.0 }),
+        0.2,
+    );
     if k.marker {
+        // Which of the team you are: an arrow over your head.
         c.spawn((
-            Sprite::from_color(WHITE, Vec2::splat(10.0)),
-            Transform::from_translation(Vec2::new(face_x, size.y + 34.0).extend(0.2))
-                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
+            tinted(Paint::Chevron, Vec2::new(17.0, 15.0), GLOW),
+            Transform::from_translation(Vec2::new(face_x, size.y + 43.0).extend(0.2))
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::PI)),
         ));
     }
 }
 
+/// An open eye, or its pupil: it shuts now and then.
+#[derive(Component)]
+pub struct Blinks;
+
 /// A face: two eyes `gap` either side of `eyes`, a mouth at height
 /// `mouth_y`, pupils looking `look` px sideways. `None` is asleep: eyes
 /// shut. The mood shows as the shape of the eyes, brows and mouth.
-fn face(
+pub fn face(
     c: &mut ChildSpawnerCommands,
     eyes: Vec2,
     gap: f32,
@@ -287,98 +286,105 @@ fn face(
     // of the whites (sprites at the same depth flicker in front of each
     // other).
     let mut z = 0.1;
-    let mut bar = |at: Vec2, size: Vec2, turn: f32, color: Color| {
+    let mut part = |p: Paint, at: Vec2, size: Vec2| {
         z += 0.002;
-        c.spawn((
-            Sprite::from_color(color, size),
-            Transform::from_translation(at.extend(z)).with_rotation(Quat::from_rotation_z(turn)),
-        ));
+        c.spawn((pic(p, size), Transform::from_translation(at.extend(z))))
+            .id()
     };
-    let mouth = Vec2::new(eyes.x, mouth_y);
+    let mut open = Vec::new();
+    let mut brows = Vec::new();
     for side in [-1.0, 1.0] {
         let eye = eyes + Vec2::new(side * gap, 0.0);
         match mood {
-            None => bar(eye, Vec2::new(9.0, 2.5), 0.0, INK),
+            None => {
+                part(Paint::ShutEye, eye, Vec2::new(11.0, 5.5));
+            }
             Some(Mood::Happy) => {
-                // Eyes squeezed shut with joy: little arches.
-                bar(eye + Vec2::new(-2.2, 0.0), Vec2::new(6.0, 2.5), 0.7, INK);
-                bar(eye + Vec2::new(2.2, 0.0), Vec2::new(6.0, 2.5), -0.7, INK);
-                // Rosy cheeks.
-                bar(
-                    eye + Vec2::new(side * 3.0, -7.0),
-                    Vec2::new(6.0, 3.5),
-                    0.0,
-                    CHEEK,
+                part(Paint::HappyEye, eye, Vec2::new(11.5, 8.0));
+                part(
+                    Paint::Cheek,
+                    eye + Vec2::new(side * 4.0, -6.5),
+                    Vec2::new(7.0, 4.6),
                 );
             }
             Some(m) => {
-                let (w, h, pupil) = if m == Mood::Wow {
-                    (10.0, 13.0, Vec2::ZERO)
+                let wow = m == Mood::Wow;
+                let size = if wow {
+                    Vec2::new(12.5, 15.5)
                 } else {
-                    (9.0, 11.0, Vec2::new(look, -1.0))
+                    Vec2::new(11.5, 13.8)
                 };
-                bar(eye, Vec2::new(w, h), 0.0, WHITE);
-                bar(eye + pupil, Vec2::new(4.5, 6.0), 0.0, INK);
+                open.push(part(Paint::Eye, eye, size));
+                let pupil = if wow {
+                    Vec2::ZERO
+                } else {
+                    Vec2::new(look, -1.0)
+                };
+                let big = if wow { 5.4 } else { 6.8 };
+                open.push(part(Paint::Pupil, eye + pupil, Vec2::splat(big)));
                 if m == Mood::Oops {
                     // Worried brows, raised in the middle.
-                    bar(
-                        eye + Vec2::new(0.0, 8.5),
-                        Vec2::new(9.0, 2.5),
-                        -side * 0.4,
-                        INK,
+                    let brow = part(
+                        Paint::ShutEye,
+                        eye + Vec2::new(0.0, 9.0),
+                        Vec2::new(10.0, 4.0),
                     );
+                    brows.push((brow, eye + Vec2::new(0.0, 9.0), -side * 0.4));
                 }
             }
         }
     }
+    let mouth = Vec2::new(eyes.x, mouth_y);
     match mood {
-        Some(Mood::Happy) => {
-            bar(mouth + Vec2::new(0.0, -1.0), Vec2::new(10.0, 3.0), 0.0, INK);
-            bar(mouth + Vec2::new(-5.5, 0.5), Vec2::new(3.0, 5.0), 0.0, INK);
-            bar(mouth + Vec2::new(5.5, 0.5), Vec2::new(3.0, 5.0), 0.0, INK);
-        }
-        Some(Mood::Oops) => {
-            bar(mouth + Vec2::new(0.0, 1.0), Vec2::new(10.0, 3.0), 0.0, INK);
-            bar(mouth + Vec2::new(-5.5, -0.5), Vec2::new(3.0, 5.0), 0.0, INK);
-            bar(mouth + Vec2::new(5.5, -0.5), Vec2::new(3.0, 5.0), 0.0, INK);
-        }
-        Some(Mood::Wow) => bar(mouth, Vec2::new(7.0, 8.0), 0.0, INK),
-        // Rocket Ten has no mouth when calm, as before.
-        _ if gap > 8.0 => {}
-        _ => bar(mouth, Vec2::new(10.0, 3.0), 0.0, INK),
+        Some(Mood::Happy) => part(Paint::Grin, mouth, Vec2::new(14.0, 9.9)),
+        Some(Mood::Oops) => part(Paint::Frown, mouth, Vec2::new(12.0, 7.6)),
+        Some(Mood::Wow) => part(
+            Paint::Gasp,
+            mouth - Vec2::new(0.0, 1.0),
+            Vec2::new(7.5, 8.6),
+        ),
+        _ => part(Paint::Smile, mouth, Vec2::new(12.5, 8.0)),
+    };
+    for e in open {
+        c.commands_mut().entity(e).insert(Blinks);
+    }
+    for (e, at, turn) in brows {
+        c.commands_mut().entity(e).insert(
+            Transform::from_translation(at.extend(0.16)).with_rotation(Quat::from_rotation_z(turn)),
+        );
     }
 }
-
-const CHEEK: Color = Color::srgba(1.0, 0.45, 0.55, 0.7);
 
 /// Rocket Ten: ten white blocks with red borders in a 2×5 body, a nose cone,
 /// fins, and any extra blocks strapped on as boosters.
 fn build_rocket(c: &mut ChildSpawnerCommands, k: VisualKey) {
     let size = crate::rocket::ROCKET_SIZE;
+    let (_, edge) = block_style(10, 0);
+    c.spawn((
+        rounded(edge, size - 4.0, 5.0),
+        Transform::from_translation((size / 2.0).extend(-0.02)),
+    ));
     for i in 0..10u32 {
         let (col, row) = (i % 2, i / 2);
         let center = Vec2::new(col as f32 + 0.5, row as f32 + 0.5) * TILE;
-        let (fill, border) = block_style(10, i);
         c.spawn((
-            Sprite::from_color(border, Vec2::splat(TILE)),
+            block(10, i, TILE),
             Transform::from_translation(center.extend(0.0)),
         ));
+    }
+    // Nose cone and fins.
+    c.spawn((
+        pic(Paint::Nose, Vec2::new(size.x, 48.0)),
+        Transform::from_xyz(size.x / 2.0, size.y + 22.0, -0.05),
+    ));
+    for side in [-1.0, 1.0] {
+        let mut fin = pic(Paint::Fin, Vec2::new(28.0, 56.0));
+        fin.flip_x = side > 0.0;
         c.spawn((
-            Sprite::from_color(fill, Vec2::splat(TILE - 6.0)),
-            Transform::from_translation(center.extend(0.01)),
+            fin,
+            Transform::from_xyz(size.x / 2.0 + side * (size.x / 2.0 + 11.0), 16.0, -0.05),
         ));
     }
-    let diamond = |c: &mut ChildSpawnerCommands, pos: Vec2, s: f32, color: Color, z: f32| {
-        c.spawn((
-            Sprite::from_color(color, Vec2::splat(s)),
-            Transform::from_translation(pos.extend(z))
-                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
-        ));
-    };
-    // Nose cone and fins.
-    diamond(c, Vec2::new(size.x / 2.0, size.y), size.x * 0.7, RED, -0.05);
-    diamond(c, Vec2::new(0.0, TILE * 0.3), TILE * 0.8, RED, -0.05);
-    diamond(c, Vec2::new(size.x, TILE * 0.3), TILE * 0.8, RED, -0.05);
     // Boosters: extra blocks in small columns on each side.
     let extra = k.value.saturating_sub(10);
     let small = TILE * 0.5;
@@ -391,48 +397,26 @@ fn build_rocket(c: &mut ChildSpawnerCommands, k: VisualKey) {
             size.x + small * 0.5 + 2.0
         };
         let y = small * 0.5 + row as f32 * small;
-        let (fill, border) = block_style(extra, i);
-        c.spawn((
-            Sprite::from_color(border, Vec2::splat(small)),
-            Transform::from_xyz(x, y, 0.02),
-        ));
-        c.spawn((
-            Sprite::from_color(fill, Vec2::splat(small - 4.0)),
-            Transform::from_xyz(x, y, 0.03),
-        ));
+        c.spawn((block(extra, i, small), Transform::from_xyz(x, y, 0.02)));
     }
     // Exhaust.
     c.spawn((
         Flame,
-        Sprite::from_color(
-            Color::srgb(1.0, 0.55, 0.1),
-            Vec2::new(TILE * 1.2, TILE * 1.4),
-        ),
-        Transform::from_xyz(size.x / 2.0, -TILE * 0.7, -0.1),
+        pic(Paint::Flame, Vec2::new(TILE * 1.35, TILE * 2.0)),
+        bevy::sprite::Anchor::TOP_CENTER,
+        Transform::from_xyz(size.x / 2.0, 3.0, -0.1),
         Visibility::Hidden,
-        children![(
-            Sprite::from_color(
-                Color::srgb(1.0, 0.9, 0.3),
-                Vec2::new(TILE * 0.6, TILE * 0.9)
-            ),
-            Transform::from_xyz(0.0, 4.0, 0.01)
-        )],
     ));
     // Face and number.
     face(
         c,
-        Vec2::new(size.x / 2.0, size.y - TILE * 0.6),
+        Vec2::new(size.x / 2.0, size.y - TILE * 0.5),
         9.0,
-        size.y - TILE * 0.95,
+        size.y - TILE * 0.88,
         0.0,
         Some(k.mood),
     );
-    c.spawn((
-        Text2d::new(k.value.to_string()),
-        TextFont::from_font_size(20.0),
-        TextColor(INK),
-        Transform::from_translation(Vec2::new(size.x / 2.0, size.y / 2.0).extend(0.2)),
-    ));
+    badge(c, k.value, size / 2.0, 0.2);
 }
 
 /// Show jets and rocket flames while they're in use, with a flicker.
@@ -485,6 +469,23 @@ pub fn animate_split_preview(time: Res<Time>, mut ghosts: Query<(&SplitGhost, &m
         let dx = (1.0 - squash) * g.width / 2.0;
         tf.translation = (g.base + Vec2::new(dx, hop)).extend(0.0);
         tf.scale = Vec3::new(squash, 2.0 - squash, 1.0);
+    }
+}
+
+/// Everyone blinks now and then, each in their own time.
+pub fn blink(time: Res<Time>, mut eyes: Query<(&ChildOf, &mut Transform), With<Blinks>>) {
+    for (parent, mut tf) in &mut eyes {
+        let own = (parent.parent().index_u32() % 17) as f32 * 0.43;
+        let t = (time.elapsed_secs() + own) % 3.6;
+        // Shut and open again in a sixth of a second.
+        let open = if t < 0.16 {
+            (t / 0.08 - 1.0).abs().max(0.12)
+        } else {
+            1.0
+        };
+        if tf.scale.y != open {
+            tf.scale.y = open;
+        }
     }
 }
 

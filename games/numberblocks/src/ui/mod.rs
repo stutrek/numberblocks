@@ -9,5 +9,6 @@ pub mod preview;
 pub mod scenes;
 pub mod shape_chooser;
 pub mod split;
+pub mod sums;
 pub mod tip;
 pub mod toolbar;

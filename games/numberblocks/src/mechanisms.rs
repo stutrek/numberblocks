@@ -8,7 +8,7 @@ use crate::level::spawn::{LevelEntity, spawn_at_checkpoint};
 use crate::numbers::DoorRule;
 use crate::physics::{Aabb, Solid, TILE};
 use crate::piece::{Body, Leader, Piece, bottom_center};
-use crate::render::INK;
+use crate::render::{INK, Paint, WHITE, block, cloth, pic, pole, rounded};
 
 #[derive(Component)]
 pub struct Plate {
@@ -50,7 +50,7 @@ impl Plate {
                 load: 0,
                 pressed: false,
             },
-            Sprite::from_color(color, Vec2::new(w, Self::HEIGHT)),
+            rounded(color, Vec2::new(w, Self::HEIGHT), Self::HEIGHT / 2.0),
             Transform::from_translation(
                 Vec2::new(rect.center().x, rect.min.y + Self::HEIGHT / 2.0).extend(1.0),
             ),
@@ -91,8 +91,27 @@ impl Gate {
                 id,
                 open: false,
             },
-            Sprite::from_color(Gate::COLOR, rect.size()),
+            rounded(Gate::COLOR, rect.size(), 7.0),
             Transform::from_translation(rect.center().extend(1.0)),
+            children![
+                // Lit down one side, like a toy gate.
+                (
+                    rounded(
+                        WHITE.with_alpha(0.22),
+                        Vec2::new(5.0, rect.size().y - 12.0),
+                        2.5,
+                    ),
+                    Transform::from_xyz(-rect.size().x / 2.0 + 8.0, 0.0, 0.01),
+                ),
+                (
+                    rounded(
+                        Color::BLACK.with_alpha(0.2),
+                        Vec2::new(5.0, rect.size().y - 12.0),
+                        2.5,
+                    ),
+                    Transform::from_xyz(rect.size().x / 2.0 - 8.0, 0.0, 0.01),
+                ),
+            ],
         ));
     }
 }
@@ -125,7 +144,7 @@ impl NumberDoor {
             .with_children(|c| {
                 c.spawn((
                     DoorPanel,
-                    Sprite::from_color(color.with_alpha(0.8), size),
+                    rounded(color.with_alpha(0.8), size, 9.0),
                     Transform::default(),
                 ));
                 // Bars across the door, so it reads as a door and not a block.
@@ -142,9 +161,10 @@ impl NumberDoor {
                 // A solid frame down each side, so it shows against any sky.
                 for side in [-1.0, 1.0] {
                     c.spawn((
-                        Sprite::from_color(
+                        rounded(
                             crate::render::darker(color, 0.55),
-                            Vec2::new(5.0, size.y),
+                            Vec2::new(6.0, size.y),
+                            3.0,
                         ),
                         Transform::from_xyz(side * (size.x / 2.0 - 2.5), 0.0, 0.015),
                     ));
@@ -152,14 +172,20 @@ impl NumberDoor {
                 // The sign, at head height so it's on screen.
                 let sign_y = -size.y / 2.0 + TILE * 2.6;
                 c.spawn((
-                    Sprite::from_color(Color::WHITE, plaque),
+                    rounded(INK, plaque + 4.0, 11.0),
                     Transform::from_xyz(0.0, sign_y, 0.02),
-                    children![(
-                        Text2d::new(label),
-                        TextFont::from_font_size(18.0),
-                        TextColor(INK),
-                        Transform::from_xyz(0.0, 0.0, 0.01),
-                    )],
+                    children![
+                        (
+                            rounded(WHITE, plaque, 9.0),
+                            Transform::from_xyz(0.0, 0.0, 0.005),
+                        ),
+                        (
+                            Text2d::new(label),
+                            TextFont::from_font_size(18.0),
+                            TextColor(INK),
+                            Transform::from_xyz(0.0, 0.0, 0.01),
+                        )
+                    ],
                 ));
                 // An array door shows the rectangle it wants above its sign,
                 // in that number's colours; the Square Club shows a 3 x 3.
@@ -173,25 +199,19 @@ impl NumberDoor {
                     let card = Vec2::new(cols as f32, rows as f32) * cell + 8.0;
                     let card_y = sign_y + plaque.y / 2.0 + card.y / 2.0 + 4.0;
                     c.spawn((
-                        Sprite::from_color(Color::WHITE, card),
+                        rounded(WHITE, card, 4.0),
                         Transform::from_xyz(0.0, card_y, 0.02),
                     ))
                     .with_children(|g| {
                         for r in 0..rows {
                             for col in 0..cols {
-                                let (fill, edge) =
-                                    crate::render::block_style(cols * rows, r * cols + col);
                                 let at = Vec2::new(
                                     (col as f32 - (cols as f32 - 1.0) / 2.0) * cell,
                                     (r as f32 - (rows as f32 - 1.0) / 2.0) * cell,
                                 );
                                 g.spawn((
-                                    Sprite::from_color(edge, Vec2::splat(cell - 1.0)),
+                                    block(cols * rows, r * cols + col, cell - 0.5),
                                     Transform::from_translation(at.extend(0.01)),
-                                    children![(
-                                        Sprite::from_color(fill, Vec2::splat(cell - 3.0)),
-                                        Transform::from_xyz(0.0, 0.0, 0.01),
-                                    )],
                                 ));
                             }
                         }
@@ -213,7 +233,7 @@ pub struct FlagCloth;
 impl CheckpointFlag {
     pub fn spawn(commands: &mut Commands, rect: Aabb) {
         let base = Vec2::new(rect.center().x, rect.min.y);
-        commands.spawn((
+        let mut flag = commands.spawn((
             LevelEntity,
             CheckpointFlag {
                 rect: Aabb::new(rect.min, Vec2::new(TILE, TILE * 2.0)),
@@ -221,18 +241,14 @@ impl CheckpointFlag {
             },
             Transform::from_translation(base.extend(1.0)),
             Visibility::default(),
-            children![
-                (
-                    Sprite::from_color(INK, Vec2::new(4.0, TILE * 1.6)),
-                    Transform::from_xyz(-8.0, TILE * 0.8, 0.0)
-                ),
-                (
-                    FlagCloth,
-                    Sprite::from_color(Color::srgb(0.6, 0.6, 0.6), Vec2::new(18.0, 13.0)),
-                    Transform::from_xyz(3.0, TILE * 1.4, 0.0),
-                ),
-            ],
         ));
+        flag.with_children(|c| {
+            let h = TILE * 1.75;
+            pole(c, -8.0, h);
+            let at = Vec3::new(-5.5, h - 12.0, 0.005);
+            let grey = Color::srgb(0.72, 0.73, 0.77);
+            c.spawn((FlagCloth, cloth(grey, Vec2::new(28.0, 20.5), at)));
+        });
     }
 }
 
@@ -256,21 +272,20 @@ impl ExitFlag {
             },
             Transform::from_translation(base.extend(1.0)),
             Visibility::default(),
-            children![
-                (
-                    Sprite::from_color(INK, Vec2::new(5.0, h)),
-                    Transform::from_xyz(-10.0, h / 2.0, 0.0)
-                ),
-                (
-                    Sprite::from_color(Color::srgb(1.0, 0.82, 0.12), Vec2::new(26.0, 18.0)),
-                    Transform::from_xyz(5.0, h - 11.0, 0.0),
-                ),
-                (
-                    Sprite::from_color(Color::WHITE, Vec2::new(8.0, 8.0)),
-                    Transform::from_xyz(5.0, h - 11.0, 0.1),
-                ),
-            ],
         ));
+        flag.with_children(|c| {
+            pole(c, -10.0, h);
+            let at = Vec3::new(-7.5, h - 15.0, 0.005);
+            c.spawn(cloth(
+                Color::srgb(0.24, 0.71, 0.29),
+                Vec2::new(38.0, 28.0),
+                at,
+            ))
+            .with_child((
+                pic(Paint::Star, Vec2::splat(17.0)),
+                Transform::from_xyz(19.0, 0.0, 0.01),
+            ));
+        });
         if number > 0 {
             flag.with_children(|c| goal_sign(c, number, h + 6.0));
         }
@@ -285,10 +300,14 @@ pub fn goal_sign(c: &mut ChildSpawnerCommands, n: u32, y: f32) {
     let stack = Vec2::new(s.cols as f32, s.rows as f32) * B;
     let plaque = Vec2::new(stack.x.max(30.0) + 40.0, stack.y + 16.0);
     c.spawn((
-        Sprite::from_color(Color::WHITE.with_alpha(0.9), plaque),
+        rounded(INK, plaque + 5.0, 13.0),
         Transform::from_xyz(0.0, y + plaque.y / 2.0, 0.2),
     ))
     .with_children(|p| {
+        p.spawn((
+            rounded(WHITE, plaque, 10.5),
+            Transform::from_xyz(0.0, 0.0, 0.005),
+        ));
         p.spawn((
             Text2d::new(n.to_string()),
             TextFont::from_font_size(22.0),
@@ -298,18 +317,13 @@ pub fn goal_sign(c: &mut ChildSpawnerCommands, n: u32, y: f32) {
         let left = plaque.x / 2.0 - 8.0 - stack.x;
         for row in 0..s.rows {
             for col in 0..s.cols {
-                let (fill, border) = crate::render::block_style(n, row * s.cols + col);
                 let at = Vec2::new(
                     left + (col as f32 + 0.5) * B,
                     -stack.y / 2.0 + (row as f32 + 0.5) * B,
                 );
                 p.spawn((
-                    Sprite::from_color(border, Vec2::splat(B)),
+                    block(n, row * s.cols + col, B),
                     Transform::from_translation(at.extend(0.01)),
-                    children![(
-                        Sprite::from_color(fill, Vec2::splat(B - 3.0)),
-                        Transform::from_xyz(0.0, 0.0, 0.01),
-                    )],
                 ));
             }
         }

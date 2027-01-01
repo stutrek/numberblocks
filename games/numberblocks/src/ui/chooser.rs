@@ -173,6 +173,7 @@ pub fn mini_piece(c: &mut ChildSpawnerCommands, value: u32, s: Shape, block: f32
                             width: px(block),
                             height: px(block),
                             border: UiRect::all(px(border)),
+                            border_radius: BorderRadius::all(px(block * 0.2)),
                             ..default()
                         },
                         BackgroundColor(fill),

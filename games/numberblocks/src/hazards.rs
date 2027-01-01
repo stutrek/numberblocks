@@ -10,7 +10,7 @@ use crate::pickups::Pickup;
 use crate::piece::{
     Body, INVULNERABLE_TIME, Piece, bottom_center, rect_at, refit, shape, top_center,
 };
-use crate::render::Art;
+use crate::render::{Paint, rgb, tinted};
 use crate::rocket::{Asteroid, Rocket, lose_booster};
 use kit::rng::XorShift;
 
@@ -37,7 +37,7 @@ impl Fireball {
 impl FireBar {
     /// A bar of `length` fireballs turning round `center` at `speed`
     /// degrees per second.
-    pub fn spawn(commands: &mut Commands, art: &Art, center: Vec2, length: u32, speed: f32) {
+    pub fn spawn(commands: &mut Commands, center: Vec2, length: u32, speed: f32) {
         let bar = commands
             .spawn((
                 LevelEntity,
@@ -47,24 +47,38 @@ impl FireBar {
                     speed,
                     angle: 0.0,
                 },
-                Mesh2d(art.circle.clone()),
-                MeshMaterial2d(art.pivot_mat.clone()),
-                Transform::from_translation(center.extend(2.0)).with_scale(Vec3::splat(7.0)),
+                tinted(Paint::Dot, Vec2::splat(17.0), rgb(52, 46, 66)),
+                Transform::from_translation(center.extend(2.0)),
+                children![(
+                    tinted(Paint::Dot, Vec2::splat(5.5), rgb(150, 142, 168)),
+                    Transform::from_xyz(-2.5, 2.5, 0.1),
+                )],
             ))
             .id();
         for i in 1..=length {
             commands.spawn((
                 LevelEntity,
                 Fireball { bar, index: i },
-                Mesh2d(art.circle.clone()),
-                MeshMaterial2d(art.fire_mat.clone()),
-                Transform::from_translation(center.extend(3.0))
-                    .with_scale(Vec3::splat(Fireball::RADIUS)),
-                children![(
-                    Mesh2d(art.circle.clone()),
-                    MeshMaterial2d(art.fire_core_mat.clone()),
-                    Transform::from_xyz(0.0, 0.0, 0.1).with_scale(Vec3::splat(0.55)),
-                )],
+                tinted(
+                    Paint::Dot,
+                    Vec2::splat(Fireball::RADIUS * 2.0),
+                    rgb(255, 110, 20),
+                ),
+                Transform::from_translation(center.extend(3.0)),
+                children![
+                    (
+                        tinted(Paint::Glow, Vec2::splat(46.0), rgb(255, 150, 40)),
+                        Transform::from_xyz(0.0, 0.0, -0.1),
+                    ),
+                    (
+                        tinted(Paint::Dot, Vec2::splat(15.0), rgb(255, 181, 46)),
+                        Transform::from_xyz(0.0, -0.8, 0.1),
+                    ),
+                    (
+                        tinted(Paint::Dot, Vec2::splat(8.0), rgb(255, 241, 160)),
+                        Transform::from_xyz(0.0, -1.5, 0.2),
+                    ),
+                ],
             ));
         }
     }

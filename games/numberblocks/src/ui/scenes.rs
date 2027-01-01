@@ -173,7 +173,7 @@ pub fn spawn_scene_tip(mut commands: Commands, column: Single<Entity, With<HudCo
                 overflow: Overflow::clip(),
                 ..default()
             },
-            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.55)),
+            BackgroundColor(Color::srgb(0.78, 0.92, 0.98)),
         ))
         .id();
     commands.entity(*column).add_child(root);
@@ -199,8 +199,8 @@ fn paint_piece(value: u32, cols: u32, rows: u32, cell: f32) -> Canvas {
 /// The ground and what's built on it.
 fn paint_backdrop(tip: Tip) -> Canvas {
     let mut cv = Canvas::new(W as usize, H as usize);
-    let earth = Color::srgb(0.48, 0.32, 0.18);
-    let grass = Color::srgb(0.36, 0.7, 0.3);
+    let earth = Color::srgb(0.54, 0.35, 0.21);
+    let grass = Color::srgb(0.365, 0.733, 0.298);
     // y in the canvas points down: the ground's top is at H - GROUND.
     let top = H - GROUND;
     let ground = |cv: &mut Canvas, x0: f32, x1: f32| {

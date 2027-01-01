@@ -10,7 +10,7 @@ use crate::mechanisms::{CheckpointFlag, ExitFlag, Gate, Plate};
 use crate::physics::TILE;
 use crate::pickups::{Bundle, Pickup};
 use crate::piece::{first_fit, shape, spawn_piece};
-use crate::render::{Art, spawn_tiles};
+use crate::render::spawn_tiles;
 
 /// Dev keys: F5 reloads the project from disk, N skips a level.
 pub fn dev_keys(
@@ -35,8 +35,6 @@ pub fn load_pending_level(
     mut commands: Commands,
     mut game: ResMut<Game>,
     levels: Res<Levels>,
-    art: Res<Art>,
-    mut mats: ResMut<Assets<ColorMaterial>>,
     mut clear: ResMut<ClearColor>,
     old: Query<Entity, With<LevelEntity>>,
 ) {
@@ -63,7 +61,7 @@ pub fn load_pending_level(
         .filter(|e| e.kind == "Block" && !e.is_doubler() && e.round() == 0)
         .map(|e| e.value())
         .sum();
-    clear.0 = crate::render::sky_for(level.kind);
+    clear.0 = crate::render::scenery(level.kind).sky[1];
 
     commands
         .spawn((
@@ -72,7 +70,7 @@ pub fn load_pending_level(
             Transform::default(),
             Visibility::default(),
         ))
-        .with_children(|c| spawn_tiles(c, &level.grid, &art, level.kind));
+        .with_children(|c| spawn_tiles(c, &level.grid, level.kind, IRect::default()));
 
     for e in &level.entities {
         let rect = e.rect();
@@ -101,7 +99,6 @@ pub fn load_pending_level(
             }
             "FireBar" => FireBar::spawn(
                 &mut commands,
-                &art,
                 rect.center(),
                 e.int("Length", 4).clamp(1, 12) as u32,
                 e.float("Speed", 90.0) as f32,
@@ -126,13 +123,12 @@ pub fn load_pending_level(
             "LaunchPad" => crate::rocket::spawn_launch_pad(&mut commands, rect),
             "Planet" => {
                 let n = e.int("Number", 11).max(1) as u32;
-                crate::rocket::spawn_planet(&mut commands, &art, &mut mats, rect, n);
+                crate::rocket::spawn_planet(&mut commands, rect, n);
             }
             "Asteroid" => {
                 let offset = Vec2::new(e.float("DX", 0.0) as f32, e.float("DY", 0.0) as f32);
                 crate::rocket::spawn_asteroid(
                     &mut commands,
-                    &art,
                     rect,
                     offset,
                     e.float("Speed", 2.0) as f32,
