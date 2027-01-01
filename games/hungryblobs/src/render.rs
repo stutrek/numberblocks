@@ -1,29 +1,49 @@
 //! Pictures, all painted at startup, and the systems that move them to match
-//! the `Game`. Only the sand's picture changes as you play.
+//! the `Game`.
 
-use bevy::asset::RenderAssetUsages;
 use bevy::camera::ScalingMode;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use kit::paint::{Canvas, arc, circle, rbox, segment, v};
+use kit::rng::XorShift;
 use kit::theme::{GOLD, INK};
 
+use crate::fossils;
 use crate::game::{CRITTER_R, Game, Phase};
+use crate::ground::{GroundMaterial, byte_image, grid_image, update_image};
 use crate::level::{self, BOULDER_R, LEVELS, Level};
 use crate::physics::{HUNGRY_R, Trampoline};
-use crate::sand::{Area, Grid, RAMP, WORLD, capsule};
+use crate::sand::{Grid, RAMP, WORLD, capsule};
 use crate::session::{AGAIN, HOME, LEAVE, NEXT, RESTART, Session, TILE, tile_at};
 
 pub const SKY: Color = Color::srgb(0.66, 0.88, 0.97);
 pub const SAND: Color = Color::srgb(0.96, 0.8, 0.47);
-const SAND_EDGE: Color = Color::srgb(0.84, 0.62, 0.3);
+const DEEP_SAND: Color = Color::srgb(0.86, 0.47, 0.33);
+/// How an outline tints the colour it's around.
+const SAND_EDGE: Color = Color::srgb(0.86, 0.7, 0.6);
+const SAND_LIGHT: Color = Color::srgba(1.0, 0.95, 0.68, 0.75);
 /// The back of a tunnel.
-const HOLLOW: Color = Color::srgb(0.6, 0.42, 0.27);
-const ROCK: Color = Color::srgb(0.45, 0.47, 0.56);
-const ROCK_EDGE: Color = Color::srgb(0.3, 0.31, 0.4);
+const HOLLOW: Color = Color::srgb(0.55, 0.34, 0.36);
+const DEEP_HOLLOW: Color = Color::srgb(0.36, 0.2, 0.34);
+const SHADOW: Color = Color::srgba(0.2, 0.08, 0.2, 0.45);
+/// Fossils in the sand, and in the back of a tunnel.
+const BONE: Color = Color::srgb(1.0, 0.93, 0.76);
+const BONE_EDGE: Color = Color::srgb(0.84, 0.7, 0.58);
+const OLD_BONE: Color = Color::srgb(0.72, 0.52, 0.5);
+const OLD_BONE_EDGE: Color = Color::srgb(0.8, 0.75, 0.8);
+const ROCK: Color = Color::srgb(0.43, 0.42, 0.64);
+const ROCK_EDGE: Color = Color::srgb(0.66, 0.64, 0.74);
+const ROCK_TOP: Color = Color::srgba(0.64, 0.64, 0.86, 0.9);
+/// The outline of a boulder or cracked rock.
+const STONE_EDGE: Color = Color::srgb(0.28, 0.27, 0.46);
 pub const ROCK_LIGHT: Color = Color::srgb(0.7, 0.72, 0.8);
 const BLOB: Color = Color::srgb(0.93, 0.36, 0.5);
 const BLOB_DARK: Color = Color::srgb(0.8, 0.25, 0.41);
+const CREST: Color = Color::srgb(1.0, 0.82, 0.3);
+const CREST_DARK: Color = Color::srgb(0.9, 0.58, 0.2);
+const BLUSH: Color = Color::srgba(1.0, 0.68, 0.66, 0.8);
+const TONGUE: Color = Color::srgb(1.0, 0.55, 0.6);
+/// How wide the pictures of the blob's faces are.
+const FACE: usize = 176;
 pub const CRITTER: Color = Color::srgb(0.35, 0.78, 0.33);
 /// A helium balloon, and its edge.
 pub const BALLOON: Color = Color::srgb(0.98, 0.45, 0.75);
@@ -31,18 +51,23 @@ const BALLOON_DARK: Color = Color::srgb(0.8, 0.22, 0.52);
 const CAP: Color = Color::srgb(0.95, 0.3, 0.22);
 const CAP_DARK: Color = Color::srgb(0.75, 0.18, 0.14);
 const STEM: Color = Color::srgb(0.98, 0.93, 0.82);
+const SHARDS: [Color; 3] = [
+    Color::srgb(0.78, 0.79, 0.94),
+    Color::srgb(0.68, 0.69, 0.89),
+    Color::srgb(0.6, 0.6, 0.83),
+];
 const BUTTON: Color = Color::srgb(0.2, 0.55, 0.9);
 
 const BOULDER: Color = Color::srgb(0.63, 0.57, 0.58);
 const GO: Color = Color::srgb(0.25, 0.7, 0.3);
 
+/// The blob opens its mouth for a critter this near, and the critter cheers.
+const NEAR: f32 = 110.0;
+
 /// How wide the frames on the menu are.
 const FRAME: f32 = 8.0;
 /// In front of everything else.
 const MENU_Z: f32 = 40.0;
-
-/// The ground's pictures have this many world units to a pixel.
-const PIXEL: f32 = 2.0;
 
 /// The blob and the bubbles wobble by flipping through pictures of a soft,
 /// uneven outline, painted at startup. The last leads back to the first.
@@ -86,6 +111,8 @@ pub struct Skin;
 #[derive(Component, Clone, Copy, PartialEq)]
 pub enum Face {
     Happy,
+    /// Happy, mid-blink.
+    Blink,
     /// Mouth wide open: a critter is near.
     Open,
     /// Puzzled: stuck.
@@ -95,6 +122,28 @@ pub enum Face {
 }
 #[derive(Component)]
 pub struct Critter(usize);
+#[derive(Component)]
+pub struct CritterFace {
+    of: usize,
+    cheering: bool,
+}
+/// Whose pupil this is.
+#[derive(Clone, Copy)]
+pub enum Looker {
+    /// Looks at the nearest critter.
+    Blob,
+    /// These look at the blob.
+    Critter(usize),
+    Boulder(usize),
+}
+/// A pupil that moves about in the white of an eye.
+#[derive(Component)]
+pub struct Pupil {
+    of: Looker,
+    /// Where it is when it looks straight ahead, and how far it can go.
+    home: Vec2,
+    reach: f32,
+}
 
 /// The balloon around a critter, or the blob.
 #[derive(Component)]
@@ -110,9 +159,26 @@ pub enum Button {
 #[derive(Component)]
 pub struct LevelPicture;
 #[derive(Component)]
-pub struct Cracked(usize);
+pub struct Cracked {
+    i: usize,
+    /// As it was last drawn.
+    whole: bool,
+}
+/// The light in the gaps of a cracked rock the blob can smash.
+#[derive(Component)]
+pub struct Glow;
+/// A bit of smashed rock, flying.
+#[derive(Component)]
+pub struct Debris {
+    speed: Vec2,
+    spin: f32,
+    age: f32,
+}
 #[derive(Component)]
 pub struct Spring;
+/// A mushroom's face: for bouncing, or not.
+#[derive(Component)]
+pub struct SpringFace(bool);
 #[derive(Component)]
 pub struct Boulder(usize);
 /// The part of a boulder that turns. Its face stays upright.
@@ -139,6 +205,12 @@ pub struct Tick(usize);
 #[derive(Resource)]
 pub struct Art {
     critter: (Wobble, Sprite),
+    /// Calm, and cheering.
+    critter_faces: [Sprite; 2],
+    pupil: Handle<Image>,
+    shards: [Handle<Image>; 3],
+    /// Dozy, and bouncing.
+    spring_faces: [Sprite; 2],
     balloon: Sprite,
     spring: Sprite,
     boulder: Sprite,
@@ -146,57 +218,42 @@ pub struct Art {
     awake: Sprite,
     snore: Sprite,
 }
+/// The picture of what's buried in the level.
+#[derive(Resource)]
+pub struct Buried(Handle<Image>);
+/// A rectangle the size of the world, to draw the ground on.
+#[derive(Resource)]
+pub struct WorldMesh(Handle<Mesh>);
+/// A pair of pupils for eyes on a 128-pixel face, drawn `unit` units to a
+/// pixel: where the eyes are, and how big their whites and pupils are.
+fn pupils(
+    image: &Handle<Image>,
+    of: Looker,
+    unit: f32,
+    eyes: [Vec2; 2],
+    white: f32,
+    size: f32,
+) -> [impl Bundle; 2] {
+    eyes.map(|eye| {
+        let home = Vec2::new(eye.x - 64.0, 64.0 - eye.y) * unit;
+        (
+            Pupil {
+                of,
+                home,
+                reach: (white - size - 0.5) * unit,
+            },
+            Sprite {
+                image: image.clone(),
+                custom_size: Some(Vec2::splat(size * 2.0 * unit)),
+                ..default()
+            },
+            Transform::from_translation(home.extend(0.02)),
+        )
+    })
+}
+
 #[derive(Component)]
 pub struct Hand;
-
-/// Paint part of a grid: `base` inside, darkening to `edge` at its edge.
-fn paint_grid(data: &mut [u8], grid: &Grid, base: Color, edge: Color, area: Area) {
-    let size = (WORLD / PIXEL).as_uvec2();
-    let (base, edge) = (base.to_srgba(), edge.to_srgba());
-    let lo = (area.0 / PIXEL).floor().max(Vec2::ZERO).as_uvec2();
-    let hi = (area.1 / PIXEL).ceil().max(Vec2::ZERO).as_uvec2();
-    for y in lo.y..hi.y.min(size.y) {
-        for x in lo.x..hi.x.min(size.x) {
-            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) * PIXEL;
-            let solid = grid.sample(p);
-            // Speckles, the same every time.
-            let h = (x / 2).wrapping_mul(0x9E37_79B1) ^ (y / 2).wrapping_mul(0x85EB_CA77);
-            let grain = match (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D) >> 27 {
-                0 => 0.93,
-                1 => 1.05,
-                _ => 1.0,
-            };
-            let inner = ((solid - 0.6) / 0.35).clamp(0.0, 1.0);
-            let c = edge.mix(&base, inner);
-            let alpha = ((solid - 0.5) * 3.0 + 0.5).clamp(0.0, 1.0);
-            let i = (((size.y - 1 - y) * size.x + x) * 4) as usize;
-            for (k, v) in [c.red * grain, c.green * grain, c.blue * grain, alpha]
-                .into_iter()
-                .enumerate()
-            {
-                data[i + k] = (v.clamp(0.0, 1.0) * 255.0) as u8;
-            }
-        }
-    }
-}
-
-fn grid_picture(grid: &Grid, base: Color, edge: Color) -> Image {
-    let size = (WORLD / PIXEL).as_uvec2();
-    let mut data = vec![0; (size.x * size.y * 4) as usize];
-    paint_grid(&mut data, grid, base, edge, (Vec2::ZERO, WORLD));
-    Image::new(
-        Extent3d {
-            width: size.x,
-            height: size.y,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        // Kept in main memory too, to repaint the sand as it's rubbed.
-        RenderAssetUsages::default(),
-    )
-}
 
 fn skin_picture(turn: f32) -> Image {
     let mut c = Canvas::new(128, 128);
@@ -211,20 +268,55 @@ fn skin_picture(turn: f32) -> Image {
     c.into_image()
 }
 
+/// A canvas whose (0, 0) is somewhere else.
+struct Shifted(Canvas, Vec2);
+
+impl Shifted {
+    fn fill(&mut self, color: Color, sdf: impl Fn(Vec2) -> f32) {
+        self.0.fill(color, |p| sdf(p - self.1));
+    }
+}
+
+/// The face and everything else that stays upright: a crest
+/// like a baby dinosaur's, rosy
+/// cheeks and a shine. Its middle is in the middle of the blob.
 fn face_picture(face: Face) -> Image {
-    let mut c = Canvas::new(128, 128);
-    for x in [44.0, 84.0] {
-        c.fill(Color::WHITE, |p| circle(p, v(x, 50.0), 15.0));
-        c.fill(INK, |p| circle(p, v(x + 2.0, 52.0), 8.0));
-        c.fill(Color::WHITE, |p| circle(p, v(x + 5.0, 48.0), 3.0));
+    // The blob fills 128 pixels, with room around it for the crest.
+    let corner = Vec2::splat((FACE as f32 - 128.0) / 2.0);
+    let mut c = Shifted(Canvas::new(FACE, FACE), corner);
+    // Each bump pokes out of the top; the skin's edge is under its foot.
+    for (x, y, r) in [(40.0, 9.0, 8.0), (88.0, 9.0, 8.0), (64.0, 1.0, 11.0)] {
+        let bump = |p: Vec2| segment(p, v(x, y), v(x + (64.0 - x) * 0.3, y + 10.0), r);
+        c.fill(CREST_DARK, |p| bump(p) - 2.5);
+        c.fill(CREST, bump);
+    }
+    for side in [-1.0, 1.0] {
+        c.fill(BLUSH, |p| circle(p, v(64.0 + side * 40.0, 74.0), 9.0));
+    }
+    c.fill(Color::srgba(1.0, 1.0, 1.0, 0.55), |p| {
+        arc(p, v(64.0, 64.0), 46.0, -2.75, -2.2, 4.0).min(circle(p, v(53.0, 19.5), 3.6))
+    });
+    for x in [43.0, 85.0] {
+        if face == Face::Blink {
+            c.fill(INK, |p| arc(p, v(x, 46.0), 12.0, 0.35, 2.79, 3.5));
+            continue;
+        }
+        // Its pupils are apart, to look about.
+        c.fill(Color::WHITE, |p| circle(p, v(x, 50.0), 18.0));
     }
     match face {
-        Face::Happy => c.fill(INK, |p| {
-            arc(p, v(64.0, 70.0), 18.0, 0.3, std::f32::consts::PI - 0.3, 3.5)
-        }),
+        // A grin with one tooth.
+        Face::Happy | Face::Blink => {
+            let mouth = |p: Vec2| circle(p, v(64.0, 76.0), 16.0).max(76.0 - p.y);
+            c.fill(INK, |p| mouth(p) - 2.0);
+            c.fill(TONGUE, |p| mouth(p).max(circle(p, v(64.0, 93.0), 10.0)));
+            c.fill(Color::WHITE, |p| {
+                mouth(p).max(rbox(p, v(58.0, 78.0), v(4.5, 5.5), 1.5))
+            });
+        }
         Face::Open => {
             c.fill(INK, |p| circle(p, v(64.0, 87.0), 20.0));
-            c.fill(Color::srgb(1.0, 0.55, 0.6), |p| {
+            c.fill(TONGUE, |p| {
                 circle(p, v(64.0, 98.0), 17.0).max(circle(p, v(64.0, 87.0), 16.0))
             });
         }
@@ -239,7 +331,7 @@ fn face_picture(face: Face) -> Image {
             c.fill(Color::WHITE, grin);
         }
     }
-    c.into_image()
+    c.0.into_image()
 }
 
 /// A little green critter in a bubble.
@@ -261,14 +353,47 @@ fn critter_picture(turn: f32) -> Image {
     }
     c.fill(dark, |p| rbox(p, v(64.0, 70.0), v(35.0, 31.0), 28.0));
     c.fill(CRITTER, |p| rbox(p, v(64.0, 70.0), v(31.0, 27.0), 25.0));
-    for x in [52.0, 76.0] {
-        c.fill(Color::WHITE, |p| circle(p, v(x, 64.0), 9.0));
-        c.fill(INK, |p| circle(p, v(x, 65.0), 5.0));
+    // A lighter tummy, and a pair of cheeks.
+    c.fill(Color::srgb(0.62, 0.9, 0.45), |p| {
+        circle(p, v(64.0, 94.0), 20.0).max(rbox(p, v(64.0, 70.0), v(31.0, 27.0), 25.0))
+    });
+    for x in [45.0, 83.0] {
+        c.fill(Color::srgb(1.0, 0.72, 0.5), |p| circle(p, v(x, 76.0), 5.0));
     }
-    c.fill(INK, |p| arc(p, v(64.0, 76.0), 8.0, 0.4, 2.74, 2.0));
     c.fill(Color::srgba(1.0, 1.0, 1.0, 0.9), |p| {
         segment(p, v(27.0, 40.0), v(37.0, 28.0), 4.0)
     });
+    c.into_image()
+}
+
+/// A critter's eyes, without pupils, and its mouth. When the blob is near, it
+/// cheers with its arms up.
+fn critter_face(cheering: bool) -> Image {
+    let mut c = Canvas::new(128, 128);
+    for x in [52.0, 76.0] {
+        c.fill(Color::WHITE, |p| circle(p, v(x, 62.0), 11.0));
+    }
+    if cheering {
+        let dark = Color::srgb(0.2, 0.55, 0.22);
+        for side in [-1.0, 1.0] {
+            let (a, b) = (v(64.0 + side * 32.0, 72.0), v(64.0 + side * 45.0, 52.0));
+            c.fill(dark, |p| segment(p, a, b, 4.5));
+            c.fill(CRITTER, |p| segment(p, a, b, 2.5));
+        }
+        let mouth = |p: Vec2| circle(p, v(64.0, 77.0), 10.0).max(77.0 - p.y);
+        c.fill(INK, |p| mouth(p) - 1.5);
+        c.fill(TONGUE, |p| mouth(p).max(circle(p, v(64.0, 88.0), 7.0)));
+    } else {
+        c.fill(INK, |p| arc(p, v(64.0, 75.0), 8.0, 0.4, 2.74, 2.4));
+    }
+    c.into_image()
+}
+
+fn pupil_picture() -> Image {
+    let mut c = Canvas::new(64, 64);
+    c.fill(INK, |p| circle(p, v(32.0, 32.0), 30.0));
+    c.fill(Color::WHITE, |p| circle(p, v(43.0, 20.0), 11.0));
+    c.fill(Color::WHITE, |p| circle(p, v(21.0, 46.0), 5.5));
     c.into_image()
 }
 
@@ -286,8 +411,11 @@ fn balloon_picture() -> Image {
     c.fill(BALLOON_DARK, |p| {
         segment(p, v(120.0, 192.0), v(136.0, 192.0), 5.0)
     });
-    c.fill(BALLOON, |p| circle(p, o, 61.0));
-    c.fill(BALLOON_DARK, |p| circle(p, o, 60.0).abs() - 3.0);
+    c.fill(BALLOON_DARK, |p| circle(p, o, 63.0));
+    c.fill(BALLOON, |p| circle(p, o - v(2.5, 3.5), 57.0));
+    c.fill(Color::srgba(1.0, 1.0, 1.0, 0.85), |p| {
+        arc(p, o, 51.0, -2.7, -2.1, 3.5).min(circle(p, o + v(-15.0, -50.0), 3.5))
+    });
     c.into_image()
 }
 
@@ -296,41 +424,150 @@ fn spring_picture() -> Image {
     let mut c = Canvas::new(240, 240);
     let o = v(120.0, 120.0);
     let (half, r) = (Trampoline::HALF * 2.0, Trampoline::R * 2.0);
-    c.fill(CAP_DARK, |p| {
-        segment(p, o + v(0.0, 20.0), v(120.0, 236.0), 15.0)
-    });
-    c.fill(STEM, |p| {
-        segment(p, o + v(0.0, 20.0), v(120.0, 236.0), 12.0)
-    });
+    let stem = |p: Vec2| segment(p, o + v(0.0, 20.0), v(120.0, 240.0), 17.0);
+    c.fill(CAP_DARK, |p| stem(p) - 3.0);
+    c.fill(STEM, stem);
+    // The shade of the cap on it.
+    c.fill(Color::srgb(0.9, 0.78, 0.64), |p| stem(p).max(p.y - 156.0));
+    // Gills.
+    let gills = |p: Vec2| segment(p, o + v(-34.0, 21.0), o + v(34.0, 21.0), 9.0);
+    c.fill(CAP_DARK, |p| gills(p) - 3.0);
+    c.fill(STEM, gills);
+    for i in -3..=3 {
+        let x = i as f32 * 11.0;
+        c.fill(Color::srgb(0.85, 0.7, 0.56), |p| {
+            segment(p, o + v(x, 20.0), o + v(x * 0.9, 28.0), 1.2)
+        });
+    }
     let cap = |p: Vec2| segment(p, o - v(half, 0.0), o + v(half, 0.0), r);
     c.fill(CAP_DARK, cap);
     c.fill(CAP, |p| cap(p) + 4.0);
+    // Spots at both ends, clear of its face.
     for (x, y, r) in [
-        (-52.0, 2.0, 9.0),
-        (-18.0, -6.0, 11.0),
-        (22.0, 4.0, 10.0),
-        (56.0, -5.0, 8.0),
+        (-62.0, 3.0, 9.0),
+        (-41.0, -10.0, 6.0),
+        (43.0, -9.0, 7.0),
+        (64.0, 4.0, 8.0),
     ] {
         c.fill(Color::WHITE, |p| circle(p, o + v(x, y), r));
+    }
+    // Shine along its top.
+    c.fill(Color::srgba(1.0, 1.0, 1.0, 0.4), |p| {
+        segment(
+            p,
+            o + v(-half * 0.5, -r * 0.7),
+            o + v(half * 0.4, -r * 0.7),
+            2.2,
+        )
+    });
+    c.into_image()
+}
+
+/// A mushroom's face, in the same square: dozy, or going "whee!".
+fn spring_face(bouncing: bool) -> Image {
+    let mut c = Canvas::new(240, 240);
+    let o = v(120.0, 120.0);
+    for side in [-1.0, 1.0] {
+        let eye = o + v(side * 17.0, -2.0);
+        c.fill(Color::srgb(1.0, 0.62, 0.5), |p| {
+            circle(p, o + v(side * 30.0, 8.0), 5.5)
+        });
+        if bouncing {
+            c.fill(INK, |p| arc(p, eye + v(0.0, 4.0), 7.5, -2.7, -0.44, 3.0));
+        } else {
+            c.fill(Color::WHITE, |p| circle(p, eye, 9.0));
+            c.fill(INK, |p| circle(p, eye + v(0.0, -2.0), 5.5));
+            c.fill(Color::WHITE, |p| circle(p, eye + v(2.0, -4.5), 2.0));
+        }
+    }
+    let y = if bouncing { 5.0 } else { 6.0 };
+    let mouth = o + v(0.0, y);
+    if bouncing {
+        c.fill(INK, |p| circle(p, mouth, 10.5).max(mouth.y - p.y));
+        c.fill(TONGUE, |p| {
+            circle(p, mouth, 8.5)
+                .max(circle(p, mouth + v(0.0, 10.0), 6.0))
+                .max(mouth.y - p.y)
+        });
+    } else {
+        c.fill(INK, |p| arc(p, mouth, 6.0, 0.4, 2.74, 2.0));
     }
     c.into_image()
 }
 
+/// Cut a picture up into angular pieces, one around each of some points:
+/// which piece `p` is in, and how far it is from that piece's edge.
+fn piece(p: Vec2, middles: &[Vec2]) -> (usize, f32) {
+    let mut near = (0, f32::MAX);
+    for (i, m) in middles.iter().enumerate() {
+        let d = p.distance_squared(*m);
+        if d < near.1 {
+            near = (i, d);
+        }
+    }
+    let here = middles[near.0];
+    let edge = middles
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != near.0)
+        .map(|(_, m)| ((here + *m) / 2.0 - p).dot((*m - here).normalize_or_zero()))
+        .fold(f32::MAX, f32::min);
+    (near.0, edge)
+}
+
+/// Fill a shape with pieces in three tints, lit from the top left, with gaps
+/// `gap` wide between them showing what's behind.
+fn fill_pieces(
+    c: &mut Canvas,
+    middles: &[Vec2],
+    gap: f32,
+    tints: [Color; 3],
+    shape: impl Fn(Vec2) -> f32,
+) {
+    for (k, tint) in tints.into_iter().enumerate() {
+        let part = |p: Vec2| {
+            let (i, edge) = piece(p, middles);
+            if i % 3 == k {
+                (gap / 2.0 - edge).max(shape(p))
+            } else {
+                1.0
+            }
+        };
+        c.fill(tint, part);
+        // The facet that faces the light.
+        c.fill(tint.mix(&Color::WHITE, 0.4), |p| {
+            (part(p) + 1.5).max(-part(p + v(4.0, 5.0)) - 3.0)
+        });
+    }
+}
+
+/// A mossy old rock.
 fn boulder_picture() -> Image {
     let mut c = Canvas::new(128, 128);
     let o = v(64.0, 64.0);
-    c.fill(ROCK_EDGE, |p| circle(p, o, 63.0));
-    c.fill(BOULDER, |p| circle(p, o, 57.0));
-    let dent = Color::srgb(0.52, 0.47, 0.5);
-    for (a, d, r) in [
-        (0.4, 44.0, 7.0),
-        (1.7, 42.0, 9.0),
-        (2.9, 46.0, 6.0),
-        (4.0, 40.0, 10.0),
-        (5.3, 45.0, 7.0),
-    ] {
-        c.fill(dent, |p| circle(p, o + Vec2::from_angle(a) * d, r));
-    }
+    let outline = |p: Vec2| soft_circle(p, o, 60.0, 0.8);
+    c.fill(STONE_EDGE, |p| circle(p, o, 63.0).min(outline(p)));
+    let middles = [
+        (60.0, 58.0),
+        (22.0, 40.0),
+        (52.0, 16.0),
+        (100.0, 30.0),
+        (106.0, 78.0),
+        (76.0, 106.0),
+        (28.0, 92.0),
+    ]
+    .map(|(x, y)| v(x, y));
+    let tints = [
+        BOULDER,
+        Color::srgb(0.69, 0.63, 0.65),
+        Color::srgb(0.57, 0.52, 0.56),
+    ];
+    fill_pieces(&mut c, &middles, 1.0, tints, |p| outline(p) + 4.0);
+    let moss = |p: Vec2| (outline(p) + 3.0).max(p.y - 24.0 - 5.0 * (p.x * 0.22).sin());
+    c.fill(Color::srgb(0.25, 0.55, 0.34), |p| {
+        moss(p - v(0.0, 3.0)).max(outline(p) + 3.0)
+    });
+    c.fill(Color::srgb(0.45, 0.76, 0.4), moss);
     c.into_image()
 }
 
@@ -338,8 +575,7 @@ fn boulder_face(awake: bool) -> Image {
     let mut c = Canvas::new(128, 128);
     for x in [44.0, 84.0] {
         if awake {
-            c.fill(Color::WHITE, |p| circle(p, v(x, 56.0), 13.0));
-            c.fill(INK, |p| circle(p, v(x, 58.0), 6.0));
+            c.fill(Color::WHITE, |p| circle(p, v(x, 56.0), 15.0));
         } else {
             c.fill(INK, |p| arc(p, v(x, 52.0), 11.0, 0.3, 2.84, 3.0));
         }
@@ -360,27 +596,61 @@ fn snore_picture() -> Image {
     c.into_image()
 }
 
-/// Cracked rock lying flat, `long` units between its round ends.
-fn cracked_picture(long: f32, r: f32) -> Image {
+/// Cracked rock lying flat, `long` units between its round ends: loose
+/// shards, and the glow between them for when the blob could smash it.
+fn cracked_pictures(long: f32, r: f32) -> [Image; 2] {
     let (w, h) = ((long + 2.0 * r) * 2.0, 4.0 * r);
-    let mut c = Canvas::new(w as usize, h as usize);
     let (a, b) = (v(2.0 * r, h / 2.0), v(w - 2.0 * r, h / 2.0));
-    c.fill(ROCK_EDGE, |p| capsule(p, a, b, 2.0 * r));
-    c.fill(ROCK_LIGHT, |p| capsule(p, a, b, 2.0 * r - 4.0));
-    // A zigzag along the middle, with a crack off to the edge at each turn.
-    let steps = (long / 14.0).ceil().max(2.0) as usize;
-    let at = |i: usize| {
-        let side = if i.is_multiple_of(2) { 0.32 } else { -0.32 };
-        a.lerp(b, i as f32 / steps as f32) + v(0.0, side * r * 2.0)
+    let mut rng = XorShift::new(0xC4AC + long as u32);
+    // Two rows of shards, out of step.
+    let count = (w / (r * 2.2)).ceil().max(2.0) as usize;
+    let wide = w / count as f32;
+    let middles: Vec<Vec2> = (0..count * 2 + 1)
+        .map(|i| {
+            let (along, row) = (i / 2, i % 2);
+            let x = (along as f32 + if row == 0 { 0.1 } else { 0.6 }) * wide;
+            let y = if row == 0 { 0.24 } else { 0.76 } * h;
+            v(x + rng.signed() * wide * 0.2, y + rng.signed() * h * 0.13)
+        })
+        .collect();
+    let all = |p: Vec2| capsule(p, a, b, 2.0 * r);
+
+    let mut c = Canvas::new(w as usize, h as usize);
+    c.fill(STONE_EDGE, all);
+    fill_pieces(&mut c, &middles, 4.0, SHARDS, |p| all(p) + 4.0);
+
+    let mut glow = Canvas::new(w as usize, h as usize);
+    let gap = |p: Vec2| piece(p, &middles).1;
+    glow.fill(Color::srgba(1.0, 0.6, 0.15, 0.55), |p| {
+        (gap(p) - 6.0).max(all(p) + 3.0)
+    });
+    glow.fill(Color::srgb(1.0, 0.88, 0.3), |p| {
+        (gap(p) - 2.4).max(all(p) + 4.0)
+    });
+    [c.into_image(), glow.into_image()]
+}
+
+/// A bit of smashed rock.
+fn shard_picture(kind: usize) -> Image {
+    let mut c = Canvas::new(64, 64);
+    let corners = [
+        [v(8.0, 20.0), v(40.0, 6.0), v(56.0, 36.0), v(24.0, 56.0)],
+        [v(12.0, 10.0), v(54.0, 18.0), v(44.0, 54.0), v(14.0, 42.0)],
+        [v(30.0, 6.0), v(56.0, 30.0), v(34.0, 56.0), v(8.0, 38.0)],
+    ][kind];
+    let shape = |p: Vec2| {
+        (0..4)
+            .map(|i| {
+                let (a, b) = (corners[i], corners[(i + 1) % 4]);
+                -(b - a).perp().normalize().dot(p - a)
+            })
+            .fold(f32::MIN, f32::max)
     };
-    for i in 0..steps {
-        c.fill(INK, |p| segment(p, at(i), at(i + 1), 2.2));
-    }
-    for i in 0..=steps {
-        let from = at(i);
-        let out = v(6.0, (from.y - h / 2.0).signum() * r * 1.2);
-        c.fill(INK, |p| segment(p, from, from + out, 1.6));
-    }
+    c.fill(STONE_EDGE, shape);
+    c.fill(SHARDS[kind], |p| shape(p) + 4.0);
+    c.fill(SHARDS[kind].mix(&Color::WHITE, 0.4), |p| {
+        (shape(p) + 5.0).max(-shape(p + v(6.0, 8.0)) - 3.0)
+    });
     c.into_image()
 }
 
@@ -521,6 +791,8 @@ fn hand_picture() -> Image {
 pub fn setup(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut grounds: ResMut<Assets<GroundMaterial>>,
     game: Res<Game>,
     session: Res<Session>,
 ) {
@@ -537,6 +809,11 @@ pub fn setup(
         Transform::from_translation((WORLD / 2.0).extend(0.0)),
     ));
 
+    let back = images.add(grid_image(&level::backdrop()));
+    let sand = images.add(grid_image(&game.ground.sand));
+    let empty = vec![0; (fossils::SIZE.x * fossils::SIZE.y) as usize];
+    let buried = images.add(byte_image(fossils::SIZE, empty));
+    commands.insert_resource(Buried(buried.clone()));
     let mut wobble = |paint: fn(f32) -> Image, size: f32| {
         let frames: Vec<_> = (0..WOBBLES)
             .map(|i| images.add(paint(i as f32 / WOBBLES as f32 * std::f32::consts::TAU)))
@@ -552,6 +829,8 @@ pub fn setup(
     let critter = wobble(critter_picture, CRITTER_R * 2.4);
     // One unit in radius: the blob is scaled up to its size as it grows.
     let (skin_wobble, skin) = wobble(skin_picture, 128.0 / 58.0);
+    let pupil = images.add(pupil_picture());
+    let shards = [0, 1, 2].map(|kind| images.add(shard_picture(kind)));
     let mut picture = |image: Image, size: Vec2| Sprite {
         image: images.add(image),
         custom_size: Some(size),
@@ -559,12 +838,30 @@ pub fn setup(
     };
     let middle = |z: f32| Transform::from_translation((WORLD / 2.0).extend(z));
 
+    let world = meshes.add(Rectangle::from_size(WORLD));
     commands.spawn((
-        picture(grid_picture(&level::backdrop(), HOLLOW, HOLLOW), WORLD),
+        Mesh2d(world.clone()),
+        MeshMaterial2d(
+            grounds.add(
+                GroundMaterial::new(back, HOLLOW, DEEP_HOLLOW, Color::WHITE, SHADOW)
+                    .under(sand.clone())
+                    .with_fossils(buried.clone(), OLD_BONE, OLD_BONE_EDGE),
+            ),
+        ),
         middle(0.0),
     ));
-    let sand = picture(grid_picture(&game.ground.sand, SAND, SAND_EDGE), WORLD);
-    commands.spawn((SandPicture(sand.image.clone()), sand, middle(1.0)));
+    commands.spawn((
+        SandPicture(sand.clone()),
+        Mesh2d(world.clone()),
+        MeshMaterial2d(
+            grounds.add(
+                GroundMaterial::new(sand, SAND, DEEP_SAND, SAND_EDGE, SAND_LIGHT)
+                    .with_fossils(buried, BONE, BONE_EDGE),
+            ),
+        ),
+        middle(1.0),
+    ));
+    commands.insert_resource(WorldMesh(world));
     // Rock goes on past the world on a window of another shape. It overlaps
     // the world's edge a little, so no gap shows when the rock shakes.
     const FAR: f32 = 3000.0;
@@ -585,8 +882,14 @@ pub fn setup(
     }
 
     let size = Vec2::splat(2.0);
-    let faces = [Face::Happy, Face::Open, Face::Hmm, Face::Mighty]
-        .map(|f| (f, picture(face_picture(f), size)));
+    let faces = [
+        Face::Happy,
+        Face::Blink,
+        Face::Open,
+        Face::Hmm,
+        Face::Mighty,
+    ]
+    .map(|f| (f, picture(face_picture(f), size * FACE as f32 / 128.0)));
     commands
         .spawn((
             Blob,
@@ -600,7 +903,13 @@ pub fn setup(
         .with_children(|blob| {
             blob.spawn((Skin, skin_wobble, skin));
             for (face, sprite) in faces {
-                blob.spawn((face, sprite, Transform::from_xyz(0.0, 0.0, 0.1)));
+                let mut it = blob.spawn((face, sprite, Transform::from_xyz(0.0, 0.0, 0.1)));
+                if face != Face::Blink {
+                    let eyes = [v(43.0, 50.0), v(85.0, 50.0)];
+                    for p in pupils(&pupil, Looker::Blob, 1.0 / 64.0, eyes, 18.0, 11.0) {
+                        it.with_child(p);
+                    }
+                }
             }
         });
 
@@ -626,6 +935,12 @@ pub fn setup(
     let round = Vec2::splat(BOULDER_R * 2.0);
     let art = Art {
         critter,
+        critter_faces: [false, true]
+            .map(|cheering| picture(critter_face(cheering), Vec2::splat(CRITTER_R * 2.4))),
+        pupil,
+        shards,
+        spring_faces: [false, true]
+            .map(|bouncing| picture(spring_face(bouncing), Vec2::splat(120.0))),
         balloon: picture(balloon_picture(), Vec2::splat(CRITTER_R * 5.0)),
         spring: picture(spring_picture(), Vec2::splat(120.0)),
         boulder: picture(boulder_picture(), round),
@@ -674,6 +989,9 @@ pub fn setup(
 pub fn show_level(
     mut commands: Commands,
     mut images: ResMut<Assets<Image>>,
+    mut grounds: ResMut<Assets<GroundMaterial>>,
+    world: Res<WorldMesh>,
+    buried: Res<Buried>,
     session: Res<Session>,
     game: Res<Game>,
     art: Res<Art>,
@@ -687,6 +1005,10 @@ pub fn show_level(
     for e in &old {
         commands.entity(e).despawn();
     }
+    if let Some(mut image) = images.get_mut(&buried.0) {
+        image.data = Some(fossils::paint(&game, session.index));
+    }
+    let rock = images.add(grid_image(&game.ground.rock));
     let mut picture = |image: Image, size: Vec2| Sprite {
         image: images.add(image),
         custom_size: Some(size),
@@ -696,18 +1018,33 @@ pub fn show_level(
     commands.spawn((
         LevelPicture,
         Rock,
-        picture(grid_picture(&game.ground.rock, ROCK, ROCK_EDGE), WORLD),
+        Mesh2d(world.0.clone()),
+        MeshMaterial2d(grounds.add(GroundMaterial::new(rock, ROCK, ROCK, ROCK_EDGE, ROCK_TOP))),
         at(WORLD / 2.0, 2.0),
     ));
     for (i, &c) in game.level.critters.iter().enumerate() {
         let (Wobble(frames, _), sprite) = &art.critter;
-        commands.spawn((
-            LevelPicture,
-            Critter(i),
-            Wobble(frames.clone(), i * 11),
-            sprite.clone(),
-            at(c, 3.0),
-        ));
+        commands
+            .spawn((
+                LevelPicture,
+                Critter(i),
+                Wobble(frames.clone(), i * 11),
+                sprite.clone(),
+                at(c, 3.0),
+            ))
+            .with_children(|critter| {
+                for cheering in [false, true] {
+                    critter.spawn((
+                        CritterFace { of: i, cheering },
+                        art.critter_faces[cheering as usize].clone(),
+                        Transform::from_xyz(0.0, 0.0, 0.01),
+                    ));
+                }
+                let (unit, eyes) = (CRITTER_R * 2.4 / 128.0, [v(52.0, 62.0), v(76.0, 62.0)]);
+                for p in pupils(&art.pupil, Looker::Critter(i), unit, eyes, 11.0, 7.0) {
+                    critter.spawn(p);
+                }
+            });
         if game.level.balloons.contains(&i) {
             commands.spawn((
                 LevelPicture,
@@ -725,21 +1062,39 @@ pub fn show_level(
     ));
     for (i, &(a, b, r)) in game.level.cracked.iter().enumerate() {
         let long = a.distance(b);
-        commands.spawn((
-            LevelPicture,
-            Cracked(i),
-            picture(cracked_picture(long, r), Vec2::new(long + 2.0 * r, 2.0 * r)),
-            at((a + b) / 2.0, 2.1).with_rotation(Quat::from_rotation_z((b - a).to_angle())),
-        ));
+        let size = Vec2::new(long + 2.0 * r, 2.0 * r);
+        let [shards, glow] = cracked_pictures(long, r);
+        commands
+            .spawn((
+                LevelPicture,
+                Cracked { i, whole: true },
+                picture(shards, size),
+                at((a + b) / 2.0, 2.1).with_rotation(Quat::from_rotation_z((b - a).to_angle())),
+            ))
+            .with_child((
+                Glow,
+                picture(glow, size),
+                Transform::from_xyz(0.0, 0.0, 0.01),
+            ));
     }
     for t in game.level.trampolines {
-        commands.spawn((
-            LevelPicture,
-            Spring,
-            art.spring.clone(),
-            // Behind the rock, which hides the foot of its stem.
-            at(t.at, 1.5).with_rotation(Quat::from_rotation_arc_2d(Vec2::Y, t.facing())),
-        ));
+        commands
+            .spawn((
+                LevelPicture,
+                Spring,
+                art.spring.clone(),
+                // Behind the rock, which hides the foot of its stem.
+                at(t.at, 1.5).with_rotation(Quat::from_rotation_arc_2d(Vec2::Y, t.facing())),
+            ))
+            .with_children(|spring| {
+                for bouncing in [false, true] {
+                    spring.spawn((
+                        SpringFace(bouncing),
+                        art.spring_faces[bouncing as usize].clone(),
+                        Transform::from_xyz(0.0, 0.0, 0.01),
+                    ));
+                }
+            });
     }
     for (i, &p) in game.level.boulders.iter().enumerate() {
         commands
@@ -748,7 +1103,11 @@ pub fn show_level(
                 b.spawn((BoulderSkin(i), art.boulder.clone()));
                 let front = Transform::from_xyz(0.0, 0.0, 0.05);
                 b.spawn((BoulderFace::Asleep(i), art.asleep.clone(), front));
-                b.spawn((BoulderFace::Awake(i), art.awake.clone(), front));
+                let mut awake = b.spawn((BoulderFace::Awake(i), art.awake.clone(), front));
+                let (unit, eyes) = (BOULDER_R / 64.0, [v(44.0, 56.0), v(84.0, 56.0)]);
+                for p in pupils(&art.pupil, Looker::Boulder(i), unit, eyes, 15.0, 8.0) {
+                    awake.with_child(p);
+                }
                 b.spawn((
                     Snore(i),
                     art.snore.clone(),
@@ -767,35 +1126,119 @@ fn show(shown: &mut Mut<Visibility>, yes: bool) {
     });
 }
 
-/// Cracked rock goes when it's smashed, and shivers when the blob is big
-/// enough to do it.
+/// Cracked rock flies to bits when it's smashed. When the blob is big enough
+/// to do it, it shivers and light shows through its gaps.
 pub fn draw_cracked(
+    mut commands: Commands,
     time: Res<Time>,
     mood: Res<Mood>,
     game: Res<Game>,
-    mut rocks: Query<(&Cracked, &mut Transform, &mut Visibility)>,
+    art: Res<Art>,
+    mut rocks: Query<(&mut Cracked, &mut Transform, &mut Visibility), Without<Glow>>,
+    mut glows: Query<(&mut Sprite, &mut Visibility), With<Glow>>,
 ) {
-    for (c, mut at, mut shown) in &mut rocks {
-        let ((a, b, _), whole) = game.ground.cracked[c.0];
+    let t = time.elapsed_secs();
+    let strong = game.is_strong();
+    for (mut c, mut at, mut shown) in &mut rocks {
+        let ((a, b, r), whole) = game.ground.cracked[c.i];
         show(&mut shown, whole);
+        if c.whole && !whole {
+            let mut rng = XorShift::new(0x5A5A + c.i as u32);
+            let count = (a.distance(b) / 7.0) as usize + 6;
+            for k in 0..count {
+                let side = Vec2::new(rng.signed(), rng.signed()) * r * 0.6;
+                let from = a.lerp(b, (k as f32 + 0.5) / count as f32) + side;
+                let size = r * (0.8 + 0.8 * rng.unit());
+                commands.spawn((
+                    LevelPicture,
+                    Debris {
+                        speed: Vec2::new(rng.signed() * 170.0, 90.0 + 210.0 * rng.unit()),
+                        spin: rng.signed() * 9.0,
+                        age: 0.0,
+                    },
+                    Sprite {
+                        image: art.shards[k % 3].clone(),
+                        custom_size: Some(Vec2::splat(size)),
+                        ..default()
+                    },
+                    Transform::from_translation(from.extend(5.0)),
+                ));
+            }
+        }
+        if c.whole != whole {
+            c.whole = whole;
+        }
         let mut shift = (mood.rock * 25.0).sin() * 5.0 * mood.rock;
-        if game.is_strong() {
-            shift += (time.elapsed_secs() * 40.0).sin() * 1.5;
+        if strong {
+            shift += (t * 40.0).sin() * 1.5;
         }
         at.translation.x = (a.x + b.x) / 2.0 + shift;
     }
+    for (mut sprite, mut shown) in &mut glows {
+        show(&mut shown, strong);
+        if strong {
+            sprite.color = Color::WHITE.with_alpha(0.8 + 0.2 * (t * 5.0).sin());
+        }
+    }
 }
 
-/// Trampolines squash and stretch when something bounces.
+/// Bits of smashed rock tumble, fall and fade. They're only for show.
+pub fn draw_debris(
+    mut commands: Commands,
+    time: Res<Time>,
+    mut bits: Query<(Entity, &mut Debris, &mut Transform, &mut Sprite)>,
+) {
+    const LIFE: f32 = 1.1;
+    let dt = time.delta_secs();
+    for (e, mut bit, mut at, mut sprite) in &mut bits {
+        bit.age += dt;
+        if bit.age > LIFE {
+            commands.entity(e).try_despawn();
+            continue;
+        }
+        bit.speed.y -= 800.0 * dt;
+        at.translation += (bit.speed * dt).extend(0.0);
+        at.rotate_z(bit.spin * dt);
+        sprite.color = Color::WHITE.with_alpha(((LIFE - bit.age) / 0.35).min(1.0));
+    }
+}
+
+/// Trampolines squash and stretch when something bounces, and enjoy it.
 pub fn draw_trampolines(
     time: Res<Time>,
     mut mood: ResMut<Mood>,
     mut springs: Query<&mut Transform, With<Spring>>,
+    mut faces: Query<(&SpringFace, &mut Visibility)>,
 ) {
     mood.boing = (mood.boing - time.delta_secs() * 1.8).max(0.0);
     let squash = (mood.boing * 22.0).sin() * 0.25 * mood.boing;
     for mut at in &mut springs {
         at.scale = Vec3::new(1.0 + squash, 1.0 - squash, 1.0);
+    }
+    for (face, mut shown) in &mut faces {
+        show(&mut shown, face.0 == (mood.boing > 0.0));
+    }
+}
+
+/// Everyone's eyes: the blob watches the nearest critter, and the rest watch
+/// the blob.
+pub fn draw_pupils(time: Res<Time>, game: Res<Game>, mut pupils: Query<(&Pupil, &mut Transform)>) {
+    /// Nearer than this, they look less far to the side.
+    const CLOSE: f32 = 50.0;
+    let blob = game.blob.pos;
+    let food = game
+        .left()
+        .min_by(|a, b| a.distance(blob).total_cmp(&b.distance(blob)));
+    let ease = (time.delta_secs() * 9.0).min(1.0);
+    for (pupil, mut at) in &mut pupils {
+        let look = match pupil.of {
+            Looker::Blob => food.map_or(Vec2::ZERO, |f| f - blob),
+            Looker::Critter(i) => blob - game.critters[i].body.pos,
+            Looker::Boulder(i) => blob - game.boulders[i].body.pos,
+        };
+        let to = pupil.home + (look / CLOSE).clamp_length_max(1.0) * pupil.reach;
+        let now = at.translation.truncate();
+        at.translation = now.lerp(to, ease).extend(at.translation.z);
     }
 }
 
@@ -898,9 +1341,8 @@ pub fn draw_sand(
     }
     if let Some(area) = game.ground.take_dirty()
         && let Some(mut image) = images.get_mut(&sand.0)
-        && let Some(data) = image.data.as_mut()
     {
-        paint_grid(data, &game.ground.sand, SAND, SAND_EDGE, area);
+        update_image(&mut image, &game.ground.sand, area);
     }
 }
 
@@ -928,13 +1370,15 @@ pub fn draw_blob(
     blob.scale = Vec3::new(1.0 + squash, 1.0 - squash, 1.0);
     blob.scale *= Vec3::new(game.blob.r, game.blob.r, 1.0);
 
-    let near = game.left().any(|c| c.distance(pos) < 110.0);
+    let near = game.left().any(|c| c.distance(pos) < NEAR);
     let now = if near {
         Face::Open
     } else if game.stuck() {
         Face::Hmm
     } else if game.is_strong() && game.ground.cracked.iter().any(|c| c.1) {
         Face::Mighty
+    } else if (t / 3.7).fract() < 0.04 {
+        Face::Blink
     } else {
         Face::Happy
     };
@@ -986,8 +1430,13 @@ pub fn draw_critters(
     time: Res<Time>,
     fixed: Res<Time<Fixed>>,
     game: Res<Game>,
-    mut critters: Query<(&Critter, &mut Transform, &mut Visibility)>,
+    mut critters: Query<(&Critter, &mut Transform, &mut Visibility), Without<CritterFace>>,
+    mut faces: Query<(&CritterFace, &mut Visibility)>,
 ) {
+    let cheers = |i: usize| game.critters[i].body.pos.distance(game.blob.pos) < NEAR;
+    for (face, mut shown) in &mut faces {
+        show(&mut shown, face.cheering == cheers(face.of));
+    }
     for (c, mut at, mut shown) in &mut critters {
         show(&mut shown, !game.eaten[c.0]);
         let t = time.elapsed_secs() * 2.5 + c.0 as f32 * 2.0;
@@ -997,6 +1446,12 @@ pub fn draw_critters(
             .lerp(critter.body.pos, fixed.overstep_fraction());
         at.translation = pos.extend(at.translation.z);
         at.rotation = Quat::from_rotation_z((t * 0.7).sin() * 0.12);
+        let hop = if cheers(c.0) {
+            0.05 * (t * 5.0).sin()
+        } else {
+            0.0
+        };
+        at.scale = Vec3::new(1.0 - hop, 1.0 + hop, 1.0);
     }
 }
 

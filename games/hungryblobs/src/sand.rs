@@ -31,6 +31,9 @@ pub fn capsule(p: Vec2, a: Vec2, b: Vec2, r: f32) -> f32 {
 pub struct Grid(Vec<f32>);
 
 impl Grid {
+    /// How many cells across and up.
+    pub const SIZE: UVec2 = UVec2::new(COLS as u32, ROWS as u32);
+
     /// Solid wherever `distance` is negative.
     pub fn new(distance: impl Fn(Vec2) -> f32) -> Self {
         Self(
@@ -38,6 +41,30 @@ impl Grid {
                 .map(|i| solidity(distance(centre(i % COLS, i / COLS))))
                 .collect(),
         )
+    }
+
+    /// Write the cells in an area to a picture, 0 to 255, bottom row first.
+    /// Each is blended with those around it, so the grid's steps don't show as
+    /// ripples along a gentle slope. That moves an edge by a fraction of a unit.
+    pub fn write(&self, data: &mut [u8], area: Area) {
+        let cell = |p: Vec2| p.clamp(Vec2::ZERO, Self::SIZE.as_vec2()).as_uvec2();
+        let (lo, hi) = (
+            cell((area.0 / CELL).floor() - 1.0),
+            cell((area.1 / CELL).ceil() + 1.0),
+        );
+        for row in lo.y as usize..hi.y as usize {
+            let up = (row + 1).min(ROWS - 1);
+            let rows = [row.saturating_sub(1), row, row, up].map(|r| r * COLS);
+            for col in lo.x as usize..hi.x as usize {
+                let right = (col + 1).min(COLS - 1);
+                let cols = [col.saturating_sub(1), col, col, right];
+                let sum: f32 = rows
+                    .iter()
+                    .flat_map(|r| cols.iter().map(move |c| self.0[r + c]))
+                    .sum();
+                data[row * COLS + col] = (sum / 16.0 * 255.0).round() as u8;
+            }
+        }
     }
 
     /// How solid the grid is at `p`, blended between cells. Past the

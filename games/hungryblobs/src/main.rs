@@ -8,12 +8,15 @@
 //! little green critter, with trampolines, cracked rock and boulders on the way.
 
 mod dev;
+mod fossils;
 mod game;
+mod ground;
 mod input;
 mod level;
 mod physics;
 mod render;
 mod sand;
+mod scene;
 mod session;
 mod sound;
 
@@ -44,6 +47,7 @@ fn main() {
             "Hungry Blobs",
             kit::dev::window_size(),
         ))
+        .add_plugins(ground::plugin)
         .insert_resource(ClearColor(render::SKY))
         .insert_resource(Time::<Fixed>::from_hz(physics::TICKS as f64))
         .insert_resource(session)
@@ -56,7 +60,12 @@ fn main() {
         .init_resource::<render::Mood>()
         .add_systems(
             Startup,
-            (render::setup, sound::setup_sounds, kit::dev::set_speed),
+            (
+                render::setup,
+                scene::setup,
+                sound::setup_sounds,
+                kit::dev::set_speed,
+            ),
         )
         .add_systems(
             PreUpdate,
@@ -78,11 +87,16 @@ fn main() {
                     render::draw_critters,
                     render::draw_balloons,
                     render::draw_rock,
-                    render::draw_cracked,
+                    (
+                        render::draw_cracked,
+                        render::draw_debris,
+                        render::draw_pupils,
+                    ),
                     render::draw_trampolines,
                     render::draw_boulders,
                     render::draw_buttons,
                     render::draw_hint,
+                    (scene::plant, scene::animate, scene::sway),
                     render::draw_menu,
                     render::paint_tiles,
                     sound::play_sounds,
@@ -171,10 +185,11 @@ fn play(
                 let ((a, b, r), _) = game.ground.cracked[i];
                 for k in 0..=4 {
                     fx.add(Burst {
-                        count: 9,
-                        size: r,
-                        speed: 260.0,
-                        life: 0.8,
+                        // Just dust: render.rs throws the bigger bits.
+                        count: 4,
+                        size: r * 0.35,
+                        speed: 200.0,
+                        life: 0.6,
                         ..Burst::puff(a.lerp(b, k as f32 / 4.0), render::ROCK_LIGHT)
                     });
                 }

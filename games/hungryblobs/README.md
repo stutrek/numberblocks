@@ -65,6 +65,9 @@ trunk serve --release               # from this folder: web, at http://<this-com
 | [src/level.rs](src/level.rs) | The levels |
 | [src/input.rs](src/input.rs) | Mouse, touch and keys |
 | [src/render.rs](src/render.rs) | Painting and moving the pictures |
+| [src/ground.rs](src/ground.rs), [src/ground.wesl](src/ground.wesl) | How sand, rock and tunnels are drawn |
+| [src/fossils.rs](src/fossils.rs) | The bones buried in each level |
+| [src/scene.rs](src/scene.rs) | The sky, volcano, dinosaur and plants |
 | [src/sound.rs](src/sound.rs) | Sound effects |
 | [src/dev.rs](src/dev.rs) | Playing from a script |
 | [tools/playtest.sh](tools/playtest.sh) | Checks every level can be finished |
