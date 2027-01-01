@@ -7,9 +7,9 @@ use bevy::math::{UVec2, Vec2};
 /// The world's size, in world units, with y up and (0, 0) at bottom left.
 pub const WORLD: Vec2 = Vec2::new(960.0, 720.0);
 /// The width of a grid cell.
-const CELL: f32 = 4.0;
-const COLS: usize = 240;
-const ROWS: usize = 180;
+pub const CELL: f32 = 4.0;
+pub const COLS: usize = 240;
+pub const ROWS: usize = 180;
 /// How many units an edge takes to go from empty to solid.
 pub const RAMP: f32 = 8.0;
 
@@ -93,6 +93,64 @@ fn whole(cracked: &[(Capsule, bool)], p: Vec2) -> f32 {
         .fold(0.0, f32::max)
 }
 
+/// How solid what's left of the clay is at `p`.
+fn clayey(clay: &[Lump], p: Vec2) -> f32 {
+    clay.iter()
+        .filter(|l| l.left > 0.0)
+        .map(|l| solidity(l.distance(p)))
+        .fold(0.0, f32::max)
+}
+
+/// A lump of clay. Fingers can't dig it, but it melts away if water, a worm or
+/// a charging dinosaur gets to it.
+pub struct Lump {
+    pub shape: Capsule,
+    /// How much is left, from 1 to 0.
+    pub left: f32,
+    /// How much goes in a tick, once it's melting.
+    melting: f32,
+}
+
+impl Lump {
+    /// How long it takes to melt, in ticks, and when it's rammed.
+    const SLOW: f32 = 80.0;
+    const FAST: f32 = 12.0;
+
+    pub fn distance(&self, p: Vec2) -> f32 {
+        let (a, b, r) = self.shape;
+        capsule(p, a, b, r * self.left)
+    }
+
+    pub fn is_melting(&self) -> bool {
+        self.melting > 0.0
+    }
+
+    /// Start it melting. Says whether it wasn't already.
+    pub fn melt(&mut self, fast: bool) -> bool {
+        let before = self.is_melting();
+        let ticks = if fast { Self::FAST } else { Self::SLOW };
+        self.melting = self.melting.max(1.0 / ticks);
+        !before
+    }
+
+    /// Places all around it, just outside.
+    pub fn rim(&self) -> Vec<Vec2> {
+        let (a, b, r) = self.shape;
+        let far = r + CELL;
+        let along = (b - a).normalize_or(Vec2::X);
+        let count = (a.distance(b) / CELL) as u32 + 1;
+        let sides = (0..=count).flat_map(|i| {
+            let p = a.lerp(b, i as f32 / count as f32);
+            [p + along.perp() * far, p - along.perp() * far]
+        });
+        let ends = (0..16).flat_map(|i| {
+            let out = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_8) * far;
+            [if out.dot(along) < 0.0 { a } else { b } + out]
+        });
+        sides.chain(ends).collect()
+    }
+}
+
 fn centre(col: usize, row: usize) -> Vec2 {
     Vec2::new(col as f32 + 0.5, row as f32 + 0.5) * CELL
 }
@@ -108,8 +166,11 @@ pub struct Ground {
     pub rock: Grid,
     /// Rock that something heavy can smash, and whether it's still whole.
     pub cracked: Vec<(Capsule, bool)>,
+    pub clay: Vec<Lump>,
     /// Where the sand has changed since it was last drawn.
     dirty: Option<Area>,
+    /// Where the ground has changed since the water last looked.
+    opened: Option<Area>,
 }
 
 impl Ground {
@@ -118,7 +179,9 @@ impl Ground {
             sand,
             rock,
             cracked: Vec::new(),
+            clay: Vec::new(),
             dirty: Some((Vec2::ZERO, WORLD)),
+            opened: None,
         }
     }
 
@@ -141,9 +204,9 @@ impl Ground {
                 let v = &mut self.sand.0[row * COLS + col];
                 if left < *v {
                     // Sand hidden behind rock goes too, but doesn't count.
-                    if self.rock.0[row * COLS + col].max(whole(&self.cracked, centre(col, row)))
-                        < 0.5
-                    {
+                    let p = centre(col, row);
+                    let front = whole(&self.cracked, p).max(clayey(&self.clay, p));
+                    if self.rock.0[row * COLS + col].max(front) < 0.5 {
                         gone += *v - left;
                     }
                     changed = true;
@@ -225,10 +288,12 @@ impl Ground {
 
     /// The sand between these corners has changed.
     fn mark(&mut self, min: Vec2, max: Vec2) {
-        self.dirty = Some(match self.dirty {
-            Some((lo, hi)) => (lo.min(min), hi.max(max)),
-            None => (min, max),
-        });
+        for area in [&mut self.dirty, &mut self.opened] {
+            *area = Some(match *area {
+                Some((lo, hi)) => (lo.min(min), hi.max(max)),
+                None => (min, max),
+            });
+        }
     }
 
     /// How much of a circle is ground, 0 to 1. Rock counts: nothing fits there.
@@ -287,6 +352,46 @@ impl Ground {
         *whole = false;
         let (a, b, r) = (*a, *b, *r);
         self.dig(a, b, r + 16.0);
+        // Even if there was no sand to clear.
+        self.mark(a.min(b) - r, a.max(b) + r);
+    }
+
+    /// Put in lumps of clay.
+    pub fn add_clay(&mut self, lumps: &[Capsule]) {
+        self.clay.extend(lumps.iter().map(|&shape| Lump {
+            shape,
+            left: 1.0,
+            melting: 0.0,
+        }));
+    }
+
+    /// Which lump of clay `p` is in.
+    pub fn clay_at(&self, p: Vec2) -> Option<usize> {
+        self.clay
+            .iter()
+            .position(|l| l.left > 0.0 && l.distance(p) < 0.0)
+    }
+
+    /// Let clay that's melting melt a bit more. Says whether any is, and which
+    /// lumps have just gone.
+    pub fn melt(&mut self) -> (bool, Vec<Capsule>) {
+        let (mut any, mut all_gone) = (false, Vec::new());
+        for i in 0..self.clay.len() {
+            let lump = &mut self.clay[i];
+            if lump.left <= 0.0 || !lump.is_melting() {
+                continue;
+            }
+            any = true;
+            lump.left = (lump.left - lump.melting).max(0.0);
+            let ((a, b, r), gone) = (lump.shape, lump.left == 0.0);
+            self.mark(a.min(b) - r - RAMP, a.max(b) + r + RAMP);
+            if gone {
+                // And any crust of sand around it.
+                self.dig(a, b, r + 10.0);
+                all_gone.push((a, b, r));
+            }
+        }
+        (any, all_gone)
     }
 
     /// How solid the ground is at `p`, sand or rock.
@@ -295,6 +400,7 @@ impl Ground {
             .sample(p)
             .max(self.rock.sample(p))
             .max(whole(&self.cracked, p))
+            .max(clayey(&self.clay, p))
     }
 
     /// The way out of the ground at `p`; zero deep inside or in the open.
@@ -309,6 +415,15 @@ impl Ground {
 
     pub fn is_dirty(&self) -> bool {
         self.dirty.is_some()
+    }
+
+    /// The ground has changed since the last tick.
+    pub fn is_changed(&self) -> bool {
+        self.opened.is_some()
+    }
+
+    pub fn take_opened(&mut self) -> Option<Area> {
+        self.opened.take()
     }
 
     pub fn take_dirty(&mut self) -> Option<Area> {

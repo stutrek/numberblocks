@@ -8,6 +8,7 @@
 //! little green critter, with trampolines, cracked rock and boulders on the way.
 
 mod dev;
+mod dino;
 mod fossils;
 mod game;
 mod ground;
@@ -15,11 +16,14 @@ mod input;
 mod level;
 mod levels;
 mod physics;
+mod pictures;
 mod render;
 mod sand;
 mod scene;
 mod session;
 mod sound;
+mod water;
+mod worm;
 
 use bevy::prelude::*;
 use kit::fx::{Burst, Fx};
@@ -49,7 +53,7 @@ fn main() {
             kit::dev::window_size(),
         ))
         .add_plugins(ground::plugin)
-        .insert_resource(ClearColor(render::SKY))
+        .insert_resource(ClearColor(pictures::SKY))
         .insert_resource(Time::<Fixed>::from_hz(physics::TICKS as f64))
         .insert_resource(session)
         .insert_resource(game)
@@ -82,7 +86,13 @@ fn main() {
                 // First, so the rest never see another level's pictures.
                 render::show_level,
                 (
-                    render::draw_sand,
+                    (
+                        render::draw_sand,
+                        render::draw_water,
+                        render::draw_clay,
+                        render::draw_worms,
+                        render::draw_dinos,
+                    ),
                     render::draw_blob,
                     render::draw_wobbles,
                     render::draw_critters,
@@ -123,6 +133,7 @@ fn play(
     mut next_rub: Local<f32>,
     mut next_knock: Local<f32>,
     mut next_jiggle: Local<f32>,
+    mut next_gurgle: Local<f32>,
 ) {
     if script.active() {
         script.play(&mut input, &session, &game);
@@ -137,6 +148,12 @@ fn play(
         return;
     }
     let now = time.elapsed_secs();
+    /// This much water on the move, in cells, can be heard.
+    const LOUD: f32 = 30.0;
+    if now >= *next_gurgle && game.water.as_ref().is_some_and(|w| w.moved() > LOUD) {
+        *next_gurgle = now + 0.28;
+        sfx.play(Sound::Gurgle);
+    }
     for event in game.tick(&strokes) {
         match event {
             Event::Rub(p) => {
@@ -147,7 +164,7 @@ fn play(
                         count: 5,
                         size: 8.0,
                         drift: Vec2::new(0.0, -60.0),
-                        ..Burst::puff(p, render::SAND)
+                        ..Burst::puff(p, pictures::SAND)
                     });
                 }
             }
@@ -155,7 +172,7 @@ fn play(
                 if now >= *next_knock {
                     *next_knock = now + 0.35;
                     sfx.play(Sound::Knock);
-                    fx.add(Burst::puff(p, render::ROCK_LIGHT));
+                    fx.add(Burst::puff(p, pictures::ROCK_LIGHT));
                     mood.rock = 1.0;
                 }
             }
@@ -178,7 +195,7 @@ fn play(
             }
             Event::Bump(p) => {
                 sfx.play(Sound::Knock);
-                fx.add(Burst::puff(p, render::ROCK_LIGHT));
+                fx.add(Burst::puff(p, pictures::ROCK_LIGHT));
                 mood.rock = 1.0;
             }
             Event::Smash(i) => {
@@ -191,18 +208,81 @@ fn play(
                         size: r * 0.35,
                         speed: 200.0,
                         life: 0.6,
-                        ..Burst::puff(a.lerp(b, k as f32 / 4.0), render::ROCK_LIGHT)
+                        ..Burst::puff(a.lerp(b, k as f32 / 4.0), pictures::ROCK_LIGHT)
                     });
                 }
             }
             Event::Pop(p) => {
                 sfx.play(Sound::Pop);
-                fx.add(Burst::sparkle(p, render::BALLOON));
+                fx.add(Burst::sparkle(p, pictures::BALLOON));
             }
             Event::Wake(_) => sfx.play(Sound::Huh),
+            Event::Squelch(p) => {
+                if now >= *next_knock {
+                    *next_knock = now + 0.35;
+                    sfx.play(Sound::Squelch);
+                    fx.add(Burst::puff(p, pictures::CLAY_LIGHT));
+                    mood.clay = 1.0;
+                }
+            }
+            Event::Melt(i) => {
+                sfx.play(Sound::Melt);
+                let (a, b, _) = game.ground.clay[i].shape;
+                for k in 0..=3 {
+                    let p = a.lerp(b, k as f32 / 3.0);
+                    fx.add(Burst::puff(p, pictures::CLAY_LIGHT));
+                }
+            }
+            Event::Wiggle(i) => {
+                sfx.play(Sound::Huh);
+                let head = game.worms[i].trip.here();
+                fx.add(Burst::sparkle(head, pictures::WORM));
+            }
+            Event::Munch(p) => {
+                sfx.play(Sound::Munch);
+                fx.add(Burst {
+                    count: 5,
+                    size: 8.0,
+                    ..Burst::puff(p, pictures::SAND)
+                });
+            }
+            Event::Rattle(i) => {
+                sfx.play(Sound::Rattle);
+                mood.rattle = Some((i, 1.0));
+            }
+            Event::Rise(i) => {
+                sfx.play(Sound::Roar);
+                let at = game.dinos[i].dino.at;
+                fx.add(Burst::firework(at, kit::theme::GOLD));
+            }
+            Event::Stomp(p, last) => {
+                sfx.play(Sound::Stomp);
+                mood.rock = if last { 1.0 } else { 0.6 };
+                for x in [-50.0, 0.0, 50.0] {
+                    fx.add(Burst::puff(p + Vec2::X * x, pictures::SAND));
+                }
+            }
+            Event::Charge(p) => {
+                sfx.play(Sound::Stomp);
+                fx.add(Burst::puff(p, pictures::SAND));
+            }
+            Event::Toss(i) => {
+                sfx.play(Sound::Boing);
+                let d = &game.dinos[i].dino;
+                let head = d.world(dino::Dino::HEAD.0);
+                fx.add(Burst::sparkle(head, Color::WHITE));
+                mood.toss = 1.0;
+            }
+            Event::Splash(p) => {
+                sfx.play(Sound::Splash);
+                fx.add(Burst {
+                    drift: Vec2::new(0.0, 120.0),
+                    ..Burst::puff(p, pictures::WATER)
+                });
+            }
             Event::Eat(p, n) => {
                 sfx.play(Sound::Chomp(n - 1));
-                fx.add(Burst::sparkle(p, render::CRITTER));
+                fx.add(Burst::sparkle(p, pictures::CRITTER));
                 fx.add(Burst::sparkle(p, kit::theme::GOLD));
                 mood.chomp = 1.0;
             }

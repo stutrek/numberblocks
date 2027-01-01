@@ -14,7 +14,8 @@ struct Look {
     // The bright band or shadow.
     light: vec4<f32>,
     // How far up to look for what's above, how soft its edge is, and 1 for a
-    // shadow under it or 0 for light where there's nothing.
+    // shadow under it or 0 for light where there's nothing. Last, 1 for plain
+    // colour with no specks or stones.
     light_from: vec4<f32>,
 }
 
@@ -125,7 +126,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let inner = clamp((v - LINE) / step + 0.5, 0.0, 1.0);
 
     let ground = mix(look.base.rgb, look.deep.rgb, layer(p, pixel));
-    var inside = ground * grain(p, pixel) * stones(p, pixel);
+    var inside = ground * mix(grain(p, pixel) * stones(p, pixel), 1.0, look.light_from.w);
     let outline = clamp((b - 0.15) / bone_step + 0.5, 0.0, 1.0);
     let bone = clamp((b - 0.5) / bone_step + 0.5, 0.0, 1.0);
     inside = mix(inside, ground * look.bone_edge.rgb, outline * look.bone_edge.a);

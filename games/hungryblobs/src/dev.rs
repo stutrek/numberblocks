@@ -217,8 +217,106 @@ mod tests {
         Script::parse("30*@200>1:2");
     }
 
-    /// Trampolines and boulders aren't just for show: without them, the same
-    /// rubs don't finish the level.
+    /// A picture file, 480 x 360.
+    fn map(game: &Game, way: &[Vec2]) -> Vec<u8> {
+        let mut data = b"P6 480 360 255\n".to_vec();
+        for i in 0..480 * 360 {
+            let p = Vec2::new((i % 480) as f32 + 0.5, 360.0 - (i / 480) as f32 - 0.5) * 2.0;
+            let wet = game.water.as_ref().map_or(0.0, |w| w.at(p));
+            let ball = |b: &crate::physics::Body| b.pos.distance(p) < b.r;
+            let food = game.left().any(|c| c.distance(p) < crate::game::CRITTER_R);
+            let bones = |d: &crate::dino::Sleeper| {
+                let bones = d.dino.bones(d.awake.is_some());
+                bones(d.dino.local(p - d.pos() + d.dino.at)) < 1.0
+            };
+            data.extend(if way.iter().any(|w| w.distance(p) < 2.0) {
+                [255, 255, 255]
+            } else if ball(&game.blob) {
+                [230, 60, 110]
+            } else if food {
+                [60, 190, 60]
+            } else if game.boulders.iter().any(|b| ball(&b.body)) {
+                [150, 140, 150]
+            } else if game
+                .worms
+                .iter()
+                .any(|w| w.parts().iter().any(|q| q.distance(p) < 13.0))
+            {
+                [255, 150, 200]
+            } else if game.dinos.iter().any(bones) {
+                [255, 245, 200]
+            } else if game.ground.clay_at(p).is_some() {
+                [130, 60, 50]
+            } else if game.ground.is_rock(p) {
+                [100, 100, 150]
+            } else if game.ground.sand.sample(p) > 0.5 {
+                [230, 190, 110]
+            } else if wet > 0.4 {
+                [70, 140, 230]
+            } else {
+                [90, 55, 55]
+            });
+        }
+        data
+    }
+
+    /// For designing levels: plays a script without a window and prints what
+    /// happens. Uses the level's own solution without `NB_SCRIPT`.
+    ///
+    /// `NB_MAP=boing.ppm` paints a rough map of how it ends, with the blob's
+    /// way through the level, and `NB_MAP_AT=300` one of that tick instead.
+    ///
+    /// NB_LEVEL=Boing cargo test -p hungryblobs trace -- --ignored --nocapture
+    #[test]
+    #[ignore = "prints, and checks nothing"]
+    fn trace() {
+        let i = start_level().unwrap_or(0);
+        let text =
+            std::env::var("NB_SCRIPT").unwrap_or_else(|_| solution(LEVELS[i].name)[2].to_string());
+        let ticks: u32 = std::env::var("NB_TICKS").map_or(900, |t| t.parse().unwrap());
+        let mut script = Script::parse(&text);
+        let mut input = Input::default();
+        let mut session = Session::default();
+        let mut game = Game::new(&LEVELS[i]);
+        session.open(i, &mut game);
+        let mut way = Vec::new();
+        let started = std::time::Instant::now();
+        for t in 0..ticks {
+            script.play(&mut input, &session, &game);
+            let strokes = std::mem::take(&mut input.strokes);
+            for e in game.tick(&strokes) {
+                if !matches!(e, crate::game::Event::Rub(_)) {
+                    println!("{t}: {e:?}");
+                }
+            }
+            if t % 6 == 0 {
+                way.push(game.blob.pos);
+            }
+            if std::env::var("NB_MAP_AT").is_ok_and(|at| at == t.to_string())
+                && let Ok(path) = std::env::var("NB_MAP")
+            {
+                std::fs::write(path, map(&game, &way)).unwrap();
+            }
+            if t % 30 == 0 {
+                let at: Vec<_> = game.left().map(|p| format!("{p:.0}")).collect();
+                let wet = game.water.as_ref().map_or(0.0, |w| w.moved());
+                println!(
+                    "{t}: blob {:.0} left {} water {wet:.0}",
+                    game.blob.pos,
+                    at.join(" ")
+                );
+            }
+        }
+        if let Ok(path) = std::env::var("NB_MAP")
+            && std::env::var("NB_MAP_AT").is_err()
+        {
+            std::fs::write(path, map(&game, &way)).unwrap();
+        }
+        println!("{:?}, {:?} a tick", game.phase, started.elapsed() / ticks);
+    }
+
+    /// Nothing in a level is just for show: without its trampolines, boulders,
+    /// water, worms or dinosaurs, the same rubs don't finish the level.
     #[test]
     fn every_gimmick_is_needed() {
         for (i, level) in LEVELS.iter().enumerate() {
@@ -227,6 +325,15 @@ mod tests {
                 let (_, game) = run_with(i, Script::parse(text), ticks.parse().unwrap(), change);
                 assert_eq!(game.phase, Phase::Playing, "{}", level.name);
             };
+            if !level.water.is_empty() {
+                without(&|g| g.water = None);
+            }
+            if !level.worms.is_empty() {
+                without(&|g| g.worms.clear());
+            }
+            if !level.dinos.is_empty() {
+                without(&|g| g.dinos.clear());
+            }
             if !level.boulders.is_empty() {
                 without(&|g| g.boulders.clear());
             }
@@ -249,7 +356,10 @@ mod tests {
         let try_level = |i: usize| {
             let level = &LEVELS[i];
             let [_, ticks, text] = solution(level.name);
-            let mut rng = kit::rng::XorShift::new(7 + i as u32);
+            // By name, so moving a level in the list changes nothing.
+            let seed =
+                (level.name.bytes()).fold(7u32, |s, b| s.wrapping_mul(31).wrapping_add(b as u32));
+            let mut rng = kit::rng::XorShift::new(seed);
             let mut lost = Vec::new();
             for _ in 0..TRIES {
                 let mut script = Script::parse(text);

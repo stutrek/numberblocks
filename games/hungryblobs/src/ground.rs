@@ -72,6 +72,12 @@ impl GroundMaterial {
         }
     }
 
+    /// Plain all through, without specks or stones, as water is.
+    pub fn plain(mut self) -> Self {
+        self.light_from.w = 1.0;
+        self
+    }
+
     /// With bones in it. The more see-through their colours, the fainter.
     pub fn with_fossils(self, fossils: Handle<Image>, bone: Color, edge: Color) -> Self {
         Self {

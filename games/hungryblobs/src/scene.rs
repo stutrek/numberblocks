@@ -9,7 +9,7 @@ use kit::theme::INK;
 
 use crate::game::{Game, Phase};
 use crate::level;
-use crate::render::SKY;
+use crate::pictures::SKY;
 use crate::sand::{Grid, WORLD};
 use crate::session::Session;
 
