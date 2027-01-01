@@ -55,6 +55,11 @@ fn main() {
         .add_plugins(ground::plugin)
         .insert_resource(ClearColor(pictures::SKY))
         .insert_resource(Time::<Fixed>::from_hz(physics::TICKS as f64))
+        // At most three ticks a frame. A slow tablet shows things in slow motion,
+        // instead of falling further behind with every frame.
+        .insert_resource(Time::<Virtual>::from_max_delta(
+            std::time::Duration::from_millis(50),
+        ))
         .insert_resource(session)
         .insert_resource(game)
         .insert_resource(script)

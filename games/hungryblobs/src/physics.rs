@@ -27,6 +27,9 @@ const BUOYANT: f32 = 1.6;
 const HEAVY: f32 = 0.45;
 /// How quickly water slows things, and brings them along with it.
 const DRAG: f32 = 4.5;
+/// How much of the water's speed it brings them to, sideways and up. With more,
+/// the two would keep each other bobbing for ever.
+const CARRY: Vec2 = Vec2::new(0.6, 0.2);
 /// How much speed a hard landing keeps.
 const BOUNCE: f32 = 0.15;
 /// Landings slower than this don't bounce, so the blob comes to rest.
@@ -216,7 +219,7 @@ impl Body {
         if self.floating {
             return;
         }
-        let (mut wet, mut current, mut all) = (0.0, 0.0, 0.0);
+        let (mut wet, mut current, mut all) = (0.0, Vec2::ZERO, 0.0);
         for (far, count) in RINGS {
             for i in 0..count {
                 let a = i as f32 / count as f32 * std::f32::consts::TAU;
@@ -236,7 +239,7 @@ impl Body {
             _ => BUOYANT,
         };
         self.vel.y += GRAVITY * lift * under * dt;
-        let with = Vec2::new(current / wet + self.paddle, 0.0);
+        let with = current / wet * CARRY + Vec2::X * self.paddle;
         self.vel += (with - self.vel) * (DRAG * under * dt).min(1.0);
     }
 

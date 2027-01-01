@@ -34,8 +34,18 @@ fn rub(game: &mut Game, drags: &[(Vec2, Vec2)]) -> Vec<Event> {
 fn nothing_happens_without_rubbing() {
     for level in &LEVELS {
         let mut g = Game::new(level);
-        for _ in 0..1200 {
+        for t in 0..1200 {
             assert_eq!(g.tick(&[]), [], "{}", level.name);
+            // Or its pool isn't level to begin with. It may quiver at first.
+            let moved = g
+                .water
+                .as_ref()
+                .map_or(0.0, |w| w.moved() / w.total() as f32);
+            assert!(
+                t < 30 || moved < 0.25,
+                "{}: {moved} of the water runs off",
+                level.name
+            );
         }
         assert!(g.blob.pos.distance(level.start) < 25.0, "{}", level.name);
         // The hint is still showing, so the restart button stays quiet.
@@ -450,7 +460,7 @@ fn the_blob_and_critters_float_but_boulders_sink() {
     let before = g.blob.pos;
     wait(&mut g, 60);
     assert!(g.blob.pos.distance(before) < 1.0);
-    assert!((g.water.as_ref().unwrap().total() - water).abs() < 0.1);
+    assert_eq!(g.water.as_ref().unwrap().total(), water);
 }
 
 #[test]

@@ -28,3 +28,11 @@ lto = "thin"
 inherits = "release"
 opt-level = "z"
 strip = "debuginfo"
+
+# Hungry Blobs works out how its water moves every tick, which is far too slow
+# on a tablet when it's built to be small.
+[profile.wasm-release.package.hungryblobs]
+opt-level = 3
+
+[profile.dev.package.hungryblobs]
+opt-level = 3

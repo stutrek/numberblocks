@@ -444,7 +444,13 @@ impl Game {
         if let Some(area) = opened {
             water.reopen(&self.ground, area);
         }
-        water.tick();
+        let round = |b: &Body| (b.pos, b.r, b.vel);
+        let mut swimmers = vec![round(&self.blob)];
+        swimmers.extend(self.boulders.iter().map(|b| round(&b.body)));
+        let food = self.critters.iter().zip(&self.eaten);
+        let food = food.filter(|(c, eaten)| !**eaten && !c.body.floating);
+        swimmers.extend(food.map(|(c, _)| round(&c.body)));
+        water.tick(&swimmers);
         if water.moved() > TRICKLE {
             self.idle = 0;
         }

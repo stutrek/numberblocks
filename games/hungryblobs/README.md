@@ -134,7 +134,7 @@ trunk serve --release               # from this folder: web, at http://<this-com
 | [src/session.rs](src/session.rs) | The menu, buttons and saved progress |
 | [src/game.rs](src/game.rs) | The rules: rubbing, smashing, eating, winning, being stuck |
 | [src/sand.rs](src/sand.rs) | The sand and rock grids, and clay |
-| [src/water.rs](src/water.rs) | How water falls, spreads and settles |
+| [src/water.rs](src/water.rs) | How water flows, splashes and settles |
 | [src/worm.rs](src/worm.rs) | Worms, and following a path |
 | [src/dino.rs](src/dino.rs) | Dinosaurs that wake up, and their tricks |
 | [src/physics.rs](src/physics.rs) | How the blob, critters and boulders fall, roll, bounce and float |

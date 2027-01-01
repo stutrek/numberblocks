@@ -38,7 +38,9 @@ The player rubs away sand with a finger, and a blob rolls down the tunnels and e
 - **Session** ([src/session.rs](src/session.rs)) holds which level is open, the menu, where the buttons are and what's finished. The menu's column on the left is for `LEAVE`, the button to the site's front page (`kit::site`), which only shows on the site or with `NB_SITE=1`. The game waits while the menu is open. A page's pictures are painted when it's first opened, one a frame, so the game starts quickly.
 - **Drawing:** [src/render.rs](src/render.rs) reads `Game` and moves the pictures to match; [src/pictures.rs](src/pictures.rs) paints them. `show_level` swaps one level's pictures for the next's; starting a level again spawns nothing. Pupils are apart from the faces, to look about (`draw_pupils`).
 - **The ground is drawn by a shader.** Each grid goes to the graphics card as a small picture, a byte to a cell, slightly blurred so gentle slopes don't ripple (`Grid::write`). [src/ground.wesl](src/ground.wesl) finds where it crosses 0.5 at every screen pixel, and adds the soil's layers, stones, light and shadows. Only what was dug is rewritten (`Ground::take_dirty`). It must work in WebGL2.
-- **Water** ([src/water.rs](src/water.rs)) is an amount in each cell of the same grid as the sand. It falls, spreads and evens out a few times a tick, only in levels that have some. It's drawn with the ground's shader, as a plain material.
+- **Water** ([src/water.rs](src/water.rs)) is made of drops that keep their speed, with pressure worked out on a grid of 8-unit cells twice a tick (the FLIP method). Passing water from cell to cell looked like syrup. The number of drops never changes. It sleeps once it's calm, and wakes when the ground near it changes or something moves in it. It's drawn with the ground's shader, as a plain material, from how wet each cell is.
+- **Bodies and water:** `Body::swim` gives lift, drag and some of the current (`CARRY`), and things that plunge in push water down, never up. Let them tow it up, and a floating blob bounces higher and higher.
+- **Water is the game's slowest part.** The crate is built for speed on the web too (`profile.wasm-release.package.hungryblobs`, in the root Cargo.toml): built for size, a slow tablet managed 3 frames a second. After a change to it, time High Tide in a browser with the processor slowed four times.
 - **Worms and charges** share `Trip` ([src/worm.rs](src/worm.rs)), which follows a path.
 - **Fossils** ([src/fossils.rs](src/fossils.rs)) are only for show, except the dinosaurs a level places ([src/dino.rs](src/dino.rs)), which are golden so they stand out. They share their shapes. Each level's are placed by its number, in sand that starts out whole, and painted as distances for the same shader. They show in the back of a tunnel too. Keep them pale, so they don't look like rock or critters.
 - **The sky and plants** ([src/scene.rs](src/scene.rs)) are only for show too. A plant goes when the sand under it does.
@@ -93,6 +95,7 @@ Hard-won advice:
 - **Run a cave right through clay,** or a lip of sand is left where it was.
 - **Put rock under a dinosaur,** so digging it out doesn't dig the floor away. A charge's floor is its path less `Dino::feet`.
 - **Keep worm and charge paths `FULL_R` or more from rock** (`worms_and_charges_keep_clear_of_rock`).
+- **Fill a pool to one level.** An area that ends in the middle of a cave leaves a wall of water, which falls over as the level starts (`nothing_happens_without_rubbing`). Give each pool in a level its own area.
 - **Critters in a pool float to the top,** so don't count on finding one at the bottom.
 - **Put rock between a pool and a falling blob** that mustn't land in it. It skims across a sand ledge.
 
