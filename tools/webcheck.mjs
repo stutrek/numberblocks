@@ -206,7 +206,7 @@ const cards = `[...document.querySelectorAll("a.game")].map((a) => {
   return {
     to: new URL(a.href).pathname, x: r.x + r.width / 2, y: r.y + r.height / 2,
     fits: r.x >= 0 && r.y >= 0 && r.right <= innerWidth && r.bottom <= innerHeight
-      && r.width >= 200 && r.height >= 200 && name.scrollWidth <= name.clientWidth,
+      && r.width >= 170 && r.height >= 200 && name.scrollWidth <= name.clientWidth,
   };
 })`;
 await open();

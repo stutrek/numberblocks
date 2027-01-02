@@ -6,6 +6,7 @@ A workspace of games for young kids, on tablet and desktop. Each game has its ow
 |---|---|---|
 | [games/numberblocks/](games/numberblocks/) | Number Blocks, a puzzle platformer about numbers | [AGENTS.md](games/numberblocks/AGENTS.md) |
 | [games/hungryblobs/](games/hungryblobs/) | Hungry Blobs: rub away sand so a blob rolls to its food | [AGENTS.md](games/hungryblobs/AGENTS.md) |
+| [games/inkride/](games/inkride/) | Ink Ride: write letters and words, and a rider takes a roller coaster ride along them | [AGENTS.md](games/inkride/AGENTS.md) |
 | [crates/kit/](crates/kit/) | What the games share | below |
 | [web/](web/) | The site's front page, where players choose a game, and scripts the games' web pages share, inlined by trunk | |
 
@@ -74,7 +75,7 @@ node tools/webcheck.mjs site <folder>      # the same check for the whole site: 
 ## Before you commit
 
 1. The tests and clippy pass with no warnings.
-2. The checks in the guide of each game you affected pass (Number Blocks: `games/numberblocks/tools/playtest.sh`; Hungry Blobs: `games/hungryblobs/tools/playtest.sh`).
+2. The checks in the guide of each game you affected pass (Number Blocks: `games/numberblocks/tools/playtest.sh`; Hungry Blobs: `games/hungryblobs/tools/playtest.sh`; Ink Ride: `games/inkride/tools/playtest.sh`).
 3. The wasm check passes if you touched anything platform-specific (`#[cfg(target_arch = "wasm32")]`, storage, input, windowing).
 4. `tools/webcheck.mjs` passes on a fresh `trunk build` if you touched a web page, `web/`, sound setup or dependencies. For the front page, `tools/build-site.sh` or the workflow, run `tools/build-site.sh` and `node tools/webcheck.mjs site <folder>`.
 5. Only commit a tree that builds. A push to `main` deploys the site.

@@ -64,6 +64,13 @@
       }
       .name svg { flex: none; width: clamp(48px, 9vmin, 76px); }
 
+      /* The smallest phones, on their side: three across, without the arrows. */
+      @media (orientation: landscape) and (max-width: 700px) {
+        main { grid-template-columns: repeat(3, 1fr); }
+        .name { justify-content: center; padding: 8px; font-size: 18px; white-space: nowrap; }
+        .name svg { display: none; }
+      }
+
       .hop, .roll, .bob, .play { transform-box: fill-box; transform-origin: center; }
       .hop { transform-origin: bottom; animation: hop 2.4s infinite; }
       .hop.two { animation-delay: 0.2s; }
@@ -183,6 +190,42 @@
         </div>
         <div class="name">
           Hungry Blobs
+          <svg class="play" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="31" fill="#3db54a" />
+            <path d="M26 20l20 12-20 12z" fill="white" stroke="white" stroke-width="5" stroke-linejoin="round" />
+          </svg>
+        </div>
+      </a>
+      <a class="game" href="inkride/">
+        <div class="scene">
+          <svg viewBox="0 0 300 300" aria-hidden="true">
+            <rect x="-2000" y="-2000" width="4300" height="2300" fill="#bfe6fa" />
+            <rect x="-2000" y="120" width="4300" height="120" fill="#def2fc" />
+            <path d="M-2000 120H2300" stroke="#8cc2e6" stroke-width="3" stroke-dasharray="14 14" />
+            <rect x="-2000" y="236" width="4300" height="2000" fill="#cc9e70" />
+            <rect x="-2000" y="230" width="4300" height="12" fill="#6bc25c" />
+            <g fill="none" stroke-linecap="round">
+              <path d="M26 232C120 200 214 120 196 64C180 22 124 40 122 120C120 200 150 234 186 232C226 230 250 206 274 170" stroke="#fcfcf7" stroke-width="42" />
+              <path d="M26 232C120 200 214 120 196 64C180 22 124 40 122 120C120 200 150 234 186 232C226 230 250 206 274 170" stroke="#29246b" stroke-width="18" />
+              <path d="M44 224C92 204 134 172 162 138" stroke="#ffcc1a" stroke-width="18" />
+              <path d="M104 190C126 174 146 156 162 138" stroke="#ed5c80" stroke-width="22" />
+            </g>
+            <g fill="#ed4066" stroke="#ffcc1a" stroke-width="5">
+              <circle cx="160" cy="42" r="12" /><circle cx="122" cy="120" r="12" />
+              <circle cx="140" cy="206" r="12" /><circle cx="216" cy="224" r="12" /><circle cx="270" cy="174" r="12" />
+            </g>
+            <g class="bob">
+              <path d="M170 98l-8-22M190 98l8-22" stroke="#29246b" stroke-width="4" stroke-linecap="round" />
+              <circle cx="161" cy="74" r="6" fill="#ed4066" /><circle cx="199" cy="74" r="6" fill="#ed4066" />
+              <circle cx="180" cy="122" r="32" fill="#ff9e26" stroke="#29246b" stroke-width="5" />
+              <circle cx="169" cy="116" r="9" fill="white" /><circle cx="193" cy="116" r="9" fill="white" />
+              <circle cx="172" cy="117" r="5" fill="#1e1e32" /><circle cx="196" cy="117" r="5" fill="#1e1e32" />
+              <path d="M168 132q13 13 26 0" fill="none" stroke="#1e1e32" stroke-width="4" stroke-linecap="round" />
+            </g>
+          </svg>
+        </div>
+        <div class="name">
+          Ink Ride
           <svg class="play" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="31" fill="#3db54a" />
             <path d="M26 20l20 12-20 12z" fill="white" stroke="white" stroke-width="5" stroke-linejoin="round" />

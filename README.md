@@ -6,6 +6,7 @@ They work offline. Open the site once with a network and leave it open for a min
 
 - **[Number Blocks](games/numberblocks/README.md):** a puzzle platformer where you play a number.
 - **[Hungry Blobs](games/hungryblobs/README.md):** rub away sand so a hungry blob rolls down to its food. Sixty-six levels.
+- **[Ink Ride](games/inkride/README.md):** write letters, words and sentences, and a little rider takes a roller coaster ride along your line. Print, cursive and a broad nib.
 
 ## Layout
 
