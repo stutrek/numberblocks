@@ -34,7 +34,9 @@ done
 
 rm -rf dist
 mkdir dist
-cp web/index.html web/manifest.webmanifest dist/
+cp web/manifest.webmanifest dist/
+# The front page says when it was built, to tell which version a tablet has.
+sed "s/BUILD_TIME/$(date -u +%Y-%m-%dT%H:%M:%SZ)/" web/index.html > dist/index.html
 for game in "${games[@]}"; do
   cp -R "games/$game/dist" "dist/$game"
 done

@@ -264,6 +264,8 @@ const cards = `[...document.querySelectorAll("a.game")].map((a) => {
   };
 })`;
 await open();
+const built = await run("document.getElementById('built').textContent");
+report(/\d/.test(built), `front page: says when it was built (${built})`);
 for (const [what, width, height] of [
   ["tablet", 1180, 820],
   ["tablet-upright", 820, 1180],

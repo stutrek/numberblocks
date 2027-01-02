@@ -71,6 +71,19 @@
         .name svg { display: none; }
       }
 
+      /* For grown-ups: which version this is. It sits in the gap under the games. */
+      #built {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: max(0px, env(safe-area-inset-bottom) - 12px);
+        font: 10px/12px system-ui, sans-serif;
+        text-align: center;
+        color: #1e1e32;
+        opacity: 0.6;
+        pointer-events: none;
+      }
+
       .hop, .roll, .bob, .play { transform-box: fill-box; transform-origin: center; }
       .hop { transform-origin: bottom; animation: hop 2.4s infinite; }
       .hop.two { animation-delay: 0.2s; }
@@ -233,7 +246,13 @@
         </div>
       </a>
     </main>
+    <!-- tools/build-site.sh fills in when the site was built. -->
+    <time id="built" datetime="BUILD_TIME"></time>
     <script>
+      const built = document.getElementById("built");
+      const when = new Date(built.dateTime);
+      if (!isNaN(when)) built.textContent = when.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+
       // Saves the site, games and all, for playing with no network.
       if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
     </script>
