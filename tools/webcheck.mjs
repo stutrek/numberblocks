@@ -199,7 +199,7 @@ async function checkGame(name) {
 async function checkBroken(name, url) {
   const label = name && `${name}: `;
   const shown = async (what) => {
-    for (let i = 0; i < 40 && !(await run("!!document.querySelector('#kit-load .again')")); i++) await sleep(250);
+    for (let i = 0; i < 80 && !(await run("!!document.querySelector('#kit-load .again')")); i++) await sleep(250);
     report(await run("!!document.querySelector('#kit-load:not(.done) .again')"), `${label}${what} shows the try again button`);
   };
   const folder = wholeSite ? path.join(dist, name) : dist;
@@ -223,6 +223,19 @@ async function checkBroken(name, url) {
   report(back, `${label}trying again starts the game`);
   await run("setTimeout(() => { throw new WebAssembly.RuntimeError('unreachable'); }); 0");
   await shown("a game that stops");
+  // A graphics card that refuses the game's shaders: Bevy quits without a panic.
+  const { identifier } = await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `const ask = WebGL2RenderingContext.prototype.getProgramParameter;
+      WebGL2RenderingContext.prototype.getProgramParameter = function (p, what) {
+        return what === this.LINK_STATUS ? false : ask.call(this, p, what);
+      };`,
+  });
+  await send("Page.navigate", { url });
+  await sleep(1000);
+  await shown("a graphics error");
+  await shot(`${name && `${name}-`}graphics-error.png`);
+  console.log(`  it says: ${(await run("document.querySelector('#kit-load p')?.textContent"))?.slice(0, 200)}`);
+  await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   await send("Network.setBypassServiceWorker", { bypass: false });
   await send("Network.setCacheDisabled", { cacheDisabled: false });
   errors.length = 0;

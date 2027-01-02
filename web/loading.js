@@ -19,7 +19,7 @@
     "#kit-load button:active{transform:scale(.92)}" +
     "#kit-load .again{animation:kit-beat 1.6s ease-in-out infinite}" +
     "@keyframes kit-beat{50%{transform:scale(1.08)}}" +
-    "#kit-load p{position:absolute;bottom:0;left:0;right:0;max-height:22%;overflow:auto;margin:0;padding:8px 16px max(8px,env(safe-area-inset-bottom));font:12px/1.35 system-ui,sans-serif;color:#1e1e32;opacity:.6;text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}" +
+    "#kit-load p{position:absolute;bottom:0;left:0;right:0;max-height:26%;overflow:auto;margin:0;padding:8px 16px max(8px,env(safe-area-inset-bottom));font:12px/1.35 system-ui,sans-serif;color:#1e1e32;opacity:.6;text-align:center;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}" +
     "@media (prefers-reduced-motion:reduce){#kit-load *{animation:none!important}}";
 
   function block(cls, x, y, fill, line) {
@@ -73,15 +73,24 @@
     return e && e.message ? e.name + ": " + e.message : String(e);
   }
 
-  // The game panics by logging why and then stopping with a RuntimeError that
-  // says nothing, so keep what it logged.
+  // The game logs why before it stops, and what stops it says nothing, so keep
+  // the first things it logs. It stops in two ways: a panic, which ends in a
+  // RuntimeError, and a graphics error, after which Bevy quits without a word
+  // and leaves the page empty.
   var logged = "";
-  var error = console.error;
-  console.error = function () {
-    var text = String(arguments[0]);
-    if (!logged && text.indexOf("panicked at") >= 0) logged = text.split("\n\nStack:")[0];
-    error.apply(console, arguments);
-  };
+  ["log", "error"].forEach(function (name) {
+    var original = console[name];
+    console[name] = function () {
+      original.apply(console, arguments);
+      var text = String(arguments[0]);
+      var isError = text.indexOf("%cERROR") === 0;
+      if (!isError && text.indexOf("panicked at") < 0) return;
+      // Leave out the stack, the styling, and where in the code it was logged.
+      text = text.split("\n\nStack:")[0].replace(/^%cERROR%c [^%]*%c/, "").replace(/\s*log\.\w+ = [^;]*;/g, "").trim();
+      if (isError && text.indexOf("Quitting the application") === 0) fail(logged || text);
+      else if (logged.length < 1500) logged += (logged && " / ") + text.slice(0, 900);
+    };
+  });
   function stopped(e) {
     // Anything else thrown isn't the game stopping: winit throws to leave its
     // start function, for one.
