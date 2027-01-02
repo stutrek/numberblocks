@@ -39,6 +39,7 @@ The players are young children, many too young to read.
 - **Saved progress is never lost** by an update.
 - **A way back:** each game opens on a menu with the button to the site's front page (`kit::site`). Backspace does the same. Keep it away from where the button that opens the menu is, so a double tap doesn't leave the game.
 - **Works offline:** one visit saves the whole site. Nothing may be loaded from another site, or need a server while playing.
+- **Never a blank page:** every game's page has [web/loading.js](web/loading.js), which shows something bouncing while the game loads, and a face with a try-again button if it can't start or stops. Its small print says what went wrong: on a tablet, that's the only error report there is.
 - No image or audio files: pictures are painted and sounds made at startup, so there's nothing extra to download. (Number Blocks has one small font, built into the game file.)
 
 ## Stack

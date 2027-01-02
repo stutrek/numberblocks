@@ -91,7 +91,7 @@ addresses = ["0.0.0.0"]
 port = 8080
 ```
 
-`games/<game>/index.html`: copy `games/numberblocks/index.html`, then change the `<title>` and the background colour (use the game's `ClearColor`, so there's no flash while it loads). Keep the `audio-unlock.js` link above the `rel="rust"` link: without it there is no sound on the web. Keep the `offline.js` link too: it saves the site for playing offline, and `tools/build-site.sh` stops without it.
+`games/<game>/index.html`: copy `games/numberblocks/index.html`, then change the `<title>` and the background colour (use the game's `ClearColor`, so there's no flash while it loads). Keep the `audio-unlock.js` link above the `rel="rust"` link: without it there is no sound on the web. Keep the `loading.js` link first: it shows something while the game loads, and a try-again button if it can't start. Keep the `offline.js` link too: it saves the site for playing offline, and `tools/build-site.sh` stops without either.
 
 ## 3. Use what's in the kit
 

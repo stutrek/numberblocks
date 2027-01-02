@@ -106,9 +106,9 @@ async function finish() {
   process.exit(failed ? 1 : 0);
 }
 setTimeout(() => {
-  report(false, "finished within three minutes");
+  report(false, "finished within five minutes");
   finish();
-}, 180_000);
+}, 300_000);
 
 // Chromium writes the debugging port it picked into its profile folder.
 const portFile = path.join(profile, "DevToolsActivePort");
@@ -167,8 +167,14 @@ async function checkGame(name) {
     await sleep(250);
     canvas = await run("!!document.querySelector('canvas')");
   }
+  let covered = true;
+  for (let i = 0; i < 80 && covered; i++) {
+    await sleep(250);
+    covered = await run("!!document.querySelector('#kit-load')");
+  }
   await sleep(3000);
   report(canvas, `${label}the game starts`);
+  report(!covered, `${label}the loading picture goes away`);
   await shot(`${file}before-tap.png`);
 
   // Headless Chromium starts sound straight away, so put it to sleep as a real
@@ -188,6 +194,40 @@ async function checkGame(name) {
   errors.length = 0;
 }
 
+// Checks what a player sees when the game at `url` can't load, and when it
+// stops: a way to try again that works.
+async function checkBroken(name, url) {
+  const label = name && `${name}: `;
+  const shown = async (what) => {
+    for (let i = 0; i < 40 && !(await run("!!document.querySelector('#kit-load .again')")); i++) await sleep(250);
+    report(await run("!!document.querySelector('#kit-load:not(.done) .again')"), `${label}${what} shows the try again button`);
+  };
+  const folder = wholeSite ? path.join(dist, name) : dist;
+  const wasm = path.relative(dist, path.join(folder, fs.readdirSync(folder).find((f) => f.endsWith(".wasm"))));
+  // The saved site would answer in place of the server.
+  await send("Network.enable");
+  await send("Network.setBypassServiceWorker", { bypass: true });
+  await send("Network.setCacheDisabled", { cacheDisabled: true });
+  changed.set(wasm, "not a game");
+  await send("Page.navigate", { url });
+  await shown("a game that can't load");
+  await shot(`${name && `${name}-`}broken.png`);
+  changed.delete(wasm);
+  await run("document.querySelector('#kit-load .again').click()");
+  await sleep(1000);
+  let back = false;
+  for (let i = 0; i < 80 && !back; i++) {
+    await sleep(250);
+    back = await run("!!document.querySelector('canvas') && !document.querySelector('#kit-load')");
+  }
+  report(back, `${label}trying again starts the game`);
+  await run("setTimeout(() => { throw new WebAssembly.RuntimeError('unreachable'); }); 0");
+  await shown("a game that stops");
+  await send("Network.setBypassServiceWorker", { bypass: false });
+  await send("Network.setCacheDisabled", { cacheDisabled: false });
+  errors.length = 0;
+}
+
 const home = `http://127.0.0.1:${server.address().port}${base}`;
 const open = async () => {
   await send("Page.navigate", { url: home });
@@ -196,6 +236,7 @@ const open = async () => {
 if (!wholeSite) {
   await open();
   await checkGame("");
+  await checkBroken("", home);
   await finish();
 }
 
@@ -239,6 +280,7 @@ for (const name of games) {
   await sleep(500);
   report((await run("location.pathname")) === base, `${name}: goes back to the front page`);
 }
+await checkBroken(games[0], `${home}${games[0]}/`);
 
 // Wait until the whole site is saved, then take the server away.
 const until = async (expression) => {

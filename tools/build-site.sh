@@ -21,6 +21,10 @@ for page in games/*/index.html; do
     echo "$page doesn't have web/offline.js, so opening it wouldn't save the site for offline" >&2
     exit 1
   fi
+  if ! grep -q 'web/loading.js"' "$page"; then
+    echo "$page doesn't have web/loading.js, so a game that can't start would be a blank page" >&2
+    exit 1
+  fi
   games+=("$game")
 done
 
